@@ -5,6 +5,18 @@
 WASD.changelog = [
   {
     date: '2026-11-25',
+    title: 'All 12 classes, up to level 10',
+    items: [
+      'Every class in the free rules (SRD): Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard, with features up to level 10.',
+      'Each class gets its subclass at the right level (for example Champion at Fighter 3). The free rules have one per class, so it is chosen for you.',
+      'Level Up now includes Ability Score Improvements: +2 to one ability or +1 to two, never above 20. A higher Constitution raises hit points for every level.',
+      'Class table numbers (Rages, Ki points, Sorcery points, Lay on Hands and more) show on the Features card and in Level Up.',
+      'Applied for you: Unarmored Defense, Fast Movement, Unarmored Movement, Martial Arts, Jack of All Trades, Remarkable Athlete, Aura of Protection, Draconic Resilience and the Champion\u2019s critical hits on 19 or 20.',
+      'Choices like Fighting Style, Expertise and Eldritch Invocations are listed as reminders for now. Choosing spells comes next.',
+    ],
+  },
+  {
+    date: '2026-11-25',
     title: 'New Parchment look, Volcanic theme, click to roll',
     items: [
       'Parchment, the default theme, now has a white page, cream cards, light brown bars and brown ink.',

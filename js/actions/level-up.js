@@ -1,11 +1,16 @@
 /*
- * LEVEL UP action (bottom action bar): a 4-step wizard (test task 2).
+ * LEVEL UP action (bottom action bar): a step-by-step wizard (test task 2).
  * OWNER: Person A
  *
  *   1. Hit points      take the average, roll the hit die in the app, or type a real-dice roll
- *   2. Proficiency     proficiency bonus and EVERY number that changes because of the new level
- *   3. New features    from js/data/classes.js. Missing data is shown as missing, never invented.
- *   4. Review          nothing changes until "Confirm level up"
+ *   2. Ability Score Improvement   only at the class's ASI levels (e.g. 4 and 8): +2 to one
+ *                      ability or +1 to two, never above 20
+ *   3. Proficiency     proficiency bonus and EVERY number that changes because of the new level
+ *                      (and the ASI choice), including class table values such as Rages
+ *   4. New features    from js/data/classes.js (class + subclass). The SRD has one subclass per
+ *                      class, so it is taken automatically at its level. Missing data is shown
+ *                      as missing, never invented.
+ *   5. Review          nothing changes until "Confirm level up"
  *
  * Confirming first saves the current level in the character's Level history
  * (WASD.saveSnapshot), so the player can go back from the Identity card.
@@ -28,6 +33,10 @@
     const out = [];
     const add = (label, from, to) => { if (from !== to) out.push({ label, from, to }); };
     add('Proficiency bonus', signed(a.proficiencyBonus), signed(b.proficiencyBonus));
+    a.abilities.forEach((x, i) => add(`${x.name} score`, `${x.score} (${signed(x.mod)})`, `${b.abilities[i].score} (${signed(b.abilities[i].mod)})`));
+    add('Armor Class', a.combat.armorClass, b.combat.armorClass);
+    add('Initiative', signed(a.combat.initiative), signed(b.combat.initiative));
+    add('Speed', `${a.combat.speed} ft`, `${b.combat.speed} ft`);
     a.abilities.forEach((x, i) => add(`${x.name} save`, signed(x.save), signed(b.abilities[i].save)));
     a.skills.forEach((x, i) => add(x.name, signed(x.bonus), signed(b.skills[i].bonus)));
     add('Passive Perception', a.passivePerception, b.passivePerception);
@@ -37,6 +46,11 @@
       add(`${x.name} damage`, WASD.rules.formatDamage(x.damage), WASD.rules.formatDamage(y.damage));
     });
     add('Hit dice', a.combat.hitDice, b.combat.hitDice);
+    // Class table numbers (Rages, Ki points, Channel Divinity uses...). "—" = not yet.
+    const track = (sheet) => Object.fromEntries((sheet.classTrack || []).map((t) => [t.label, t.value == null ? '—' : String(t.value)]));
+    const ta = track(a);
+    const tb = track(b);
+    Object.keys({ ...ta, ...tb }).forEach((k) => add(k, ta[k] || '—', tb[k] || '—'));
     if (a.spellcasting && b.spellcasting) {
       add('Spell save DC', a.spellcasting.saveDC, b.spellcasting.saveDC);
       add('Spell attack', signed(a.spellcasting.attackBonus), signed(b.spellcasting.attackBonus));
@@ -61,18 +75,47 @@
     const die = raw.combat.hitDie;
     const con = WASD.rules.abilityMod(WASD.character.abilities.find((a) => a.key === 'con').score);
     const average = die / 2 + 1;
-    // Hill Dwarves gain 1 extra hit point every level (Dwarven Toughness).
-    const toughness = (WASD.raceInfo(raw.identity.race, { subrace: raw.identity.subrace }) || {}).hpPerLevel || 0;
-    const conText = `${signed(con)} Constitution${toughness ? `, +${toughness} Dwarven Toughness` : ''}`;
-
     const before = WASD.character;
-    const nextRaw = clone(raw);
-    nextRaw.identity.level = newLevel;
-    const after = WASD.rules.derive(nextRaw);
-    const changes = differences(before, after);
-
     const classInfo = WASD.classData[cls];
-    const newFeatures = classInfo && classInfo.features[newLevel];
+    const sub = classInfo && classInfo.subclass;
+    // The SRD has one subclass per class, taken automatically at the class's subclass level.
+    const gainsSubclass = !!sub && newLevel === sub.level && raw.identity.subclass !== sub.name;
+    const subName = gainsSubclass ? sub.name : raw.identity.subclass;
+    const asiHere = !!classInfo && newLevel <= WASD.CLASS_MAX_LEVEL && (classInfo.asi || []).includes(newLevel);
+    const newFeatures = WASD.featuresAt(cls, newLevel, subName); // null = no data for this level
+
+    // Extra hit points every level: Hill Dwarf (Dwarven Toughness), Draconic Bloodline (Draconic Resilience).
+    const raceHp = (WASD.raceInfo(raw.identity.race, { subrace: raw.identity.subrace }) || {}).hpPerLevel || 0;
+    const subHp = sub && sub.hpPerLevel && subName === sub.name ? sub.hpPerLevel : 0;
+    const toughness = raceHp + subHp;
+    const conText = `${signed(con)} Constitution${raceHp ? `, +${raceHp} Dwarven Toughness` : ''}${subHp ? `, +${subHp} ${sub.hpPerLevelName || sub.name}` : ''}`;
+
+    const ABIL = WASD.rules.ABILITIES;
+    const abilityName = (k) => ABIL.find((a) => a.key === k).name;
+    /** The Ability Score Improvement picked: { dex: 2 } or { dex: 1, con: 1 } (empty if none yet). */
+    function asiBonus(f) {
+      if (!asiHere) return {};
+      if (f.asiMode === 'plus2' && f.asiA) return { [f.asiA]: 2 };
+      if (f.asiMode === 'split' && f.asiA && f.asiB && f.asiA !== f.asiB) return { [f.asiA]: 1, [f.asiB]: 1 };
+      return {};
+    }
+    /** The character as it will be after leveling up with these choices. */
+    function nextRaw(f) {
+      const r = clone(raw);
+      r.identity.level = newLevel;
+      if (gainsSubclass) r.identity.subclass = sub.name;
+      const bonus = asiBonus(f);
+      Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
+      return r;
+    }
+    const afterFor = (f) => WASD.rules.derive(nextRaw(f));
+    /** A higher Constitution modifier raises max HP by 1 per level, this new level included (2014 rules). */
+    function conBoost(f) {
+      const plus = asiBonus(f).con || 0;
+      if (!plus) return 0;
+      const score = before.abilities.find((a) => a.key === 'con').score;
+      return (WASD.rules.abilityMod(score + plus) - WASD.rules.abilityMod(score)) * newLevel;
+    }
 
     /**
      * HP gained for the chosen method, or null if not decided yet.
@@ -85,6 +128,8 @@
       else if (f.hpMethod === 'manual' && /^\d+$/.test(f.hpManual || '') && Number(f.hpManual) >= 1 && Number(f.hpManual) <= die) dieValue = Number(f.hpManual);
       return dieValue === null ? null : Math.max(1, dieValue + con) + toughness;
     }
+    /** Total max HP gained: the level's roll plus any Constitution increase. */
+    const total = (f) => (gain(f) === null ? null : gain(f) + conBoost(f));
 
     const radio = (value, label, f) => `
       <div class="choice">
@@ -139,9 +184,53 @@
           return null;
         },
       },
+      ...(asiHere ? [{
+        title: 'Ability Score Improvement',
+        rerenderOnChange: true,
+        render({ fields: f }) {
+          // Only abilities that can take the increase without going above 20 are offered.
+          const opts = (cap, current) => ABIL.filter((a) => raw.abilityScores[a.key] <= cap)
+            .map((a) => `<option value="${a.key}"${current === a.key ? ' selected' : ''}>${a.name} (${raw.abilityScores[a.key]})</option>`).join('');
+          const select = (id, label, cap) => `
+            <div class="field">
+              <label for="${id}">${label}</label>
+              <select class="input" id="${id}" name="${id}"><option value="">Choose</option>${opts(cap, f[id])}</select>
+            </div>`;
+          const bonus = asiBonus(f);
+          const preview = Object.keys(bonus).map((k) => {
+            const from = raw.abilityScores[k];
+            const to = from + bonus[k];
+            return `<li>${abilityName(k)} ${from} → <strong>${to}</strong> (modifier ${signed(WASD.rules.abilityMod(from))} → ${signed(WASD.rules.abilityMod(to))})</li>`;
+          }).join('');
+          const hpNote = conBoost(f) ? `<p class="hint">Your Constitution modifier goes up, so your hit point maximum also goes up by ${conBoost(f)} (1 for each level).</p>` : '';
+          return `
+            <p>At ${WASD.esc(cls)} level ${newLevel} you can raise one ability by 2, or two abilities by 1 each. No score can go above 20.</p>
+            <fieldset class="choices">
+              <legend>How do you want to raise your scores?</legend>
+              <div class="choice"><input type="radio" name="asiMode" id="asi-plus2" value="plus2"${f.asiMode === 'plus2' ? ' checked' : ''}><label for="asi-plus2">+2 to one ability</label></div>
+              <div class="choice"><input type="radio" name="asiMode" id="asi-split" value="split"${f.asiMode === 'split' ? ' checked' : ''}><label for="asi-split">+1 to two abilities</label></div>
+            </fieldset>
+            ${f.asiMode === 'plus2' ? select('asiA', 'Ability to raise by 2', 18) : ''}
+            ${f.asiMode === 'split' ? select('asiA', 'First ability (+1)', 19) + select('asiB', 'Second ability (+1)', 19) : ''}
+            ${preview ? `<ul class="plain-list">${preview}</ul>` : ''}
+            ${hpNote}`;
+        },
+        validate({ fields: f }) {
+          if (!f.asiMode) return { message: 'Choose +2 to one ability or +1 to two.', field: 'asi-plus2' };
+          if (!f.asiA) return { message: f.asiMode === 'plus2' ? 'Choose the ability to raise by 2.' : 'Choose the first ability.', field: 'asiA' };
+          if (f.asiMode === 'split' && !f.asiB) return { message: 'Choose the second ability.', field: 'asiB' };
+          if (f.asiMode === 'split' && f.asiA === f.asiB) return { message: 'Choose two different abilities.', field: 'asiB' };
+          const cap = f.asiMode === 'plus2' ? 18 : 19;
+          const over = [f.asiA, f.asiMode === 'split' ? f.asiB : null].find((k) => k && raw.abilityScores[k] > cap);
+          if (over) return { message: `${abilityName(over)} can't go above 20.`, field: 'asiA' };
+          return null;
+        },
+      }] : []),
       {
         title: 'Proficiency and bonuses',
-        render() {
+        render({ fields: f }) {
+          const after = afterFor(f);
+          const changes = differences(before, after);
           const pbLine = before.proficiencyBonus === after.proficiencyBonus
             ? `<p>Your proficiency bonus stays <strong>${signed(after.proficiencyBonus)}</strong>.</p>`
             : `<p class="callout">Proficiency bonus <strong>${signed(before.proficiencyBonus)} → ${signed(after.proficiencyBonus)}</strong>. Everything you are proficient in goes up with it.</p>`;
@@ -165,23 +254,35 @@
             return `<p class="callout">${WASD.icon('warning')} This app has no ${WASD.esc(cls)} level ${newLevel} feature data yet,
               so no features are added. You can still finish leveling up.</p>`;
           }
-          return `<p>At ${WASD.esc(cls)} level ${newLevel}, ${WASD.esc(name)} gains:</p>
-            <ul class="plain-list plain-list--spaced">${newFeatures.map((f) =>
-              `<li><strong>${WASD.esc(f.name)}</strong><br>${WASD.esc(f.summary)}</li>`).join('')}</ul>`;
+          const subLine = gainsSubclass
+            ? `<p class="callout">${WASD.esc(sub.title)}: <strong>${WASD.esc(sub.name)}</strong>. It is the only ${WASD.esc(sub.title.toLowerCase())} in the free rules (SRD), so it is chosen for you.</p>`
+            : '';
+          const asiLine = asiHere ? '<p>Plus the Ability Score Improvement you chose.</p>' : '';
+          if (!newFeatures.length) return `${subLine}<p>No new features at ${WASD.esc(cls)} level ${newLevel}.</p>${asiLine}`;
+          return `${subLine}<p>At ${WASD.esc(cls)} level ${newLevel}, ${WASD.esc(name)} gains:</p>
+            <ul class="plain-list plain-list--spaced">${newFeatures.map((x) =>
+              `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${asiLine}`;
         },
       },
       {
         title: 'Review',
         render({ fields: f }) {
-          const g = gain(f);
+          const g = total(f);
           const hp = raw.combat.hp;
-          const how = { average: 'average', roll: `rolled ${f.hpRolled}`, manual: `rolled ${f.hpManual}` }[f.hpMethod];
+          const after = afterFor(f);
+          const changes = differences(before, after);
+          const how = { average: 'average', roll: `rolled ${f.hpRolled}`, manual: `rolled ${f.hpManual}` }[f.hpMethod]
+            + (conBoost(f) ? `, +${conBoost(f)} from higher Constitution` : '');
+          const bonus = asiBonus(f);
+          const asiText = Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ');
           return `
             <dl class="pair-list review-list">
               <div><dt>Level</dt><dd>${level} → <strong>${newLevel}</strong></dd></div>
               <div><dt>Max HP</dt><dd>${hp.max} → <strong>${hp.max + g}</strong> (gain ${g}, ${how} ${conText})</dd></div>
               <div><dt>Current HP</dt><dd>${hp.current} → <strong>${Math.min(hp.max + g, hp.current + g)}</strong></dd></div>
               <div><dt>Proficiency bonus</dt><dd>${signed(before.proficiencyBonus)} → <strong>${signed(after.proficiencyBonus)}</strong></dd></div>
+              ${asiHere ? `<div><dt>Ability Score Improvement</dt><dd>${WASD.esc(asiText)}</dd></div>` : ''}
+              ${gainsSubclass ? `<div><dt>${WASD.esc(sub.title)}</dt><dd>${WASD.esc(sub.name)}</dd></div>` : ''}
               <div><dt>Other values changed</dt><dd>${Math.max(0, changes.length - (before.proficiencyBonus === after.proficiencyBonus ? 0 : 1))}</dd></div>
               <div><dt>New features</dt><dd>${newFeatures ? WASD.esc(newFeatures.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
             </dl>
@@ -197,22 +298,27 @@
       opener: btn,
       steps,
       onFinish({ fields: f }) {
-        const g = gain(f);
+        const g = total(f);
+        const bonus = asiBonus(f);
         // Keep the level being left in the character's Level history (Identity card), so it can be restored.
         WASD.saveSnapshot();
         WASD.updateCharacter((r) => {
           r.identity.level = newLevel;
+          if (gainsSubclass) r.identity.subclass = sub.name;
+          Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
           r.combat.hp.max += g;
           const wasDown = r.combat.hp.current === 0;
           r.combat.hp.current = Math.min(r.combat.hp.max, r.combat.hp.current + g);
           // Gaining hit points at 0 HP ends dying, like any healing: death saves reset.
           if (wasDown && r.combat.hp.current > 0) r.combat.deathSaves = { successes: 0, failures: 0 };
           (newFeatures || []).forEach((feat) => {
-            r.features.push({ name: feat.name, source: `${cls} ${newLevel}`, summary: feat.summary });
+            r.features.push({ name: feat.name, source: feat.source, summary: feat.summary });
           });
         });
         const hp = WASD.raw.combat.hp;
-        WASD.announce(`${name} is now level ${newLevel}. Max HP ${hp.max}. Proficiency bonus ${signed(WASD.character.proficiencyBonus)}.`);
+        const subText = gainsSubclass ? ` ${sub.title}: ${sub.name}.` : '';
+        const asiText = Object.keys(bonus).length ? ` ${Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ')}.` : '';
+        WASD.announce(`${name} is now level ${newLevel}.${subText}${asiText} Max HP ${hp.max}. Proficiency bonus ${signed(WASD.character.proficiencyBonus)}.`);
       },
       onCancel() {
         WASD.announce('Level up cancelled. Nothing changed.');

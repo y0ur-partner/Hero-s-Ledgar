@@ -294,9 +294,12 @@
     const r = WASD.dice.roll(1, 20)[0];
     const total = r + a.toHit;
     let note = '';
-    // Each roll to hit sets the Critical hit toggle: on for a natural 20, off otherwise.
-    ui.crit = r === 20;
+    // Each roll to hit sets the Critical hit toggle: on for a natural 20 (or 19 with the
+    // Champion's Improved Critical), off otherwise.
+    const critOn = WASD.character.combat.critOn || 20;
+    ui.crit = r >= critOn;
     if (r === 20) note = 'Natural 20: critical hit. Critical hit is now on, so Roll damage rolls the damage dice twice.';
+    else if (r >= critOn) note = `Natural ${r}: critical hit (your weapon attacks score a critical hit on ${critOn} or higher). Critical hit is now on, so Roll damage rolls the damage dice twice.`;
     else if (r === 1) note = 'Natural 1: automatic miss.';
     WASD.lastRoll = {
       title: `${a.name}: roll to hit`,
@@ -526,7 +529,7 @@
         <div class="crit-toggle">
           <button type="button" class="btn btn--small btn--toggle" id="crit-toggle" data-action="crit-toggle"
                   aria-pressed="${ui.crit}" aria-describedby="crit-hint">Critical hit</button>
-          <p class="hint" id="crit-hint">Doubles the damage dice. A natural 20 turns it on; any other roll to hit turns it off.</p>
+          <p class="hint" id="crit-hint">Doubles the damage dice. A natural ${c.critOn < 20 ? `${c.critOn} or 20` : '20'} turns it on; any other roll to hit turns it off.</p>
         </div>
         <ul class="attack-list">${attacks || '<li>No weapons equipped. Equip a weapon on the Equipment card.</li>'}</ul>
         ${lastRoll}

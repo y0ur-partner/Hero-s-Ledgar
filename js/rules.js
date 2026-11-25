@@ -112,6 +112,15 @@
     }));
     const b = (stat) => bonus[stat] || 0;
 
+    // The character's class and (if taken) subclass data, for class rules below.
+    const cd = WASD.classData && WASD.classData[raw.identity.className];
+    const sub = cd && cd.subclass && raw.identity.subclass === cd.subclass.name ? cd.subclass : null;
+    // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
+    // and Remarkable Athlete (Champion 7, rounded up, Strength/Dexterity/Constitution only).
+    const halfRules = [cd && cd.halfProf, sub && sub.halfProf].filter((h) => h && level >= h.level);
+    const half = (ability) => Math.max(0, ...halfRules.filter((h) => !h.abilities || h.abilities.includes(ability))
+      .map((h) => (h.roundUp ? Math.ceil(pb / 2) : Math.floor(pb / 2))));
+
     const scores = {};
     const mods = {};
     ABILITIES.forEach((a) => {
@@ -120,6 +129,8 @@
     });
 
     const saveProfs = raw.proficiencies.saves || [];
+    // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
+    const aura = cd && cd.saveAura && level >= cd.saveAura.level ? Math.max(cd.saveAura.min, mods[cd.saveAura.ability]) : 0;
     const abilities = ABILITIES.map((a) => {
       const saveProficient = saveProfs.includes(a.key);
       return {
@@ -127,8 +138,9 @@
         name: a.name,
         score: scores[a.key],
         mod: mods[a.key],
+        check: mods[a.key] + half(a.key), // ability check bonus (modifier + any half proficiency)
         // 'save' item bonuses (e.g. Ring of Protection) apply to every saving throw.
-        save: mods[a.key] + (saveProficient ? pb : 0) + b('save'),
+        save: mods[a.key] + (saveProficient ? pb : 0) + b('save') + aura,
         saveProficient,
       };
     });
@@ -136,7 +148,7 @@
     const skillProfs = raw.proficiencies.skills || {};
     const skills = SKILLS.map((s) => {
       const proficiency = skillProfs[s.name] || 'none';
-      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] };
+      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0) };
     });
     const perception = skills.find((s) => s.name === 'Perception');
 
@@ -148,7 +160,10 @@
       const dex = a.maxDex == null ? mods.dex : Math.min(mods.dex, a.maxDex);
       armorClass = a.base + (a.addDex === false ? 0 : dex);
     } else {
-      armorClass = 10 + mods.dex;
+      // Unarmored: 10 + Dex, or a class/subclass rule such as Unarmored Defense
+      // (Barbarian 10 + Dex + Con, Monk 10 + Dex + Wis) or Draconic Resilience (13 + Dex).
+      const un = raw.combat.unarmored || { base: 10, add: ['dex'] };
+      armorClass = un.base + un.add.reduce((sum, k) => sum + mods[k], 0);
     }
     armorClass += b('ac');
 
@@ -162,6 +177,15 @@
             id: a.id, name: a.name, toHit: null, noCrit: true, range: a.area,
             note: `DC ${8 + mods.con + pb} ${saveName} save, half damage on a success. Once per short or long rest`,
             damage: [{ dice: breathDice(level), bonus: 0, type: a.type }],
+          };
+        }
+        if (a.special === 'martialArts') {
+          // Monk unarmed strike: Martial Arts die by level, better of Str or Dex.
+          const mod = Math.max(mods.str, mods.dex);
+          const die = level >= 17 ? 'd10' : level >= 11 ? 'd8' : level >= 5 ? 'd6' : 'd4';
+          return {
+            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), note: 'Martial Arts',
+            damage: [{ dice: `1${die}`, bonus: mod, type: 'bludgeoning' }],
           };
         }
         if (a.special === 'sneakAttack') {
@@ -199,18 +223,34 @@
     const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
     const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
     const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
-    const speed = speedRule(raw.combat.speed + b('speed'), conditions, exhaustion);
+    // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor).
+    const sb = cd && cd.speedBonus;
+    let classSpeed = 0;
+    if (sb) {
+      const heavy = !!armorItem && armorItem.armor.addDex === false;
+      if ((sb.needs === 'noArmor' && !armorItem) || (sb.needs === 'noHeavyArmor' && !heavy)) {
+        classSpeed = sb.values[Math.min(level, sb.values.length) - 1] || 0;
+      }
+    }
+    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed, conditions, exhaustion);
     const hitDiceUsed = Math.max(0, Math.min(level, raw.combat.hitDiceUsed || 0));
     const ds = raw.combat.deathSaves || {};
+
+    // Class table numbers at this level (e.g. Rages 3, Ki points 5), and the subclass's critical range.
+    const classTrack = cd && cd.track
+      ? Object.keys(cd.track).map((label) => ({ label, value: cd.track[label][level - 1] })).filter((t) => t.value !== undefined)
+      : [];
+    const critOn = sub && sub.critOn && level >= sub.critOn.level ? sub.critOn.roll : 20;
 
     return {
       identity: { ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race },
       proficiencyBonus: pb,
+      classTrack, // [{ label, value }]; value null = not yet
       combat: {
         armorClass,
         armorName: armorItem ? armorItem.name : 'No armor',
         hp: { ...raw.combat.hp },
-        initiative: mods.dex,
+        initiative: mods.dex + half('dex'), // initiative is a Dexterity check
         speed: speed.speed,
         speedNote: speed.note,
         hitDice: `${level}d${raw.combat.hitDie}`,
@@ -219,6 +259,7 @@
         deathSaves: { successes: ds.successes || 0, failures: ds.failures || 0 },
         conditions,
         exhaustion,
+        critOn, // a d20 roll to hit of this or higher is a critical hit
         attacks,
       },
       abilities,

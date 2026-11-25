@@ -43,8 +43,9 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | After the demo (2026-11-25): HP undo, death saves, rests, spell slots, conditions, export/import, all SRD races with separate subraces, Full width cards |
 | ✅ | 2026-11-25: Kira removed; start screen and tutorial (reopen from Help); "What's new" change log; Characters page (several characters, export/import, backup); Level history with restore |
 | ✅ | 2026-11-25 QoL batch 1: Parchment recolored, Volcanic theme, bigger Back to hub, click to roll checks/saves/skills, ability score methods (array, 4d6 drop lowest, 3d6, reroll 1s, typed) |
-| ⬜ | Next: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements and subclass levels) |
-| ⬜ | After that: spellcasting (spell lists, choosing and preparing spells, slots for every caster class) |
+| ✅ | 2026-11-25: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements, subclass levels, class table values) |
+| ⬜ | Later: choices that are only reminders now (Fighting Style, Expertise, Favored Enemy, Metamagic, Eldritch Invocations, Pact Boon, College of Lore skills) |
+| ⬜ | Next: spellcasting (spell lists, choosing and preparing spells, slots for every caster class by level; Paladin and Ranger start casting at 2) |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 | | Nothing is committed yet. |
 

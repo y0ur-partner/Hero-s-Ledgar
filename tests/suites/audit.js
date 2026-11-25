@@ -128,10 +128,20 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#hp-method-average');
       for (let i = 2; i <= 4; i++) { await click('#wizard-next'); await audit(S('levelup-' + i)); }
       await click('#wizard-cancel');
+      // Ability Score Improvement step (Fighter 3 -> 4), and a Features card with a class table (Barbarian)
+      const mk = (cls) => { const f = { charName: 'Audit', className: cls, race: 'Human' }; Object.entries(WASD.classData[cls].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+      const fighter = mk('Fighter'); fighter.identity.level = 3; fighter.identity.subclass = 'Champion'; WASD.addCharacter(fighter); await tick();
+      await click('#level-up-btn'); await click('#hp-method-average'); await click('#wizard-next'); await click('#asi-split');
+      await audit(S('levelup-asi'));
+      await click('#wizard-cancel');
+      WASD.addCharacter(mk('Barbarian')); location.hash = '#/card/features'; await tick(150); await audit(S('features-class-table'));
+      location.hash = '#/'; await tick(150);
+      WASD.resetCharacter(); await tick();
       // New character wizard, every step
       await click('#new-character'); await audit(S('build-1'));
       const nm = $('#char-name-input'); nm.value = 'Mira'; nm.dispatchEvent(new Event('input', { bubbles: true }));
       await click('#wizard-next'); await audit(S('build-2'));
+      await click('#className-Sorcerer'); await audit(S('build-2-sorcerer-dragon'));
       await click('#className-Cleric'); await click('#wizard-next'); await audit(S('build-3'));
       await click('#race-Dragonborn'); await click('#wizard-next'); await audit(S('build-3-dragonborn-error'));
       await click('#race-Half-Elf'); await audit(S('build-3-half-elf-choices'));

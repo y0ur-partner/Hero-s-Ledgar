@@ -4,17 +4,206 @@
  * (SRD 5.1). Summaries are short paraphrases written for this prototype,
  * not rulebook text.
  *
- * Only what the demo needs is here:
- *   - Rogue: level 1 and level 5 features (Kira levels 4 -> 5).
- *   - Fighter, Rogue, Wizard, Cleric: level 1 starting setup for the guided build.
+ * CLASSES (levels 1 to 10, WASD.CLASS_MAX_LEVEL). Each class has:
+ *   hitDie, saves, blurb, suggested    basics and the suggested standard-array order
+ *   start                              level 1 gear, skills and spellcasting for the guided build
+ *   features: { level: [ { name, summary } ] }   class features gained at each level
+ *   asi: [4, 8, ...]                   levels with an Ability Score Improvement (a Level Up step)
+ *   track: { label: [value at 1, at 2, ...] }    class table numbers that change by level
+ *   subclass: { level, title, name, features, critOn }   the SRD's one subclass for the class,
+ *                                      taken automatically at `level` (e.g. Fighter 3: Champion)
+ * Spell slots for every caster, and choosing spells, come in the spellcasting update.
  *   - Every SRD race: Human, Elf, Dwarf, Halfling, Dragonborn, Gnome,
  *     Half-Elf, Half-Orc, Tiefling. Race and subrace are separate; the SRD
  *     has one subrace for Elf, Dwarf, Gnome and Halfling (see RACES below).
- *   - Cleric: the Life Domain, the only Divine Domain in the SRD.
- * A level with no entry in `features` shows "no feature data" in Level Up,
+ * A level with no data (above 10) shows "no feature data" in Level Up,
  * so the app never invents rules.
  */
+WASD.CLASS_MAX_LEVEL = 10;
+
 WASD.classData = {
+  Barbarian: {
+    hitDie: 12,
+    saves: ['str', 'con'],
+    blurb: 'A fierce warrior who fights in a rage. Huge hit points, tough without armor.',
+    suggested: { str: 15, con: 14, dex: 13, wis: 12, cha: 10, int: 8 },
+    start: {
+      armor: null,
+      unarmored: { base: 10, add: ['dex', 'con'] }, // Unarmored Defense
+      weapon: { id: 'greataxe', name: 'Greataxe', ability: 'str', dice: '1d12', type: 'slashing' },
+      skills: { Athletics: 'proficient', Perception: 'proficient' },
+    },
+    asi: [4, 8],
+    track: {
+      Rages: [2, 2, 3, 3, 3, 4, 4, 4, 4, 4],
+      'Rage damage': ['+2', '+2', '+2', '+2', '+2', '+2', '+2', '+2', '+3', '+3'],
+    },
+    speedBonus: { values: [0, 0, 0, 0, 10, 10, 10, 10, 10, 10], needs: 'noHeavyArmor', name: 'Fast Movement' },
+    features: {
+      1: [
+        { name: 'Rage', summary: 'Bonus action, no heavy armor: advantage on Strength checks and saves, the Rage damage bonus on Strength melee weapon attacks, and resistance to bludgeoning, piercing and slashing damage. No spells. Lasts 1 minute. Uses per long rest: see Rages in the class table.' },
+        { name: 'Unarmored Defense', summary: 'Without armor, your AC is 10 + Dexterity modifier + Constitution modifier (a shield still counts).' },
+      ],
+      2: [
+        { name: 'Reckless Attack', summary: 'On your first attack of the turn, choose advantage on Strength melee weapon attacks this turn; attacks against you have advantage until your next turn.' },
+        { name: 'Danger Sense', summary: 'Advantage on Dexterity saves against effects you can see, such as traps and spells, unless blinded, deafened or incapacitated.' },
+      ],
+      5: [
+        { name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' },
+        { name: 'Fast Movement', summary: 'Your speed increases by 10 feet while you aren’t wearing heavy armor (added to your speed).' },
+      ],
+      7: [{ name: 'Feral Instinct', summary: 'Advantage on initiative rolls. If surprised, you can still act on your first turn if you enter your rage first.' }],
+      9: [{ name: 'Brutal Critical', summary: 'On a critical hit with a melee attack, roll one additional weapon damage die.' }],
+    },
+    subclass: {
+      level: 3,
+      title: 'Primal Path',
+      name: 'Path of the Berserker',
+      features: {
+        3: [{ name: 'Frenzy', summary: 'When you rage you can frenzy: one melee weapon attack as a bonus action on each later turn of the rage. Afterwards you gain one level of exhaustion.' }],
+        6: [{ name: 'Mindless Rage', summary: 'While raging you can’t be charmed or frightened; such effects on you are suspended for the rage.' }],
+        10: [{ name: 'Intimidating Presence', summary: 'Action: frighten one creature within 30 feet that can see or hear you (Wisdom save, DC 8 + proficiency bonus + Charisma modifier) until the end of your next turn; extend it with your action.' }],
+      },
+    },
+  },
+
+  Bard: {
+    hitDie: 8,
+    saves: ['dex', 'cha'],
+    blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
+    suggested: { cha: 15, dex: 14, con: 13, wis: 12, int: 10, str: 8 },
+    start: {
+      armor: { id: 'leather', name: 'Leather armor', armor: { base: 11, maxDex: null } },
+      weapon: { id: 'rapier', name: 'Rapier', ability: 'finesse', dice: '1d8', type: 'piercing' },
+      skills: { Deception: 'proficient', Performance: 'proficient', Persuasion: 'proficient' },
+      spellcasting: { ability: 'cha', slots: [{ level: 1, total: 2, used: 0 }], spells: [] },
+    },
+    asi: [4, 8],
+    halfProf: { level: 2, roundUp: false }, // Jack of All Trades
+    track: {
+      'Bardic Inspiration die': ['d6', 'd6', 'd6', 'd6', 'd8', 'd8', 'd8', 'd8', 'd8', 'd10'],
+      'Song of Rest die': [null, 'd6', 'd6', 'd6', 'd6', 'd6', 'd6', 'd6', 'd8', 'd8'],
+    },
+    features: {
+      1: [
+        { name: 'Spellcasting', summary: 'Cast bard spells you know, using Charisma. (Choosing spells comes in the spellcasting update.)' },
+        { name: 'Bardic Inspiration', summary: 'Bonus action: give a creature within 60 feet that can hear you an inspiration die to add to one check, attack or save in the next 10 minutes. Uses equal your Charisma modifier (at least 1) per long rest.' },
+      ],
+      2: [
+        { name: 'Jack of All Trades', summary: 'Add half your proficiency bonus (rounded down) to ability checks that don’t already use it (added to your skills and checks).' },
+        { name: 'Song of Rest', summary: 'Friendly creatures who spend hit dice during a short rest while hearing you regain an extra Song of Rest die of hit points.' },
+      ],
+      3: [{ name: 'Expertise', summary: 'Choose two of your skill proficiencies: your proficiency bonus is doubled for them. Not applied automatically yet.' }],
+      5: [{ name: 'Font of Inspiration', summary: 'You regain all Bardic Inspiration uses on a short or long rest.' }],
+      6: [{ name: 'Countercharm', summary: 'Action: until the end of your next turn, you and friends within 30 feet have advantage on saves against being frightened or charmed.' }],
+      10: [
+        { name: 'Expertise', summary: 'Choose two more skill proficiencies to double your proficiency bonus for. Not applied automatically yet.' },
+        { name: 'Magical Secrets', summary: 'Learn two spells from any class’s list (a level you can cast, or cantrips); they count as bard spells.' },
+      ],
+    },
+    subclass: {
+      level: 3,
+      title: 'Bard College',
+      name: 'College of Lore',
+      features: {
+        3: [
+          { name: 'Bonus Proficiencies', summary: 'Proficiency with three skills of your choice. Not applied automatically yet.' },
+          { name: 'Cutting Words', summary: 'Reaction: when a creature within 60 feet makes an attack roll, ability check or damage roll, spend a Bardic Inspiration use to subtract the die from it.' },
+        ],
+        6: [{ name: 'Additional Magical Secrets', summary: 'Learn two spells of your choice from any class (a level you can cast, or cantrips).' }],
+      },
+    },
+  },
+
+  Cleric: {
+    hitDie: 8,
+    saves: ['wis', 'cha'],
+    blurb: 'A divine spellcaster. Heals allies and wears armor. Life Domain.',
+    suggested: { wis: 15, con: 14, str: 13, dex: 12, cha: 10, int: 8 },
+    start: {
+      armor: { id: 'scale-mail', name: 'Scale mail', armor: { base: 14, maxDex: 2 } },
+      weapon: { id: 'mace', name: 'Mace', ability: 'str', dice: '1d6', type: 'bludgeoning' },
+      skills: { Insight: 'proficient', Religion: 'proficient' },
+      spellcasting: {
+        ability: 'wis',
+        slots: [{ level: 1, total: 2, used: 0 }],
+        spells: [
+          { name: 'Sacred Flame', level: 0 }, { name: 'Guidance', level: 0 }, { name: 'Spare the Dying', level: 0 },
+          { name: 'Cure Wounds', level: 1 }, { name: 'Bless', level: 1 },
+        ],
+      },
+    },
+    asi: [4, 8],
+    track: {
+      'Channel Divinity uses per rest': [null, 1, 1, 1, 1, 2, 2, 2, 2, 2],
+      'Destroy Undead (challenge rating)': [null, null, null, null, '1/2 or lower', '1/2 or lower', '1/2 or lower', '1 or lower', '1 or lower', '1 or lower'],
+    },
+    features: {
+      1: [{ name: 'Spellcasting', summary: 'Cast cleric spells using Wisdom. Prepare your spells each day.' }],
+      2: [
+        { name: 'Channel Divinity', summary: 'Channel divine energy for Turn Undead or your domain’s effect. Uses per short or long rest are in the class table.' },
+        { name: 'Channel Divinity: Turn Undead', summary: 'Action: each undead within 30 feet that can see or hear you makes a Wisdom save. On a failure it is turned for 1 minute or until it takes damage.' },
+      ],
+      5: [{ name: 'Destroy Undead', summary: 'An undead that fails its save against Turn Undead is destroyed if its challenge rating is at or below the value in the class table.' }],
+      10: [{ name: 'Divine Intervention', summary: 'Action: ask your deity for help and roll percentile dice. If you roll your cleric level or lower, the deity intervenes; then you can’t use this for 7 days. Otherwise, try again after a long rest.' }],
+    },
+    subclass: {
+      level: 1, // chosen at 1st level in 2014 rules; the Life Domain is the only domain in the SRD
+      title: 'Divine Domain',
+      name: 'Life Domain',
+      features: {
+        1: [
+          { name: 'Divine Domain: Life', summary: 'Your domain. Bless and Cure Wounds are always prepared and don’t count against your prepared spells.' },
+          { name: 'Bonus Proficiency', summary: 'Life Domain: proficiency with heavy armor.' },
+          { name: 'Disciple of Life', summary: 'Life Domain: when a spell of 1st level or higher restores hit points, the creature regains an extra 2 + the spell’s level.' },
+        ],
+        2: [{ name: 'Channel Divinity: Preserve Life', summary: 'Action: restore hit points equal to five times your cleric level, split among creatures within 30 feet, none above half its hit point maximum. Not on undead or constructs.' }],
+        6: [{ name: 'Blessed Healer', summary: 'When a spell of 1st level or higher that you cast heals someone else, you regain 2 + the spell’s level hit points.' }],
+        8: [{ name: 'Divine Strike', summary: 'Once on each of your turns, a weapon hit deals an extra 1d8 radiant damage (2d8 at 14th level).' }],
+      },
+    },
+  },
+
+  Druid: {
+    hitDie: 8,
+    saves: ['int', 'wis'],
+    blurb: 'A priest of nature. Casts with Wisdom and can take the shape of beasts.',
+    suggested: { wis: 15, con: 14, dex: 13, int: 12, cha: 10, str: 8 },
+    start: {
+      armor: { id: 'leather', name: 'Leather armor', armor: { base: 11, maxDex: null } },
+      weapon: { id: 'scimitar', name: 'Scimitar', ability: 'finesse', dice: '1d6', type: 'slashing' },
+      skills: { Nature: 'proficient', Perception: 'proficient' },
+      spellcasting: { ability: 'wis', slots: [{ level: 1, total: 2, used: 0 }], spells: [] },
+    },
+    asi: [4, 8],
+    track: {
+      'Wild Shape: highest beast CR': [null, '1/4, no flying or swimming', '1/4, no flying or swimming', '1/2, no flying', '1/2, no flying', '1/2, no flying', '1/2, no flying', '1', '1', '1'],
+    },
+    features: {
+      1: [
+        { name: 'Druidic', summary: 'You know Druidic, the secret language of druids, and can leave hidden messages in it.' },
+        { name: 'Spellcasting', summary: 'Cast druid spells using Wisdom; prepare them each day. (Choosing spells comes in the spellcasting update.)' },
+      ],
+      2: [{ name: 'Wild Shape', summary: 'Action: turn into a beast you have seen, up to the challenge rating in the class table, for up to half your druid level in hours. Twice per short or long rest.' }],
+      4: [{ name: 'Wild Shape improvement', summary: 'Beasts up to challenge rating 1/2, without a flying speed.' }],
+      8: [{ name: 'Wild Shape improvement', summary: 'Beasts up to challenge rating 1, now with flying speeds.' }],
+    },
+    subclass: {
+      level: 2,
+      title: 'Druid Circle',
+      name: 'Circle of the Land',
+      features: {
+        2: [
+          { name: 'Bonus Cantrip', summary: 'Learn one extra druid cantrip of your choice.' },
+          { name: 'Natural Recovery', summary: 'Once per long rest, during a short rest, recover spent spell slots with a combined level up to half your druid level (rounded up), none of 6th level or higher.' },
+          { name: 'Circle Spells', summary: 'Choose a land (arctic, coast, desert, forest, grassland, mountain, swamp or Underdark). At 3rd, 5th, 7th and 9th level you gain its circle spells, always prepared.' },
+        ],
+        6: [{ name: 'Land’s Stride', summary: 'Nonmagical difficult terrain costs no extra movement; nonmagical plants don’t slow or hurt you; advantage on saves against magically created plants that impede movement.' }],
+        10: [{ name: 'Nature’s Ward', summary: 'Elementals and fey can’t charm or frighten you, and you are immune to poison and disease.' }],
+      },
+    },
+  },
+
   Fighter: {
     hitDie: 10,
     saves: ['str', 'con'],
@@ -25,11 +214,164 @@ WASD.classData = {
       weapon: { id: 'longsword', name: 'Longsword', ability: 'str', dice: '1d8', type: 'slashing' },
       skills: { Athletics: 'proficient', Perception: 'proficient' },
     },
+    asi: [4, 6, 8],
     features: {
       1: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty, such as Defense (+1 AC in armor) or Dueling.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling, Great Weapon Fighting, Protection or Two-Weapon Fighting. Not applied automatically yet.' },
         { name: 'Second Wind', summary: 'Use a bonus action to regain 1d10 + fighter level HP. Then you need a short or long rest to use it again.' },
       ],
+      2: [{ name: 'Action Surge', summary: 'On your turn, take one additional action. Once per short or long rest.' }],
+      5: [{ name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' }],
+      9: [{ name: 'Indomitable', summary: 'Reroll a saving throw you fail; you must use the new roll. Once per long rest.' }],
+    },
+    subclass: {
+      level: 3,
+      title: 'Martial Archetype',
+      name: 'Champion',
+      critOn: { level: 3, roll: 19 }, // Improved Critical: weapon attacks crit on 19 or 20
+      halfProf: { level: 7, roundUp: true, abilities: ['str', 'dex', 'con'] }, // Remarkable Athlete
+      features: {
+        3: [{ name: 'Improved Critical', summary: 'Your weapon attacks score a critical hit on a roll of 19 or 20.' }],
+        7: [{ name: 'Remarkable Athlete', summary: 'Add half your proficiency bonus (round up) to Strength, Dexterity and Constitution checks that don’t already use it. Running long jumps go farther by your Strength modifier in feet.' }],
+        10: [{ name: 'Additional Fighting Style', summary: 'Choose a second Fighting Style option.' }],
+      },
+    },
+  },
+
+  Monk: {
+    hitDie: 8,
+    saves: ['str', 'dex'],
+    blurb: 'A martial artist. Fast, hard to hit without armor, strikes with fists and ki.',
+    suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
+    start: {
+      armor: null,
+      unarmored: { base: 10, add: ['dex', 'wis'] }, // Unarmored Defense
+      weapon: { id: 'shortsword', name: 'Shortsword', ability: 'finesse', dice: '1d6', type: 'piercing' },
+      martialArts: true, // adds an "Unarmed strike" attack with the Martial Arts die
+      skills: { Acrobatics: 'proficient', Stealth: 'proficient' },
+    },
+    asi: [4, 8],
+    track: {
+      'Ki points': [null, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      'Unarmored Movement': [null, '+10 ft', '+10 ft', '+10 ft', '+10 ft', '+15 ft', '+15 ft', '+15 ft', '+15 ft', '+20 ft'],
+    },
+    speedBonus: { values: [0, 10, 10, 10, 10, 15, 15, 15, 15, 20], needs: 'noArmor', name: 'Unarmored Movement' },
+    features: {
+      1: [
+        { name: 'Unarmored Defense', summary: 'Without armor or a shield, your AC is 10 + Dexterity modifier + Wisdom modifier.' },
+        { name: 'Martial Arts', summary: 'With unarmed strikes and monk weapons (shortswords, simple melee weapons that aren’t two-handed or heavy): use Dexterity, roll the Martial Arts die for damage, and make one unarmed strike as a bonus action after attacking.' },
+      ],
+      2: [
+        { name: 'Ki', summary: 'Ki points (class table), regained on a short or long rest. Ki save DC = 8 + proficiency bonus + Wisdom modifier. Flurry of Blows (1 ki: two unarmed strikes as a bonus action), Patient Defense (1 ki: Dodge as a bonus action), Step of the Wind (1 ki: Disengage or Dash as a bonus action, double jump).' },
+        { name: 'Unarmored Movement', summary: 'Without armor or a shield, your speed goes up (class table; added to your speed).' },
+      ],
+      3: [{ name: 'Deflect Missiles', summary: 'Reaction: when hit by a ranged weapon attack, reduce the damage by 1d10 + Dexterity modifier + monk level. If it reaches 0, catch the missile and throw it for 1 ki point.' }],
+      4: [{ name: 'Slow Fall', summary: 'Reaction: reduce falling damage by five times your monk level.' }],
+      5: [
+        { name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' },
+        { name: 'Stunning Strike', summary: 'When you hit with a melee weapon attack, spend 1 ki: the target makes a Constitution save or is stunned until the end of your next turn.' },
+      ],
+      6: [{ name: 'Ki-Empowered Strikes', summary: 'Your unarmed strikes count as magical against resistance and immunity.' }],
+      7: [
+        { name: 'Evasion', summary: 'When an effect lets you make a Dexterity save for half damage, you take no damage on a success and half on a failure.' },
+        { name: 'Stillness of Mind', summary: 'Action: end one effect on yourself that is charming or frightening you.' },
+      ],
+      9: [{ name: 'Unarmored Movement improvement', summary: 'Move along vertical surfaces and across liquids on your turn without falling.' }],
+      10: [{ name: 'Purity of Body', summary: 'You are immune to disease and poison.' }],
+    },
+    subclass: {
+      level: 3,
+      title: 'Monastic Tradition',
+      name: 'Way of the Open Hand',
+      features: {
+        3: [{ name: 'Open Hand Technique', summary: 'When a Flurry of Blows attack hits: the target makes a Dexterity save or falls prone, or a Strength save or is pushed 15 feet, or it can’t take reactions until the end of your next turn.' }],
+        6: [{ name: 'Wholeness of Body', summary: 'Action: regain hit points equal to three times your monk level. Once per long rest.' }],
+      },
+    },
+  },
+
+  Paladin: {
+    hitDie: 10,
+    saves: ['wis', 'cha'],
+    blurb: 'A holy knight bound by an oath. Heavy armor, healing hands and smiting strikes.',
+    suggested: { str: 15, cha: 14, con: 13, wis: 12, dex: 10, int: 8 },
+    start: {
+      armor: { id: 'chain-mail', name: 'Chain mail', armor: { base: 16, addDex: false } },
+      weapon: { id: 'longsword', name: 'Longsword', ability: 'str', dice: '1d8', type: 'slashing' },
+      skills: { Athletics: 'proficient', Persuasion: 'proficient' },
+    },
+    asi: [4, 8],
+    saveAura: { level: 6, ability: 'cha', min: 1 }, // Aura of Protection, on your own saves
+    track: {
+      'Lay on Hands pool (hit points)': [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
+    },
+    features: {
+      1: [
+        { name: 'Divine Sense', summary: 'Action: until the end of your next turn, sense celestials, fiends and undead within 60 feet that aren’t behind total cover, and consecrated or desecrated places. Uses: 1 + your Charisma modifier per long rest.' },
+        { name: 'Lay on Hands', summary: 'Action: touch a creature to restore hit points from your pool (five times your paladin level, refilled on a long rest), or spend 5 to cure one disease or poison. Not on undead or constructs.' },
+      ],
+      2: [
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Not applied automatically yet.' },
+        { name: 'Spellcasting', summary: 'Cast paladin spells using Charisma; prepare them each day. (Spell slots and spells come in the spellcasting update.)' },
+        { name: 'Divine Smite', summary: 'When you hit with a melee weapon attack, spend a spell slot for extra radiant damage: 2d8 for a 1st-level slot, +1d8 per slot level above 1st (up to 5d8), +1d8 against undead or fiends.' },
+      ],
+      3: [{ name: 'Divine Health', summary: 'You are immune to disease.' }],
+      5: [{ name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' }],
+      6: [{ name: 'Aura of Protection', summary: 'You and friendly creatures within 10 feet add your Charisma modifier (at least +1) to saving throws while you are conscious. Added to your own saves.' }],
+      10: [{ name: 'Aura of Courage', summary: 'You and friendly creatures within 10 feet can’t be frightened while you are conscious.' }],
+    },
+    subclass: {
+      level: 3,
+      title: 'Sacred Oath',
+      name: 'Oath of Devotion',
+      features: {
+        3: [
+          { name: 'Oath Spells', summary: 'Always prepared: protection from evil and good and sanctuary (3rd), lesser restoration and zone of truth (5th), beacon of hope and dispel magic (9th).' },
+          { name: 'Channel Divinity: Sacred Weapon', summary: 'Action: for 1 minute, add your Charisma modifier (at least +1) to attack rolls with one weapon you hold; it sheds bright light and counts as magical. Once per short or long rest (Channel Divinity).' },
+          { name: 'Channel Divinity: Turn the Unholy', summary: 'Action: each fiend or undead within 30 feet that can hear you makes a Wisdom save or is turned for 1 minute or until it takes damage.' },
+        ],
+        7: [{ name: 'Aura of Devotion', summary: 'You and friendly creatures within 10 feet can’t be charmed while you are conscious.' }],
+      },
+    },
+  },
+
+  Ranger: {
+    hitDie: 10,
+    saves: ['str', 'dex'],
+    blurb: 'A hunter and tracker of the wilds. Skilled with bows, later casts nature spells.',
+    suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
+    start: {
+      armor: { id: 'leather', name: 'Leather armor', armor: { base: 11, maxDex: null } },
+      weapon: { id: 'longbow', name: 'Longbow', ability: 'dex', dice: '1d8', type: 'piercing', range: '150/600 ft' },
+      skills: { Perception: 'proficient', Stealth: 'proficient', Survival: 'proficient' },
+    },
+    asi: [4, 8],
+    features: {
+      1: [
+        { name: 'Favored Enemy', summary: 'Choose a type of enemy (or two kinds of humanoid): advantage on Survival checks to track them and on Intelligence checks to recall information about them, and you learn one of their languages.' },
+        { name: 'Natural Explorer', summary: 'Choose a favored terrain. There your proficiency bonus is doubled on Intelligence and Wisdom checks about it with a skill you’re proficient in. You aren’t slowed by difficult terrain, can’t get lost by nonmagical means, and travel, forage and track better.' },
+      ],
+      2: [
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Not applied automatically yet.' },
+        { name: 'Spellcasting', summary: 'Cast ranger spells you know, using Wisdom. (Spell slots and spells come in the spellcasting update.)' },
+      ],
+      3: [{ name: 'Primeval Awareness', summary: 'Action and a ranger spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends or undead are within 1 mile (6 in favored terrain).' }],
+      5: [{ name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' }],
+      6: [{ name: 'Favored Enemy and Natural Explorer improvements', summary: 'Choose one more favored enemy (and its language) and one more favored terrain.' }],
+      8: [{ name: 'Land’s Stride', summary: 'Nonmagical difficult terrain costs no extra movement; nonmagical plants don’t slow or hurt you; advantage on saves against magically created plants that impede movement.' }],
+      10: [
+        { name: 'Natural Explorer improvement', summary: 'Choose one more favored terrain.' },
+        { name: 'Hide in Plain Sight', summary: 'Spend 1 minute making camouflage. While you stay still against a solid surface, you add +10 to Stealth checks; moving or acting ends it.' },
+      ],
+    },
+    subclass: {
+      level: 3,
+      title: 'Ranger Archetype',
+      name: 'Hunter',
+      features: {
+        3: [{ name: 'Hunter’s Prey', summary: 'Choose one: Colossus Slayer (once per turn, +1d8 damage to a creature below its hit point maximum), Giant Killer (reaction attack when a Large or larger creature within 5 feet attacks you) or Horde Breaker (once per turn, an extra attack on another creature within 5 feet of your target).' }],
+        7: [{ name: 'Defensive Tactics', summary: 'Choose one: Escape the Horde (opportunity attacks against you have disadvantage), Multiattack Defense (+4 AC against a creature’s later attacks after it hits you this turn) or Steel Will (advantage on saves against being frightened).' }],
+      },
     },
   },
 
@@ -44,15 +386,108 @@ WASD.classData = {
       skills: { Stealth: 'expertise', 'Sleight of Hand': 'expertise', Acrobatics: 'proficient', Perception: 'proficient' },
       sneakAttack: true,
     },
+    asi: [4, 8, 10],
     features: {
       1: [
         { name: 'Expertise', summary: 'Double proficiency bonus on two chosen skills.' },
         { name: 'Sneak Attack', summary: 'Once per turn, extra damage when you hit with a finesse or ranged weapon and have advantage, or an ally is next to the target and you don’t have disadvantage.' },
         { name: "Thieves' Cant", summary: 'Secret slang and signs shared by rogues.' },
       ],
+      2: [{ name: 'Cunning Action', summary: 'Dash, Disengage, or Hide as a bonus action.' }],
       5: [
         { name: 'Uncanny Dodge', summary: 'When an attacker you can see hits you, use your reaction to halve that attack’s damage.' },
       ],
+      6: [{ name: 'Expertise', summary: 'Choose two more skill proficiencies (or one and thieves’ tools): your proficiency bonus is doubled for them. Not applied automatically yet.' }],
+      7: [{ name: 'Evasion', summary: 'When an effect lets you make a Dexterity save for half damage, you take no damage on a success and half on a failure.' }],
+    },
+    subclass: {
+      level: 3,
+      title: 'Roguish Archetype',
+      name: 'Thief',
+      features: {
+        3: [
+          { name: 'Fast Hands', summary: 'Use an object or thieves’ tools as a bonus action.' },
+          { name: 'Second-Story Work', summary: 'Climb at full speed; longer running jumps.' },
+        ],
+        9: [{ name: 'Supreme Sneak', summary: 'Advantage on Dexterity (Stealth) checks if you move no more than half your speed that turn.' }],
+      },
+    },
+  },
+
+  Sorcerer: {
+    hitDie: 6,
+    saves: ['con', 'cha'],
+    blurb: 'Born with magic in the blood. Casts with Charisma and bends spells with sorcery points.',
+    suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
+    start: {
+      armor: null,
+      weapon: { id: 'light-crossbow', name: 'Light crossbow', ability: 'dex', dice: '1d8', type: 'piercing', range: '80/320 ft' },
+      skills: { Arcana: 'proficient', Persuasion: 'proficient' },
+      spellcasting: { ability: 'cha', slots: [{ level: 1, total: 2, used: 0 }], spells: [] },
+      dragonAncestor: true, // the guided build asks for the Draconic Bloodline's dragon
+    },
+    asi: [4, 8],
+    track: {
+      'Sorcery points': [null, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      'Metamagic options known': [null, null, 2, 2, 2, 2, 2, 2, 2, 3],
+    },
+    features: {
+      1: [{ name: 'Spellcasting', summary: 'Cast sorcerer spells you know, using Charisma. (Choosing spells comes in the spellcasting update.)' }],
+      2: [{ name: 'Font of Magic', summary: 'Sorcery points (class table), regained on a long rest. Flexible Casting: turn a spell slot into sorcery points equal to its level, or create a slot (2 points for 1st level, 3 for 2nd, 5 for 3rd, 6 for 4th, 7 for 5th).' }],
+      3: [{ name: 'Metamagic', summary: 'Learn two Metamagic options to change spells with sorcery points: Careful, Distant, Empowered, Extended, Heightened, Quickened, Subtle or Twinned Spell. One per spell (Empowered can combine).' }],
+      10: [{ name: 'Metamagic', summary: 'Learn one more Metamagic option.' }],
+    },
+    subclass: {
+      level: 1, // chosen at 1st level; Draconic Bloodline is the only sorcerous origin in the SRD
+      title: 'Sorcerous Origin',
+      name: 'Draconic Bloodline',
+      hpPerLevel: 1, // Draconic Resilience
+      hpPerLevelName: 'Draconic Resilience',
+      unarmored: { base: 13, add: ['dex'] }, // Draconic Resilience: 13 + Dexterity without armor
+      features: {
+        1: [
+          { name: 'Dragon Ancestor', summary: 'Your dragon ancestor sets a damage type used by later features. You speak Draconic, and double your proficiency bonus on Charisma checks with dragons.' },
+          { name: 'Draconic Resilience', summary: 'Your hit point maximum goes up by 1 per sorcerer level, and without armor your AC is 13 + your Dexterity modifier (both added for you).' },
+        ],
+        6: [{ name: 'Elemental Affinity', summary: 'When you cast a spell of your dragon’s damage type, add your Charisma modifier to one damage roll; spend 1 sorcery point for resistance to that type for 1 hour.' }],
+      },
+    },
+  },
+
+  Warlock: {
+    hitDie: 8,
+    saves: ['wis', 'cha'],
+    blurb: 'Gained magic through a pact with a powerful patron. Few spell slots that come back on a short rest.',
+    suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
+    start: {
+      armor: { id: 'leather', name: 'Leather armor', armor: { base: 11, maxDex: null } },
+      weapon: { id: 'light-crossbow', name: 'Light crossbow', ability: 'dex', dice: '1d8', type: 'piercing', range: '80/320 ft' },
+      skills: { Arcana: 'proficient', Deception: 'proficient' },
+      spellcasting: { ability: 'cha', slots: [{ level: 1, total: 1, used: 0 }], spells: [] },
+    },
+    asi: [4, 8],
+    track: {
+      'Pact Magic slots': [1, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+      'Pact slot level': ['1st', '1st', '2nd', '2nd', '3rd', '3rd', '4th', '4th', '5th', '5th'],
+      'Eldritch invocations known': [null, 2, 2, 2, 3, 3, 4, 4, 5, 5],
+    },
+    features: {
+      1: [{ name: 'Pact Magic', summary: 'Cast warlock spells you know, using Charisma. All your spell slots are the same level (class table) and come back on a short or long rest. (Choosing spells comes in the spellcasting update.)' }],
+      2: [{ name: 'Eldritch Invocations', summary: 'Learn magical abilities from your patron (number known in the class table). Some need a certain level or Pact Boon. Not chosen in the app yet.' }],
+      3: [{ name: 'Pact Boon', summary: 'Choose one: Pact of the Chain (find familiar, with special forms), Pact of the Blade (summon a magic pact weapon) or Pact of the Tome (a Book of Shadows with three cantrips from any class).' }],
+    },
+    subclass: {
+      level: 1, // chosen at 1st level; the Fiend is the only otherworldly patron in the SRD
+      title: 'Otherworldly Patron',
+      name: 'The Fiend',
+      features: {
+        1: [
+          { name: 'Dark One’s Blessing', summary: 'When you bring a hostile creature to 0 hit points, gain temporary hit points equal to your Charisma modifier + warlock level (at least 1).' },
+          { name: 'Fiend Expanded Spells', summary: 'Extra spells you can learn as warlock spells: burning hands and command (1st level), blindness/deafness and scorching ray (2nd), fireball and stinking cloud (3rd), fire shield and wall of fire (4th), flame strike and hallow (5th).' },
+        ],
+        6: [{ name: 'Dark One’s Own Luck', summary: 'Add a d10 to an ability check or saving throw, after seeing the roll but before the result. Once per short or long rest.' }],
+        10: [{ name: 'Fiendish Resilience', summary: 'After a short or long rest, choose a damage type to resist until you choose again. Magical or silvered weapons ignore it.' }],
+      },
     },
   },
 
@@ -74,42 +509,44 @@ WASD.classData = {
         ],
       },
     },
+    asi: [4, 8],
     features: {
       1: [
         { name: 'Spellcasting', summary: 'Cast wizard spells from your spellbook, using Intelligence.' },
-        { name: 'Arcane Recovery', summary: 'Once a day, after a short rest, get back some spent spell slots.' },
+        { name: 'Arcane Recovery', summary: 'Once a day, after a short rest, get back spent spell slots with a combined level up to half your wizard level (rounded up), none of 6th level or higher.' },
       ],
+    },
+    subclass: {
+      level: 2,
+      title: 'Arcane Tradition',
+      name: 'School of Evocation',
+      features: {
+        2: [
+          { name: 'Evocation Savant', summary: 'Copying an evocation spell into your spellbook takes half the gold and time.' },
+          { name: 'Sculpt Spells', summary: 'When you cast an evocation spell, choose up to 1 + the spell’s level creatures you can see: they automatically succeed on its saves and take no damage where they would take half.' },
+        ],
+        6: [{ name: 'Potent Cantrip', summary: 'A creature that succeeds on a save against your damaging cantrip still takes half its damage, but no other effect.' }],
+        10: [{ name: 'Empowered Evocation', summary: 'Add your Intelligence modifier to one damage roll of any wizard evocation spell you cast.' }],
+      },
     },
   },
 
-  Cleric: {
-    hitDie: 8,
-    saves: ['wis', 'cha'],
-    blurb: 'A divine spellcaster. Heals allies and wears armor. Life Domain.',
-    subclass: 'Life Domain', // chosen at 1st level in 2014 rules; the only domain in the SRD
-    suggested: { wis: 15, con: 14, str: 13, dex: 12, cha: 10, int: 8 },
-    start: {
-      armor: { id: 'scale-mail', name: 'Scale mail', armor: { base: 14, maxDex: 2 } },
-      weapon: { id: 'mace', name: 'Mace', ability: 'str', dice: '1d6', type: 'bludgeoning' },
-      skills: { Insight: 'proficient', Religion: 'proficient' },
-      spellcasting: {
-        ability: 'wis',
-        slots: [{ level: 1, total: 2, used: 0 }],
-        spells: [
-          { name: 'Sacred Flame', level: 0 }, { name: 'Guidance', level: 0 }, { name: 'Spare the Dying', level: 0 },
-          { name: 'Cure Wounds', level: 1 }, { name: 'Bless', level: 1 },
-        ],
-      },
-    },
-    features: {
-      1: [
-        { name: 'Spellcasting', summary: 'Cast cleric spells using Wisdom. Prepare your spells each day.' },
-        { name: 'Divine Domain: Life', summary: 'Your domain. Bless and Cure Wounds are always prepared and don’t count against your prepared spells.' },
-        { name: 'Bonus Proficiency', summary: 'Life Domain: proficiency with heavy armor.' },
-        { name: 'Disciple of Life', summary: 'Life Domain: when a spell of 1st level or higher restores hit points, the creature regains an extra 2 + the spell’s level.' },
-      ],
-    },
-  },
+};
+
+/**
+ * The features a character of this class gains at `level`: the class's own,
+ * plus the subclass's when the character has that subclass. Each has a
+ * `source` like "Fighter 5" or "Champion 7". Returns null above the levels we
+ * have data for, or for an unknown class, so Level Up can say so instead of inventing.
+ */
+WASD.featuresAt = function (className, level, subclassName) {
+  const c = WASD.classData[className];
+  if (!c || level > WASD.CLASS_MAX_LEVEL) return null;
+  const own = (c.features[level] || []).map((x) => ({ ...x, source: `${className} ${level}` }));
+  const sub = c.subclass && subclassName === c.subclass.name
+    ? (c.subclass.features[level] || []).map((x) => ({ ...x, source: `${c.subclass.name} ${level}` }))
+    : [];
+  return own.concat(sub);
 };
 
 /*

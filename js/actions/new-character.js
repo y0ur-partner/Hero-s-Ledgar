@@ -76,6 +76,8 @@
   function build(f) {
     const cls = WASD.classData[f.className];
     const race = WASD.raceInfo(f.race, raceOpts(f));
+    // Clerics (and in later batches Sorcerers and Warlocks) take their subclass at 1st level.
+    const sub = cls.subclass && cls.subclass.level === 1 ? cls.subclass : null;
     const base = baseScores(f);
     const abilityScores = {};
     ABILITIES.forEach((a) => { abilityScores[a.key] = base[a.key] + (race.bonuses[a.key] || 0); });
@@ -83,7 +85,7 @@
     // Level 1: the full hit die + Con modifier. The floor of 1 is a common table
     // ruling, not SRD text (it only matters with a negative Con modifier).
     // Hill Dwarves add 1 more (Dwarven Toughness).
-    const hpMax = Math.max(1, cls.hitDie + conMod) + race.hpPerLevel;
+    const hpMax = Math.max(1, cls.hitDie + conMod) + race.hpPerLevel + ((sub && sub.hpPerLevel) || 0);
     const s = cls.start;
 
     const items = [];
@@ -93,8 +95,9 @@
 
     const attacks = [{
       id: s.weapon.id, itemId: s.weapon.id, name: s.weapon.name, ability: s.weapon.ability,
-      damage: [{ dice: s.weapon.dice, type: s.weapon.type }],
+      damage: [{ dice: s.weapon.dice, type: s.weapon.type }], ...(s.weapon.range ? { range: s.weapon.range } : {}),
     }];
+    if (s.martialArts) attacks.push({ id: 'unarmed', name: 'Unarmed strike', special: 'martialArts' });
     if (s.sneakAttack) attacks.push({ id: 'sneak', name: 'Sneak Attack', special: 'sneakAttack', note: 'once per turn' });
     if (race.breath) attacks.push({ id: 'breath', name: 'Breath Weapon', special: 'breath', ...race.breath });
 
@@ -102,16 +105,24 @@
     return {
       schema: WASD.SCHEMA,
       identity: {
-        name: f.charName.trim(), race: race.race, subrace: race.subrace, className: f.className, subclass: cls.subclass || '',
+        name: f.charName.trim(), race: race.race, subrace: race.subrace, className: f.className, subclass: sub ? sub.name : '',
         level: 1, background: 'Not chosen yet', alignment: 'Not chosen yet', experience: 0,
       },
       abilityScores,
       proficiencies: { saves: cls.saves.slice(), skills: { ...s.skills, ...race.skills } },
-      combat: { hp: { current: hpMax, max: hpMax, temp: 0 }, hitDie: cls.hitDie, speed: race.speed, attacks },
+      combat: {
+        hp: { current: hpMax, max: hpMax, temp: 0 }, hitDie: cls.hitDie, speed: race.speed, attacks,
+        // Unarmored Defense (Barbarian, Monk) or Draconic Resilience: AC when not wearing armor.
+        ...((sub && sub.unarmored) || s.unarmored ? { unarmored: (sub && sub.unarmored) || s.unarmored } : {}),
+      },
       spellcasting: s.spellcasting ? JSON.parse(JSON.stringify(s.spellcasting)) : null,
       equipment: { items, coins: { cp: 0, sp: 0, gp: 10, pp: 0 } },
       features: [
-        ...cls.features[1].map((x) => ({ ...x, source: `${f.className} 1` })),
+        ...WASD.featuresAt(f.className, 1, sub ? sub.name : '').map((x) => {
+          // Name the chosen dragon in the Draconic Bloodline's Dragon Ancestor feature.
+          const d = x.name === 'Dragon Ancestor' && WASD.raceData.Dragonborn.ancestry.find((a) => a.id === f.dragonAncestor);
+          return d ? { ...x, summary: `${d.name} dragon: ${d.type} damage. ${x.summary}` } : x;
+        }),
         ...race.features,
       ],
       feats: [],
@@ -195,11 +206,24 @@
     },
     {
       title: 'Class',
-      render: ({ fields: f }) => choices('className', 'Choose a class', Object.keys(WASD.classData).map((k) => {
-        const c = WASD.classData[k];
-        return { value: k, desc: `${c.blurb} d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.` };
-      }), f.className),
-      validate: ({ fields: f }) => (f.className ? null : { message: 'Choose a class.', field: 'className-Fighter' }),
+      render: ({ fields: f }) => {
+        const list = choices('className', 'Choose a class', Object.keys(WASD.classData).map((k) => {
+          const c = WASD.classData[k];
+          const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}: ${c.subclass.name}.` : '';
+          return { value: k, desc: `${c.blurb} d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.${sub}` };
+        }), f.className);
+        // Draconic Bloodline sorcerers pick their dragon ancestor at 1st level.
+        const dragon = f.className && WASD.classData[f.className].start.dragonAncestor
+          ? picker('dragonAncestor', 'Dragon ancestor (Draconic Bloodline)', WASD.raceData.Dragonborn.ancestry.map((a) => ({ value: a.id, label: `${a.name}: ${a.type}` })), f.dragonAncestor)
+          : '';
+        return `${list}${dragon ? `<div class="race-options">${dragon}</div>` : ''}`;
+      },
+      rerenderOnChange: true,
+      validate: ({ fields: f }) => {
+        if (!f.className) return { message: 'Choose a class.', field: `className-${Object.keys(WASD.classData)[0]}` };
+        if (WASD.classData[f.className].start.dragonAncestor && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
+        return null;
+      },
     },
     {
       title: 'Race',

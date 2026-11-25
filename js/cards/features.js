@@ -1,6 +1,6 @@
 /*
  * FEATURES CARD: three scrolling tabs.
- *   Features   class, subclass and race features
+ *   Features   class table numbers (e.g. Rages 3), then class, subclass and race features
  *   Feats      feats taken
  *   Backstory  background, personality traits and backstory
  * OWNER: Person C
@@ -23,7 +23,13 @@ WASD.registerCard({
     const li = (f) =>
       `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span><br>${esc(f.summary)}</li>`;
 
-    const features = `<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
+    // Class table numbers at this level, e.g. "Rages 3", "Ki points 5". Not-yet values are left out.
+    const track = ch.classTrack.filter((x) => x.value != null);
+    const table = track.length ? `
+      <${h}>${esc(ch.identity.className)} table, level ${ch.identity.level}</${h}>
+      <dl class="pair-list">${track.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>
+      <${h}>Features</${h}>` : '';
+    const features = `${table}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
 
     const feats = ch.feats.length
       ? `<ul class="plain-list plain-list--spaced">${ch.feats.map(li).join('')}</ul>`

@@ -55,18 +55,18 @@
       const rows = ch.abilities.map((a) => `
         <tr>
           <th scope="row">${esc(a.name)}</th>
-          <td>${a.score}</td>
-          <td>${WASD.rollButton(`check-${a.key}`, `${a.name} check`, a.mod)}</td>
+          <td>${a.score} <span class="muted">(${WASD.signed(a.mod)})</span></td>
+          <td>${WASD.rollButton(`check-${a.key}`, `${a.name} check`, a.check)}</td>
           <td>${WASD.rollButton(`save-${a.key}`, `${a.name} saving throw`, a.save)}${a.saveProficient ? ' <span class="tag">proficient</span>' : ''}</td>
         </tr>`).join('');
 
       return `
-        <p class="hint">Press a modifier or a save to roll a d20 with it.</p>
+        <p class="hint">Press a check or a save to roll a d20 with it.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Ability scores and saving throws">
         <table class="data-table">
           <caption class="visually-hidden">Ability scores and saving throws</caption>
           <thead>
-            <tr><th scope="col">Ability</th><th scope="col">Score</th><th scope="col">Modifier</th><th scope="col">Save</th></tr>
+            <tr><th scope="col">Ability</th><th scope="col">Score (modifier)</th><th scope="col">Check</th><th scope="col">Save</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>

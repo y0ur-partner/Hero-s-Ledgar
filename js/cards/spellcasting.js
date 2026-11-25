@@ -67,6 +67,6 @@ WASD.registerCard({
       </dl>
       ${slots ? `<${h}>Spell slots</${h}><ul class="item-list">${slots}</ul>` : ''}
       <${h}>Spells</${h}>
-      <ul class="plain-list">${spells}</ul>`;
+      ${spells ? `<ul class="plain-list">${spells}</ul>` : '<p class="muted">No spells chosen yet. Choosing spells comes in the spellcasting update.</p>'}`;
   },
 });

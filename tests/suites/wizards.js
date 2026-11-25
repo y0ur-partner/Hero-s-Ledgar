@@ -66,10 +66,19 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     ok($('#card-combat-toggle .card__summary').textContent.includes('Proficiency +3'), 'hub summary updated');
     ok(WASD.getHistory().map((h) => h.level).join() === '4', 'level 4 saved in Level history before leveling');
 
-    // 5 -> 6: no data
+    // 5 -> 6: Rogue 6 is Expertise (2014). Levels above 10 have no data, and say so.
     click('#level-up-btn'); await tick(100);
     click('#hp-method-average'); await tick(80); await next(); await next();
-    ok(/no Rogue level 6 feature data/.test(body()), 'missing level 6 data is stated, not invented');
+    ok(/Expertise/.test(body()) && /Rogue 6/.test(body()), 'Rogue 6: Expertise');
+    click('#wizard-cancel'); await tick(150);
+    WASD.updateCharacter((r) => { r.identity.level = 10; }); await tick();
+    click('#level-up-btn'); await tick(100);
+    click('#hp-method-average'); await tick(80); await next(); await next();
+    ok(/no Rogue level 11 feature data/.test(body()), 'missing level 11 data is stated, not invented');
+    click('#wizard-cancel'); await tick(150);
+    WASD.updateCharacter((r) => { r.identity.level = 5; }); await tick();
+    click('#level-up-btn'); await tick(100);
+    click('#hp-method-average'); await tick(80); await next(); await next();
     click('#wizard-cancel'); await tick(150);
     ok(!$('#wizard-dialog').open && WASD.raw.identity.level === 5, 'cancel discards');
     ok(/cancelled/.test(status()) && document.activeElement.id === 'level-up-btn', 'cancel announced, focus back');
@@ -91,7 +100,7 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     setVal('#char-name-input', 'Mira');
     $('#char-name-input').form.requestSubmit(); await tick(100); // Enter in the field
     ok(heading() === 'Step 2 of 5: Class', 'Enter in name field moves on');
-    ok(document.querySelectorAll('input[name=className]').length === 4, '4 classes');
+    ok(document.querySelectorAll('input[name=className]').length === 12, '12 SRD classes');
     await next();
     ok(/Choose a class/.test($('#wizard-error').textContent), 'class required');
     click('#className-Wizard'); await tick(100); await next();
