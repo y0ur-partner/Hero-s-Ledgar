@@ -110,13 +110,24 @@ body {
 }
 
 /* Card view (single card, full width) */
+/* "Back to hub": a link (it navigates) drawn as a clear outlined button so it is easy to find. */
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-height: var(--target-min);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0.125rem solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 1.0625rem;
+  text-decoration: none;
 }
+.back-link:hover { background: var(--color-accent-soft); text-decoration: underline; }
+.back-link span[aria-hidden] { font-size: 1.25rem; line-height: 1; }
 .card-view-body { max-width: 48rem; }
 
 /* ---- Action zone ---- */

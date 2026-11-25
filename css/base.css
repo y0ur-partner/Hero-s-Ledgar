@@ -26,21 +26,22 @@
 }
 
 :root {
-  /* Colors (style guide) */
-  --color-bg: #faf7f2;
-  --color-surface: #ffffff;
-  --color-text: #1f1b16;
-  --color-muted: #5c5248;
-  --color-border: #8a7f73;
-  --color-accent: #9b1c1c;        /* primary */
-  --color-accent-hover: #7f1616;  /* primary button hover */
-  --color-accent-soft: #f4d9d2;   /* header and action bar */
-  --color-tile: #f1d3cc;          /* icon tiles */
+  /* Colors: the Parchment theme (default): white page, cream cards, light brown bars, brown primary.
+     The team style guide's original red palette is now the Volcanic theme (themes.css). */
+  --color-bg: #ffffff;
+  --color-surface: #fffaf0;
+  --color-text: #2a1f14;
+  --color-muted: #5f4a33;
+  --color-border: #8a7152;
+  --color-accent: #7a4219;        /* primary */
+  --color-accent-hover: #5c3010;  /* primary button hover */
+  --color-accent-soft: #ecd3ad;   /* header and action bar */
+  --color-tile: #e6c69b;          /* icon tiles */
   --color-on-accent: #ffffff;
   --color-focus: #1d4ed8;
   --color-success: #166534;
-  --color-error: #b91c1c;
-  --color-warning: #92400e;
+  --color-error: #a91b1b;
+  --color-warning: #8a3b0c;
 
   /* Spacing: 8px grid */
   --space-1: 0.25rem;

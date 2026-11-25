@@ -2,7 +2,7 @@
  * NEW CHARACTER (Hub, "New character" button): the guided first-time build (test task 3).
  * OWNER: Person C
  *
- * A short 5-step wizard: Name, Class, Race, Ability scores (standard array), Review.
+ * A short 5-step wizard: Name, Class, Race, Ability scores (standard array, rolled or typed), Review.
  * It builds a level 1 character from js/data/classes.js and loads it into the
  * same cards. It is a demo of the flow, not a full rules engine: background,
  * alignment, skill choices and spells use simple defaults. The new character
@@ -22,11 +22,47 @@
   const shortName = (key) => key.charAt(0).toUpperCase() + key.slice(1);
 
   /** Base scores the player picked, e.g. { str: 15, ... }; missing ones are null. */
+  /*
+   * Ability scores can come from four methods (2014 rules, plus typing your own):
+   *   array   the standard array 15, 14, 13, 12, 10, 8, assigned with dropdowns
+   *   roll4   roll 4d6 six times, drop the lowest die each time, then assign
+   *   roll3   roll 3d6 six times, then assign
+   *   manual  type each score (3 to 18), e.g. rolled with real dice
+   * "Reroll 1s" (rolling only): a die that shows 1 is rolled again until it isn't.
+   */
+  const METHODS = [
+    { value: 'array', label: 'Standard array', desc: '15, 14, 13, 12, 10 and 8. Everyone gets the same numbers.' },
+    { value: 'roll4', label: 'Roll 4d6, drop the lowest', desc: 'Roll four six-sided dice for each score and keep the best three.' },
+    { value: 'roll3', label: 'Roll 3d6', desc: 'Roll three six-sided dice for each score. More random.' },
+    { value: 'manual', label: 'Type your own', desc: 'Rolled with real dice, or your DM gave you numbers? Type each score.' },
+  ];
+  const method = (f) => f.scoreMethod || 'array';
+  /** The numbers to assign: the standard array, or the six rolled totals. */
+  const pool = (f) => (method(f) === 'array' ? WASD.STANDARD_ARRAY.slice() : (f.rolled || []).map((r) => r.total));
+
+  /** Base scores the player picked, e.g. { str: 15, ... }; missing ones are null. */
   function baseScores(f) {
     const out = {};
-    ABILITIES.forEach((a) => { out[a.key] = f[`score-${a.key}`] ? Number(f[`score-${a.key}`]) : null; });
+    const manual = method(f) === 'manual';
+    ABILITIES.forEach((a) => {
+      const v = String(f[`${manual ? 'manual' : 'score'}-${a.key}`] || '').trim();
+      out[a.key] = /^\d+$/.test(v) ? Number(v) : null;
+    });
     return out;
   }
+
+  /** One rolled score: { dice: [6, 5, 3, 1], dropped: 1, total: 14 }. */
+  function rollScore(kind, rerollOnes) {
+    const dice = [];
+    for (let i = 0; i < (kind === 'roll4' ? 4 : 3); i++) {
+      let v = WASD.dice.roll(1, 6)[0];
+      for (let tries = 0; rerollOnes && v === 1 && tries < 50; tries++) v = WASD.dice.roll(1, 6)[0];
+      dice.push(v);
+    }
+    const dropped = kind === 'roll4' ? Math.min(...dice) : null;
+    return { dice, dropped, total: dice.reduce((x, y) => x + y, 0) - (dropped || 0) };
+  }
+  const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
   /** The race choices from the wizard, in the shape WASD.raceInfo() takes. */
   const raceOpts = (f) => ({
@@ -196,57 +232,131 @@
       title: 'Ability scores',
       rerenderOnChange: true,
       render({ fields: f }) {
+        const m = method(f);
+        // Switching method clears the picks, so numbers from one method never mix with another.
+        if (f.lastMethod !== undefined && f.lastMethod !== m) {
+          ABILITIES.forEach((a) => { delete f[`score-${a.key}`]; });
+          delete f.rolled; // rolls from 4d6 don't carry over to 3d6, and the other way round
+        }
+        f.lastMethod = m;
         const base = baseScores(f);
         const race = WASD.raceInfo(f.race, raceOpts(f));
-        const usedBy = {};
-        ABILITIES.forEach((a) => { if (base[a.key]) usedBy[base[a.key]] = a.name; });
-        const left = WASD.STANDARD_ARRAY.filter((n) => !usedBy[n]);
-
-        const rows = ABILITIES.map((a) => {
-          const opts = WASD.STANDARD_ARRAY.map((n) => {
-            const other = usedBy[n] && usedBy[n] !== a.name ? ` (used by ${usedBy[n]})` : '';
-            return `<option value="${n}"${base[a.key] === n ? ' selected' : ''}>${n}${other}</option>`;
-          }).join('');
+        const resultFor = (a) => {
           const bonus = race.bonuses[a.key] || 0;
           // Name where each bonus comes from, e.g. "+2 Elf +1 High Elf".
           const from = (race.bonusParts[a.key] || []).map((p) => `${signed(p.value)} ${esc(p.from)}`).join(' ');
-          let result = from;
-          if (base[a.key]) {
-            const final = base[a.key] + bonus;
-            result = `${bonus ? `${base[a.key]} ${from} = ` : ''}<strong>${final}</strong> (modifier ${signed(WASD.rules.abilityMod(final))})`;
-          }
+          if (!base[a.key]) return from;
+          const final = base[a.key] + bonus;
+          return `${bonus ? `${base[a.key]} ${from} = ` : ''}<strong>${final}</strong> (modifier ${signed(WASD.rules.abilityMod(final))})`;
+        };
+        const methodPicker = choices('scoreMethod', 'How do you want to get your ability scores?', METHODS, m);
+
+        if (m === 'manual') {
+          const rows = ABILITIES.map((a) => `
+            <div class="score-row">
+              <label for="manual-${a.key}">${a.name}</label>
+              <input class="input" type="number" inputmode="numeric" min="3" max="18" step="1" id="manual-${a.key}" name="manual-${a.key}"
+                     value="${esc(f[`manual-${a.key}`] || '')}" aria-describedby="manual-${a.key}-result">
+              <span class="score-row__result" id="manual-${a.key}-result">${resultFor(a)}</span>
+            </div>`).join('');
+          return `${methodPicker}
+            <p>Type each score from 3 to 18, before your race's bonuses. The bonuses are added for you.</p>
+            <div class="score-list">${rows}</div>`;
+        }
+
+        const numbers = pool(f);
+        let rolling = '';
+        if (m !== 'array') {
+          const list = (f.rolled || []).map((r) => `<li><strong>${r.total}</strong>: rolled ${andList(r.dice.map(String))}${r.dropped ? ` (dropped a ${r.dropped})` : ''}</li>`).join('');
+          rolling = `
+            <div class="choice choice--inline">
+              <input type="checkbox" id="reroll-ones" data-wiz-action="toggleReroll"${f.rerollOnes ? ' checked' : ''} aria-describedby="reroll-ones-hint">
+              <label for="reroll-ones">Reroll 1s</label>
+            </div>
+            <p class="hint" id="reroll-ones-hint">Any die that shows a 1 is rolled again until it isn't a 1. Check with your DM first.</p>
+            <button type="button" class="btn btn--primary" id="roll-scores" data-wiz-action="rollScores">${f.rolled ? 'Roll all six again' : 'Roll six scores'}</button>
+            ${list ? `<p>Your six scores:</p><ul class="plain-list rolled-list">${list}</ul>` : ''}`;
+          if (!f.rolled) return `${methodPicker}${rolling}`;
+        }
+
+        // Assign the numbers with dropdowns. A number can be used as often as it appears in the list.
+        const count = {};
+        numbers.forEach((n) => { count[n] = (count[n] || 0) + 1; });
+        const usedBy = {};
+        ABILITIES.forEach((a) => { if (base[a.key]) (usedBy[base[a.key]] = usedBy[base[a.key]] || []).push(a.name); });
+        const left = numbers.slice().sort((x, y) => y - x);
+        ABILITIES.forEach((a) => { const i = left.indexOf(base[a.key]); if (base[a.key] && i >= 0) left.splice(i, 1); });
+        const unique = [...new Set(numbers)].sort((x, y) => y - x);
+        const rows = ABILITIES.map((a) => {
+          const opts = unique.map((n) => {
+            const others = (usedBy[n] || []).filter((name) => name !== a.name);
+            const full = others.length >= count[n];
+            return `<option value="${n}"${base[a.key] === n ? ' selected' : ''}>${n}${full ? ` (used by ${others.join(' and ')})` : ''}</option>`;
+          }).join('');
           return `
             <div class="score-row">
               <label for="score-${a.key}">${a.name}</label>
               <select class="input" id="score-${a.key}" name="score-${a.key}" aria-describedby="score-${a.key}-result">
                 <option value="">Choose</option>${opts}
               </select>
-              <span class="score-row__result" id="score-${a.key}-result">${result}</span>
+              <span class="score-row__result" id="score-${a.key}-result">${resultFor(a)}</span>
             </div>`;
         }).join('');
 
-        return `
-          <p>Give each ability one number from the standard array: ${WASD.STANDARD_ARRAY.join(', ')}. Use each number once.</p>
+        const intro = m === 'array'
+          ? `<p>Give each ability one number from the standard array: ${WASD.STANDARD_ARRAY.join(', ')}. Use each number once.</p>`
+          : '<p>Give each ability one of your rolled scores. Use each one once.</p>';
+        return `${methodPicker}${rolling}
+          ${intro}
           <button type="button" class="btn" id="suggest-scores" data-wiz-action="suggest">Use suggested scores for ${esc(f.className)}</button>
           <p class="hint">Numbers left: <strong>${left.length ? left.join(', ') : 'none'}</strong></p>
           <div class="score-list">${rows}</div>`;
       },
       actions: {
+        // The class's preferred order (best score first), filled from whichever numbers are in use.
         suggest(state) {
-          const s = WASD.classData[state.fields.className].suggested;
-          ABILITIES.forEach((a) => { state.fields[`score-${a.key}`] = String(s[a.key]); });
-          return `Suggested scores filled in for ${state.fields.className}.`;
+          const f = state.fields;
+          const s = WASD.classData[f.className].suggested;
+          const order = Object.keys(s).sort((x, y) => s[y] - s[x]);
+          const numbers = pool(f).sort((x, y) => y - x);
+          order.forEach((k, i) => { f[`score-${k}`] = String(numbers[i]); });
+          return `Suggested scores filled in for ${f.className}.`;
+        },
+        rollScores(state) {
+          const f = state.fields;
+          f.rolled = Array.from({ length: 6 }, () => rollScore(method(f), !!f.rerollOnes));
+          ABILITIES.forEach((a) => { delete f[`score-${a.key}`]; });
+          return `Rolled ${andList(f.rolled.map((r) => String(r.total)))}. Now give each ability one of them.`;
+        },
+        toggleReroll(state) {
+          state.fields.rerollOnes = !state.fields.rerollOnes;
+          return state.fields.rerollOnes ? 'Reroll 1s on.' : 'Reroll 1s off.';
         },
       },
       validate({ fields: f }) {
+        const m = method(f);
         const base = baseScores(f);
+        if (m === 'manual') {
+          const bad = ABILITIES.find((a) => !(base[a.key] >= 3 && base[a.key] <= 18));
+          return bad ? { message: `Enter a whole number from 3 to 18 for ${bad.name}.`, field: `manual-${bad.key}` } : null;
+        }
+        if (m !== 'array' && !f.rolled) return { message: 'Roll your six scores first.', field: 'roll-scores' };
         const empty = ABILITIES.find((a) => !base[a.key]);
         if (empty) return { message: `Choose a score for ${empty.name}.`, field: `score-${empty.key}` };
-        const seen = {};
+        const count = {};
+        pool(f).forEach((n) => { count[n] = (count[n] || 0) + 1; });
+        const users = {};
         for (const a of ABILITIES) {
           const n = base[a.key];
-          if (seen[n]) return { message: `${n} is used for both ${seen[n]} and ${a.name}. Use each number once.`, field: `score-${a.key}` };
-          seen[n] = a.name;
+          (users[n] = users[n] || []).push(a.name);
+          if (users[n].length > (count[n] || 0)) {
+            return {
+              message: (count[n] || 0) <= 1
+                ? `${n} is used for both ${users[n][0]} and ${a.name}. Use each number once.`
+                : `${n} is used ${users[n].length} times, but it is in your list ${count[n]} times.`,
+              field: `score-${a.key}`,
+            };
+          }
         }
         return null;
       },

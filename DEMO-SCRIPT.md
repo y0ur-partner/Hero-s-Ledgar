@@ -76,7 +76,7 @@ Say: "A new player builds a character in five short steps. Each dropdown says wh
 
 | Do | Say |
 |---|---|
-| Gear → **High contrast**, tick **Large text**. | "Five themes, all checked for WCAG contrast, plus a large-text mode. It's all keyboard and screen-reader accessible." |
+| Settings → **High contrast**, tick **Large text**. | "Six themes, all checked for WCAG contrast, plus a large-text mode. It's all keyboard and screen-reader accessible." |
 | Set back to **Parchment**, untick Large text, **Done**. | |
 
 ## 7. Characters and level history (0:30)
@@ -95,7 +95,7 @@ Say: "Every Level Up saves the level before it, so a mistake is never permanent.
 
 ## If someone asks
 
-- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all five themes (250 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
+- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all six themes (300 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
 - **Why not drag and drop?** Drag can be added, but buttons work for keyboard, switch and screen-reader users, so they stay either way.
 - **Why can't I click outside a wizard to close it?** So a stray click never throws away your level-up choices. Escape and Cancel still close it.
 - **Which rules?** D&D 5e 2014, checked against the free SRD 5.1. All 9 SRD races; 4 classes (Fighter, Rogue, Wizard, Cleric), with Rogue data up to level 5.

@@ -1,4 +1,4 @@
-// Audit suite: axe-core (WCAG 2.2 AA + best practice) and custom checks on every screen, tab, dialog and wizard step, in all 5 themes.
+// Audit suite: axe-core (WCAG 2.2 AA + best practice) and custom checks on every screen, tab, dialog and wizard step, in all 6 themes.
 // Accessibility audit: runs axe-core + custom checks on every screen, tab, dialog and wizard step, in every theme.
 const out = [];
 const log = (...a) => out.push(a.join(' '));
@@ -54,7 +54,7 @@ async function audit(state) {
   });
 }
 
-const THEMES = ['parchment', 'dark', 'contrast', 'forest', 'arcane'];
+const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane'];
 (async () => {
   try {
     if (location.search.includes('large')) document.documentElement.setAttribute('data-text', 'large');
@@ -144,7 +144,7 @@ const THEMES = ['parchment', 'dark', 'contrast', 'forest', 'arcane'];
     document.documentElement.setAttribute('data-theme', 'parchment');
   } catch (e) { log('EXCEPTION', e.stack); }
   const keys = Object.keys(found).sort();
-  log(`INFO ${runs} screen states scanned (every card, tab, dialog and wizard step x 5 themes)`);
+  log(`INFO ${runs} screen states scanned (every card, tab, dialog and wizard step x 6 themes)`);
   if (!keys.length) log(`PASS axe-core + custom checks: ${runs} screen states, 0 issues`);
   else log(`INFO ${runs} screen states checked, ${keys.length} issues:`);
   keys.forEach((k) => {

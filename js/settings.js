@@ -12,9 +12,10 @@
 
   const KEY = 'wasd.settings.v1';
   const THEMES = [
-    { id: 'parchment', name: 'Parchment', desc: 'Default. Warm paper and crimson.', colors: ['#faf7f2', '#9b1c1c', '#1f1b16'] },
+    { id: 'parchment', name: 'Parchment', desc: 'Default. White page, cream cards and brown ink.', colors: ['#ffffff', '#7a4219', '#ecd3ad'] },
     { id: 'dark', name: 'Dark', desc: 'Light text on dark gray. For low-light tables.', colors: ['#1b1815', '#ff9b8f', '#f4efe9'] },
     { id: 'contrast', name: 'High contrast', desc: 'Black on white with thick borders. For low vision.', colors: ['#ffffff', '#000000', '#000000'] },
+    { id: 'volcanic', name: 'Volcanic', desc: 'Warm paper with crimson red.', colors: ['#faf7f2', '#9b1c1c', '#1f1b16'] },
     { id: 'forest', name: 'Forest', desc: 'Green instead of red. Errors stay red.', colors: ['#f5f8f3', '#1d5c38', '#16201a'] },
     { id: 'arcane', name: 'Arcane', desc: 'Deep indigo with an orange focus ring.', colors: ['#f5f6fb', '#3d2f91', '#181a2a'] },
   ];

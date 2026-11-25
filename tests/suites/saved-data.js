@@ -15,7 +15,7 @@ const startShown = () => !$('#start-screen').hidden && !!$('#start-new') && docu
       ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
       ok(!WASD.hasCharacter() && startShown(), 'unusable saved data is ignored: start screen shown');
       ok($('#char-name').textContent === 'No character yet' && $('#header-stats').hidden, 'header says there is no character');
-      if (q.includes('badjson')) ok(['parchment', 'dark', 'contrast', 'forest', 'arcane'].includes(document.documentElement.dataset.theme), 'unknown saved theme falls back: ' + document.documentElement.dataset.theme);
+      if (q.includes('badjson')) ok(['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane'].includes(document.documentElement.dataset.theme), 'unknown saved theme falls back: ' + document.documentElement.dataset.theme);
       // The app still works: create a character from the start screen.
       ok(WASD.listCharacters().length === 0, 'no characters');
     } else if (q.includes('v2=1')) {

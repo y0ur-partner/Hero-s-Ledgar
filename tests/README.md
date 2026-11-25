@@ -50,10 +50,11 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `wizards` | Level Up 4 → 5 (every changed number, missing level data, Cancel, Escape) and the New character build, step by step | quick |
 | `demo` | Runs `DEMO-SCRIPT.md` click by click and checks every number the script promises | quick |
 | `features` | Every SRD race and subrace (Dragonborn breath weapon, Half-Elf picks), HP undo, death saves and instant death, short and long rests, spell slots, conditions and exhaustion, export/import (including rejected files), Full width | quick |
+| `qol` | Parchment and Volcanic themes, the Back to hub button, click to roll (abilities, saves, skills), and ability score methods: standard array, 4d6 drop lowest, 3d6, reroll 1s, typed | quick |
 | `extra` | Rules math against hand-worked examples (Fighter Hill Dwarf, Cleric Lightfoot Halfling, Rogue High Elf, Human Wizard, Hill Dwarf Level Up), SRD cantrips and Life Domain, Quick Page order, header stat choice, browser Back, a real page reload | quick |
 | `saved-data` | Old-format, corrupt and unknown saved data must never break the app; a character saved by the one-character version moves into the Characters list | quick |
 | `layout` | 320, 360 and 640px wide, with and without Large text: nothing may scroll sideways | quick |
-| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 250 screen states: every card, tab, dialog and wizard step in all 5 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history | all |
+| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 300 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history | all |
 | `monkey` | Random testing: 1,200 random keyboard-user actions per run, checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
 
 Run one or a few suites by name: `bash tests/run.sh combat layout`.

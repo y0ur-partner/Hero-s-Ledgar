@@ -23,7 +23,7 @@ OUT_NATIVE="$ROOT_NATIVE/tests/.out"
 mkdir -p "$OUT"
 rm -rf "$OUT"/profile-* "$OUT"/*-browser.log 2>/dev/null   # leftovers from earlier runs (best effort)
 
-QUICK="start combat wizards demo extra features saved-data layout"
+QUICK="start combat wizards demo extra features qol saved-data layout"
 ALL="$QUICK audit monkey"
 
 find_browser() {
@@ -126,6 +126,7 @@ run_suite() {
     demo)       build_app_page demo "suites/demo.js";       check demo demo "" 1280 $((30000*S)) ;;
     extra)      build_app_page extra "suites/extra.js";     check extra extra "" 1280 $((30000*S)) ;;
     start)      build_app_page start "suites/start.js";     check start start "?firstrun" 1280 $((30000*S)) ;;
+    qol)        build_app_page qol "suites/qol.js";         check qol qol "" 1280 $((60000*S)) ;;
     features)   build_app_page features "suites/features.js"; check features features "" 1280 $((120000*S)) ;;
     saved-data) build_app_page saved-data "suites/saved-data.js" "suites/saved-data-head.js"
                 for q in "" "?old=1" "?v2=1" "?badjson=1" "?badroster=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;

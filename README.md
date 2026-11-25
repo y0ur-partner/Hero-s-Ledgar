@@ -8,7 +8,7 @@ reorder cards. The visual order is also the screen-reader reading order.
 
 > Status: **demo build**. Combat card (HP, attack rolls), dice roller, all 7 cards, style guide applied (Reset demo was removed on 2026-11-25).
 > Also: Level Up wizard (2014 rules) and guided first-time build.
-> Also: 5 themes + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
+> Also: 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
 > Since 2026-11-25: no built-in character (start screen, tutorial on first visit, Help page with "What's new"),
 > a Characters page (several characters, export/import, backup) and Level history (restore an earlier level).
 > Also since the demo: HP undo, death saves, short and long rests (hit dice), spell slots, conditions and exhaustion,

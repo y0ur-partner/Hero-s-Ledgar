@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-11-25',
+    title: 'New Parchment look, Volcanic theme, click to roll',
+    items: [
+      'Parchment, the default theme, now has a white page, cream cards, light brown bars and brown ink.',
+      'The red look is now its own theme: Volcanic (Settings).',
+      '"Back to hub" is now a clear outlined button.',
+      'Press any ability modifier, saving throw or skill bonus to roll a d20 with it.',
+      'New character: get ability scores from the standard array, by rolling 4d6 (drop the lowest) or 3d6, or by typing your own. Rolling can reroll 1s.',
+    ],
+  },
+  {
+    date: '2026-11-25',
     title: 'Your own characters, a tutorial and level history',
     items: [
       'The app now starts empty: create your first character, or import one. The example character Kira has been removed.',

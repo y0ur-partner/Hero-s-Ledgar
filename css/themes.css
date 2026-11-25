@@ -10,7 +10,25 @@
  * icons and the focus ring, on every background the UI uses.
  */
 
-/* Parchment (default): the team style guide. Values live in base.css :root. */
+/* Parchment (default): white page, cream cards, light brown header and bar, brown primary. Values live in base.css :root. */
+
+/* Volcanic: the team style guide's original palette, warm paper with a crimson primary. */
+:root[data-theme="volcanic"] {
+  --color-bg: #faf7f2;
+  --color-surface: #ffffff;
+  --color-text: #1f1b16;
+  --color-muted: #5c5248;
+  --color-border: #8a7f73;
+  --color-accent: #9b1c1c;
+  --color-accent-hover: #7f1616;
+  --color-accent-soft: #f4d9d2;
+  --color-tile: #f1d3cc;
+  --color-on-accent: #ffffff;
+  --color-focus: #1d4ed8;
+  --color-success: #166534;
+  --color-error: #b91c1c;
+  --color-warning: #92400e;
+}
 
 /* Dark: warm dark gray, light text, soft coral primary. For low-light tables. */
 :root[data-theme="dark"] {

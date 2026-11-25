@@ -42,6 +42,9 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | `js/data/classes.js` checked against SRD 5.1 (2026-11-21): third cantrip, Life Domain, Dwarf traits, SRD subraces, 2014 critical hits |
 | ✅ | After the demo (2026-11-25): HP undo, death saves, rests, spell slots, conditions, export/import, all SRD races with separate subraces, Full width cards |
 | ✅ | 2026-11-25: Kira removed; start screen and tutorial (reopen from Help); "What's new" change log; Characters page (several characters, export/import, backup); Level history with restore |
+| ✅ | 2026-11-25 QoL batch 1: Parchment recolored, Volcanic theme, bigger Back to hub, click to roll checks/saves/skills, ability score methods (array, 4d6 drop lowest, 3d6, reroll 1s, typed) |
+| ⬜ | Next: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements and subclass levels) |
+| ⬜ | After that: spellcasting (spell lists, choosing and preparing spells, slots for every caster class) |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 | | Nothing is committed yet. |
 
@@ -141,7 +144,8 @@ Every theme must pass WCAG AA (4.5:1 text, 3:1 UI components and focus ring) **b
 
 | Theme | Intent |
 |---|---|
-| **Parchment** (default) | The slide palette above. Warm paper background, crimson primary. |
+| **Parchment** (default) | Since 2026-11-25: white page, cream cards (`#fffaf0`), light brown header and bar (`#ecd3ad`), brown primary (`#7a4219`). |
+| **Volcanic** | The original slide palette above: warm paper background, crimson primary. |
 | **Dark** | Dark warm-gray background, light text, brighter crimson. For low-light tables. |
 | **High contrast** | Pure black on white (and a white-on-black variant), thick borders, no tinted fills. For low vision. |
 | **Forest** | Same layout with a green primary for people who dislike red. Keeps text and error colors distinct. |

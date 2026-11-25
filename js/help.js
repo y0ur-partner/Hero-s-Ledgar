@@ -73,7 +73,7 @@
       title: 'Make it yours',
       html: `
         <ul class="plain-list plain-list--spaced">
-          <li><strong>Settings</strong> (the sliders button at the top) has five color themes, Large text and the header stats.</li>
+          <li><strong>Settings</strong> (the sliders button at the top) has six color themes, Large text and the header stats.</li>
           <li>Keyboard: Tab moves, Enter or Space presses, arrow keys switch tabs and choices, Escape closes.</li>
           <li>The <strong>Help</strong> page lists these keys and what's new in the app.</li>
         </ul>`,

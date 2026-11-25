@@ -3,6 +3,7 @@
  * OWNER: Person B
  *
  * "Proficient only" filter: a toggle button (aria-pressed) that hides untrained skills.
+ * Each bonus is a button that rolls a d20 + the bonus (WASD.rollCheck, in abilities.js).
  */
 (function (WASD) {
   'use strict';
@@ -26,20 +27,23 @@
     },
 
     render(ch) {
-      const { esc, signed } = WASD;
+      const { esc } = WASD;
 
       // Proficiency is shown as a TEXT tag, not just an icon or color.
       const shown = ch.skills.filter((s) => !proficientOnly || s.proficiency !== 'none');
       const rows = shown.map((s) => {
         const tag = s.proficiency === 'none' ? '' : ` <span class="tag tag--on">${esc(s.proficiency)}</span>`;
-        return `<li class="skill-row"><span>${esc(s.name)} <span class="tag">${esc(s.ability.toUpperCase())}</span>${tag}</span><strong>${signed(s.bonus)}</strong></li>`;
+        const id = `skill-${s.name.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+        return `<li class="skill-row"><span>${esc(s.name)} <span class="tag">${esc(s.ability.toUpperCase())}</span>${tag}</span>${WASD.rollButton(id, `${s.name} check`, s.bonus)}</li>`;
       }).join('');
 
       return `
         <p><strong>Passive Perception:</strong> ${ch.passivePerception}</p>
         <button type="button" class="btn btn--small btn--toggle" id="skills-filter" data-action="skills-filter"
                 aria-pressed="${proficientOnly}">Proficient only</button>
-        <ul class="skill-list">${rows}</ul>`;
+        <p class="hint">Press a bonus to roll a d20 with it.</p>
+        <ul class="skill-list">${rows}</ul>
+        ${WASD.lastCheckHTML()}`;
     },
   });
 })(window.WASD);
