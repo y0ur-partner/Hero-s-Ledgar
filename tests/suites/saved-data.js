@@ -7,27 +7,43 @@ const $ = (s) => document.querySelector(s);
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 100));
 const click = async (s) => { $(s).click(); await tick(); };
 const type = (s, v) => { $(s).value = v; $(s).dispatchEvent(new Event('input', { bubbles: true })); };
+const startShown = () => !$('#start-screen').hidden && !!$('#start-new') && document.querySelectorAll('.card').length === 0;
 (async () => {
   try {
     const q = location.search;
     if (q.includes('old=1') || q.includes('badjson=1')) {
       ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
-      ok(document.querySelectorAll('.card').length === 7, 'hub shows 7 cards (got ' + document.querySelectorAll('.card').length + ')');
-      ok(!!WASD.character && WASD.character.combat.armorClass === 15, 'character usable, AC ' + (WASD.character && WASD.character.combat.armorClass));
+      ok(!WASD.hasCharacter() && startShown(), 'unusable saved data is ignored: start screen shown');
+      ok($('#char-name').textContent === 'No character yet' && $('#header-stats').hidden, 'header says there is no character');
       if (q.includes('badjson')) ok(['parchment', 'dark', 'contrast', 'forest', 'arcane'].includes(document.documentElement.dataset.theme), 'unknown saved theme falls back: ' + document.documentElement.dataset.theme);
+      // The app still works: create a character from the start screen.
+      ok(WASD.listCharacters().length === 0, 'no characters');
+    } else if (q.includes('v2=1')) {
+      ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
+      const list = WASD.listCharacters();
+      ok(list.length === 1 && list[0].name === 'Kira' && WASD.raw.combat.hp.current === 12, 'single saved character moved into the Characters list, HP kept (12)');
+      ok(localStorage.getItem('wasd.character.v2') === null, 'old save key removed after moving (no duplicate on next load)');
+      ok(JSON.parse(localStorage.getItem('wasd.roster.v1')).characters.length === 1, 'saved in the new list');
+    } else if (q.includes('badroster=1')) {
+      ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
+      const list = WASD.listCharacters();
+      ok(list.length === 1 && list[0].name === 'Kira' && WASD.raw.identity.name === 'Kira', 'broken entry skipped, good one opened');
+      ok(WASD.getHistory().length === 0, 'broken level history entry skipped');
+      ok(document.querySelectorAll('.card').length === 7, 'hub shows 7 cards');
     } else {
+      ok(!WASD.hasCharacter() && startShown(), 'empty storage: start screen');
       // R2: temp HP field shows stale number after temp HP is used up
       WASD.resetCharacter(); await tick();
       type('#temp-hp', '5'); await click('#temp-set');
       type('#hp-amount', '8'); await click('#hp-damage');
       ok(WASD.raw.combat.hp.temp === 0, 'temp HP used up');
       ok($('#temp-hp').value === '0', 'temp field shows current temp HP (shows "' + $('#temp-hp').value + '")');
-      // R3: error message survives Reset demo / New character
+      // R3: an error message must not carry over to a different character
       type('#hp-amount', 'abc'); await click('#hp-heal');
       ok(!!$('#hp-error'), 'error shown');
-      await click('#reset-demo'); await click('#confirm-yes'); await tick(150);
-      ok(!$('#hp-error'), 'error cleared after Reset demo');
-      ok($('#hp-amount').value === '1', 'amount back to 1 after reset (is "' + $('#hp-amount').value + '")');
+      WASD.addCharacter(window.KIRA); await tick(150);
+      ok(!$('#hp-error'), 'error cleared when another character opens');
+      ok($('#hp-amount').value === '1', 'amount back to 1 (is "' + $('#hp-amount').value + '")');
       ok(errors.length === 0, 'no JS errors: ' + errors.join(' | '));
     }
   } catch (e) { out.push('EXCEPTION ' + e.stack); }

@@ -8,7 +8,7 @@ Goal for the demo: a working walkthrough of Combat, Level Up, guided build and R
 A responsive web app (plain HTML/CSS/JS, no framework, no build step) that shows a D&D 5e character sheet as arrangeable cards.
 Primary users are sighted players. The sheet must also be fully usable by blind and low-vision players.
 
-- **Demo character:** "Kira", Human Rogue (Thief), level 4. Use the data in `js/data/sample-character.js`. If a stat is missing, ask. Do not invent it.
+- **Demo character:** "Kira", Human Rogue (Thief), level 4. Since 2026-11-25 she is not built into the app: she is the test fixture `tests/fixtures/kira.js` and the importable `demo/kira.json`. If a stat is missing, ask. Do not invent it.
 - **Rules edition: D&D 5e 2014 only** (decided 2026-11-20, made a project rule 2026-11-21). This means the 2014 Player's Handbook and SRD 5.1, not the 2024 revision. Rules, numbers, feature names and terms must all be 2014: race, not species; ability increases from race; no origin feats, Weapon Mastery or Cunning Strike; class features at their 2014 levels. Also recorded in `CLAUDE.md`.
 - **Do not add frameworks or dependencies** without asking.
 
@@ -41,6 +41,7 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | Themes (5) + Large text, accessibility pass (`ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`) |
 | ✅ | `js/data/classes.js` checked against SRD 5.1 (2026-11-21): third cantrip, Life Domain, Dwarf traits, SRD subraces, 2014 critical hits |
 | ✅ | After the demo (2026-11-25): HP undo, death saves, rests, spell slots, conditions, export/import, all SRD races with separate subraces, Full width cards |
+| ✅ | 2026-11-25: Kira removed; start screen and tutorial (reopen from Help); "What's new" change log; Characters page (several characters, export/import, backup); Level history with restore |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 | | Nothing is committed yet. |
 

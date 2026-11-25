@@ -132,8 +132,6 @@ const phase = sessionStorage.getItem('phase') || 'one';
     const tiles2 = () => [...document.querySelectorAll('#header-stats .header-stat')].map((t) => `${t.querySelector('dt').textContent} ${t.querySelector('dd').textContent}`.replace(/\s+/g, ' ').trim());
     // Kira: 15 gp, passive Perception 13 (10 + Wis +1 + proficiency 2), no spellcasting.
     ok(tiles2().join(' | ') === 'Gold 15 gp | Passive Perception 13 | Spell save DC None', 'header choice survived reload: ' + tiles2().join(' | '));
-    $('#reset-demo').click(); await tick(100); $('#confirm-yes').click(); await tick(200);
-    ok(tiles2()[0] === 'Human Rogue Level 4' && tiles2()[2] === 'Armor class 15', 'Reset demo restores Level, HP, AC: ' + tiles2().join(' | '));
     ok(errors.length === 0, 'no JS errors after reload: ' + errors.join(' | '));
     WASD.resetCharacter(); WASD.hub.resetOrder(); localStorage.removeItem('wasd.settings.v1');
   } catch (e) { out.push('EXCEPTION ' + e.stack); }

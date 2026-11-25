@@ -23,6 +23,10 @@
   let navigating = false;
 
   function renderList() {
+    if (!WASD.hasCharacter()) {
+      list.innerHTML = '<li>No character yet. Create one on the start screen first.</li>';
+      return;
+    }
     const current = location.hash;
     list.innerHTML = WASD.hub.getOrder().map((id) => {
       const card = WASD.getCard(id);
@@ -38,7 +42,7 @@
     navigating = false;
     dialog.showModal();
     const first = list.querySelector('a');
-    if (first) first.focus();
+    (first || closeBtn).focus();
   }
 
   /** Close without navigating: focus goes back to the Quick Page button. */
@@ -89,9 +93,11 @@
     if (event.target === dialog) close();
   });
 
-  // Fallback for any other way the dialog gets closed.
+  // Fallback for any other way the dialog gets closed: only if focus was actually lost.
+  // (This event can arrive late; by then focus may rightly be somewhere else, e.g. a new page's heading.)
   dialog.addEventListener('close', () => {
-    if (!navigating && document.activeElement !== openBtn) openBtn.focus();
+    const a = document.activeElement;
+    if (!navigating && (!a || a === document.body)) openBtn.focus();
   });
 
   WASD.quickPage = { open };

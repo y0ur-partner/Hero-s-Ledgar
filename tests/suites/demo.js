@@ -11,7 +11,14 @@ const header = () => $('#header-stats').innerText.replace(/\s+/g, ' ').replace('
 const status = () => $('#status').textContent;
 (async () => {
   try {
-    localStorage.clear(); WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
+    // 0 Before you start: no characters, then import demo/kira.json from the start screen (the real Import field).
+    WASD.listCharacters().forEach((c) => WASD.deleteCharacter(c.id)); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
+    ok(!$('#start-screen').hidden && !!$('#start-import'), 'empty: start screen with Import');
+    const xhr = new XMLHttpRequest(); xhr.open('GET', '../../demo/kira.json', false); xhr.send();
+    const dt = new DataTransfer(); dt.items.add(new File([xhr.responseText], 'kira.json', { type: 'application/json' }));
+    $('#start-import').files = dt.files; $('#start-import').dispatchEvent(new Event('input', { bubbles: true }));
+    for (let i = 0; i < 30 && !WASD.hasCharacter(); i++) await tick(100);
+    ok(WASD.hasCharacter() && WASD.raw.identity.name === 'Kira' && /Imported Kira, a level 4 Human Rogue\. HP 27 of 31/.test(status()), 'demo/kira.json imported: ' + status());
     ok(/Level 4/.test(header()) && /27\s*\/\s*31/.test(header()) && /15/.test(header()), 'start: ' + header());
     // 1 Hub
     await click('#edit-layout'); await click('#move-down-combat');
@@ -67,11 +74,19 @@ const status = () => $('#status').textContent;
     await click('#theme-parchment'); await click('#large-text'); await click('#close-settings');
     ok(document.documentElement.dataset.theme === 'parchment' && !document.documentElement.dataset.text, 'back to parchment');
     ok(document.activeElement.id === 'settings-btn', 'focus back on gear');
-    // 7 Reset
-    await click('#reset-demo');
+    // 7 Characters and level history
+    location.hash = '#/characters'; await tick(150);
+    ok(document.querySelectorAll('.character-row').length === 2, 'Characters page lists Kira and Mira');
+    const kira = WASD.listCharacters().find((c) => c.name === 'Kira');
+    await click('#char-open-' + kira.id); await tick(150);
+    ok(/Level 5/.test(header()) && /24\s*\/\s*38/.test(header()), 'Kira opened, level 5: ' + header());
+    location.hash = '#/card/identity'; await tick(150);
+    await click('#restore-level-4');
     ok(document.activeElement.id === 'confirm-no', 'Cancel focused');
     await click('#confirm-yes'); await tick(150);
-    ok(status() === 'Demo reset. Kira is level 4 with 27 of 31 HP.', 'status: ' + status());
+    // Level 4 was saved when Kira leveled up, at 17 of 31 HP (after the Combat step).
+    ok(status() === 'Kira is level 4 again. HP 17 of 31. Level 5 is saved in Level history.', 'status: ' + status());
+    ok(/Level 4/.test(header()) && /17\s*\/\s*31/.test(header()), 'header: ' + header());
   } catch (e) { out.push('EXCEPTION ' + e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

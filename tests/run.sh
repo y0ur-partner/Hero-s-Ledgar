@@ -23,7 +23,7 @@ OUT_NATIVE="$ROOT_NATIVE/tests/.out"
 mkdir -p "$OUT"
 rm -rf "$OUT"/profile-* "$OUT"/*-browser.log 2>/dev/null   # leftovers from earlier runs (best effort)
 
-QUICK="combat wizards demo extra features saved-data layout"
+QUICK="start combat wizards demo extra features saved-data layout"
 ALL="$QUICK audit monkey"
 
 find_browser() {
@@ -49,8 +49,9 @@ fi
 # Build a copy of index.html that loads the app from the repo plus the test scripts.
 #   $1 page name   $2 body scripts (space separated, relative to tests/)   $3 optional head script
 REPORTER="<script src=\"$ROOT_URL/tests/reporter.js\"></script>"   # copies results to the console (see tests/reporter.js)
+FIXTURE="<script src=\"$ROOT_URL/tests/fixtures/kira.js\"></script>" # saves Kira as the test character (see tests/fixtures/kira.js)
 build_app_page() {
-  local tags="" head="$REPORTER"
+  local tags="" head="$REPORTER$FIXTURE"
   for s in $2; do tags="$tags<script src=\"$ROOT_URL/tests/$s\"></script>"; done
   [ -n "${3:-}" ] && head="$head<script src=\"$ROOT_URL/tests/$3\"></script>"
   sed -e "s|src=\"js/|src=\"$ROOT_URL/js/|g" -e "s|href=\"css/|href=\"$ROOT_URL/css/|g" \
@@ -124,11 +125,12 @@ run_suite() {
     wizards)    build_app_page wizards "suites/wizards.js"; check wizards wizards "" 1280 $((30000*S)) ;;
     demo)       build_app_page demo "suites/demo.js";       check demo demo "" 1280 $((30000*S)) ;;
     extra)      build_app_page extra "suites/extra.js";     check extra extra "" 1280 $((30000*S)) ;;
-    features)   build_app_page features "suites/features.js"; check features features "" 1280 $((60000*S)) ;;
+    start)      build_app_page start "suites/start.js";     check start start "?firstrun" 1280 $((30000*S)) ;;
+    features)   build_app_page features "suites/features.js"; check features features "" 1280 $((120000*S)) ;;
     saved-data) build_app_page saved-data "suites/saved-data.js" "suites/saved-data-head.js"
-                for q in "" "?old=1" "?badjson=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;
-    layout)     sed -e "s|__APP__|$ROOT_URL/index.html|" -e "s|<body>|<body>$REPORTER|" "$ROOT/tests/suites/layout.html" > "$OUT/layout.html"
-                for q in "" "?large"; do check layout layout "$q" 1280 $((90000*S)) --disable-web-security; done ;;
+                for q in "" "?old=1" "?v2=1" "?badjson=1" "?badroster=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;
+    layout)     sed -e "s|__APP__|$ROOT_URL/index.html|" -e "s|<body>|<body>$REPORTER$FIXTURE|" "$ROOT/tests/suites/layout.html" > "$OUT/layout.html"
+                for q in "" "?large" "?firstrun"; do check layout layout "$q" 1280 $((90000*S)) --disable-web-security; done ;;
     audit)      build_app_page audit "vendor/axe.min.js suites/audit.js"
                 check audit audit "" 1280 $((600000*S)) ;;
     monkey)     build_app_page monkey "suites/monkey.js"

@@ -1,12 +1,18 @@
 /*
- * sample-character.js: the example character "Kira" (Human Rogue 4, Thief).
+ * TEST FIXTURE: "Kira" (Human Rogue 4, Thief), the character the app used to
+ * start with. She is no longer part of the app; the automated tests use her
+ * because every number on her sheet was worked out by hand (DEMO-SCRIPT.md).
+ *
+ * Loaded in the <head> of every test page (see tests/run.sh), BEFORE the app:
+ *   - unless the page URL has ?firstrun, it saves Kira as the only character
+ *     and marks the tutorial as seen, so the app opens on her sheet;
+ *   - after the app has loaded, WASD.sampleCharacter is Kira and
+ *     WASD.resetCharacter() deletes every character and adds a fresh Kira.
  *
  * RAW INPUTS ONLY. Modifiers, saves, skill bonuses, AC, to-hit, proficiency
  * bonus, passive Perception and spell DC are calculated by js/rules.js.
- * This is the starting character (and what "Reset demo" restores); the
- * player's edited copy is saved to localStorage by js/character-store.js.
  */
-WASD.sampleCharacter = {
+window.KIRA = {
   schema: 2, // saved-data version, see js/character-store.js
 
   identity: {
@@ -101,3 +107,23 @@ WASD.sampleCharacter = {
 
   backstory: 'Grew up running messages for a harbor smuggling ring and left after a job went wrong.',
 };
+
+(function () {
+  if (!location.search.includes('firstrun')) {
+    try {
+      // Only on a fresh profile, so a test that reloads the page keeps its changes.
+      if (!localStorage.getItem('wasd.roster.v1')) localStorage.setItem('wasd.roster.v1', JSON.stringify({ active: 'kira', characters: [{ id: 'kira', raw: window.KIRA, history: [] }] }));
+      localStorage.setItem('wasd.tutorialSeen.v1', '1');
+    } catch (e) { /* storage blocked */ }
+  }
+  // Test helpers, attached once the app has created window.WASD.
+  const attach = () => {
+    const W = window.WASD;
+    W.sampleCharacter = window.KIRA;
+    W.resetCharacter = () => {
+      W.listCharacters().forEach((c) => W.deleteCharacter(c.id));
+      W.addCharacter(window.KIRA);
+    };
+  };
+  document.addEventListener('wasd:ready', attach);
+})();

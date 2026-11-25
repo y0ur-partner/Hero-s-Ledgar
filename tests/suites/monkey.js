@@ -17,7 +17,7 @@ function candidates() {
   const scope = dlg || document;
   // Export would save a real file on every click, and a file picker can't be driven here (import is tested in extra.js).
   return [...scope.querySelectorAll('button, a[href^="#/"], input, select')].filter((el) => visible(el) && !(dlg === null && el.closest('dialog'))
-    && el.id !== 'export-character' && el.type !== 'file');
+    && !['export-character', 'char-export', 'export-all'].includes(el.dataset.action || el.id) && el.type !== 'file');
 }
 
 const log = [];
@@ -33,6 +33,14 @@ const describe = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.c
 function checkInvariants(lastEl) {
   if (errors.length) { fail('js-error', errors.join(' | ')); errors.length = 0; }
   const r = WASD.raw;
+  if (!r) {
+    // No character (all deleted): the start screen shows, the header has no stats, nothing else is drawn.
+    if (document.getElementById('start-screen').hidden && document.getElementById('view-card').hidden && document.getElementById('view-page').hidden) fail('no-start-screen', location.hash);
+    if (!document.getElementById('header-stats').hidden) fail('header-stats-without-character', '');
+    if (!document.getElementById('view-card').hidden) fail('card-page-without-character', location.hash);
+    checkPage(lastEl);
+    return;
+  }
   if (r.identity.level > seen.lastLevel) seen.levelUps++;
   seen.lastLevel = r.identity.level;
   seen.maxLevel = Math.max(seen.maxLevel, r.identity.level); seen.names.add(r.identity.name); seen.classes.add(r.identity.race + ' ' + r.identity.className);
@@ -51,19 +59,24 @@ function checkInvariants(lastEl) {
   if (r.spellcasting && (r.spellcasting.slots || []).some((s) => s.used < 0 || s.used > s.total)) fail('slots-range', JSON.stringify(r.spellcasting.slots));
   if (JSON.stringify(WASD.character) !== JSON.stringify(WASD.rules.derive(r))) fail('stale-sheet', 'WASD.character differs from derive(raw)');
   try {
-    const saved = localStorage.getItem('wasd.character.v2');
-    if (saved && saved !== JSON.stringify(r)) fail('not-saved', 'localStorage differs from current character');
-  } catch (e) { /* ignore */ }
+    const roster = JSON.parse(localStorage.getItem('wasd.roster.v1'));
+    const saved = roster.characters.find((x) => x.id === roster.active);
+    if (!saved || JSON.stringify(saved.raw) !== JSON.stringify(r)) fail('not-saved', 'saved list differs from the open character');
+  } catch (e) { fail('not-saved', 'no saved list: ' + e.message); }
+  const head = document.getElementById('header-stats').textContent.replace(/\s+/g, ' ');
+  // The header shows whichever three stats the player chose in Settings; each must match the character right now.
+  const want = WASD.settings.headerTiles(WASD.character).map((t) => t.value).join('|');
+  const got = [...document.querySelectorAll('#header-stats .header-stat dd')].map((x) => x.innerHTML).join('|');
+  if (want !== got) fail('header-out-of-date', head);
+  checkPage(lastEl);
+}
+
+/** Checks that hold with or without a character. */
+function checkPage(lastEl) {
   const ids = {};
   document.querySelectorAll('[id]').forEach((el) => { ids[el.id] = (ids[el.id] || 0) + 1; });
   const dup = Object.keys(ids).filter((k) => ids[k] > 1);
   if (dup.length) fail('duplicate-ids', dup.join(','));
-  const head = document.getElementById('header-stats').textContent.replace(/\s+/g, ' ');
-  const c = WASD.character;
-  // The header shows whichever three stats the player chose in Settings; each must match the character right now.
-  const want = WASD.settings.headerTiles(c).map((t) => t.value).join('|');
-  const got = [...document.querySelectorAll('#header-stats .header-stat dd')].map((x) => x.innerHTML).join('|');
-  if (want !== got) fail('header-out-of-date', head);
   const dlg = document.querySelector('dialog[open]');
   const a = document.activeElement;
   if (dlg && !dlg.contains(a)) fail('focus-outside-open-dialog', a && describe(a));
@@ -81,6 +94,11 @@ function checkInvariants(lastEl) {
       const roll = rand();
       const dlg = document.querySelector('dialog[open]');
       let el = null;
+      if (!WASD.hasCharacter() && !dlg && roll < 0.05) {
+        // Everything was deleted: now and then bring a character back (like importing one) so play continues.
+        log.push(step + ': add Kira');
+        WASD.resetCharacter(); await tick(25); checkInvariants(null); continue;
+      }
       if (dlg && dlg.id === 'wizard-dialog' && params.get('finish') && roll < 0.35) {
         // "finish" mode: push wizards forward so level-ups and new characters actually happen
         el = document.getElementById('wizard-next'); el.focus();
@@ -92,7 +110,7 @@ function checkInvariants(lastEl) {
         log.push(step + ': Escape');
         dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
       } else if (!dlg && roll < 0.04) {
-        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity']);
+        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity', '#/characters', '#/help']);
         log.push(step + ': go ' + route);
         location.hash = route;
       } else {

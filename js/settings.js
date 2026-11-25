@@ -143,8 +143,5 @@
 
   /** The three header tiles for this character: [{ label, value }]. */
   const headerTiles = (ch) => headerStats.map((id) => findStat(id).tile(ch));
-  /** Back to Level, Hit points, Armor class (used by Reset demo). */
-  const resetHeaderStats = () => { headerStats = DEFAULT_HEADER.slice(); save(current()); };
-
-  WASD.settings = { THEMES, HEADER_STATS, apply, current, headerTiles, resetHeaderStats };
+  WASD.settings = { THEMES, HEADER_STATS, apply, current, headerTiles };
 })(window.WASD);

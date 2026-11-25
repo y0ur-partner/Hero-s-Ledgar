@@ -92,7 +92,24 @@
       </li>`;
   }
 
+  const startEl = document.getElementById('start-screen');
+  const actionsEl = document.getElementById('hub-actions');
+  const eyebrowEl = document.getElementById('hub-eyebrow');
+  const titleMainEl = document.getElementById('hub-title-main');
+
+  /** The cards, or the start screen when there is no character yet. */
   function render() {
+    const has = WASD.hasCharacter();
+    actionsEl.hidden = !has;
+    startEl.hidden = has;
+    eyebrowEl.innerHTML = has ? 'Character overview<span class="visually-hidden">:</span>' : 'Welcome to<span class="visually-hidden"> </span>';
+    titleMainEl.textContent = has ? 'Ready for the next move' : "Hero's Ledger";
+    if (!has) {
+      listEl.innerHTML = '';
+      startEl.innerHTML = WASD.characters.startScreen();
+      return;
+    }
+    startEl.innerHTML = '';
     listEl.innerHTML = order.map(cardHTML).join('');
   }
 
@@ -159,7 +176,7 @@
       : 'Edit layout off.');
   });
 
-  /** Back to the default order with only Combat open, no full-width cards (used by Reset layout and Reset demo). */
+  /** Back to the default order with only Combat open, no full-width cards (used by Reset order). */
   function resetOrder() {
     order = DEFAULT_ORDER.slice();
     expanded.clear();

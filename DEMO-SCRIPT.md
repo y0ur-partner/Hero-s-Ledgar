@@ -1,17 +1,20 @@
 # Live Demo Script (about 5 minutes)
 
 Hero's Ledger. Kira, Human Rogue, level 4.
-Every number below is what the screen should show if you start from **Reset demo**.
+The app no longer comes with a character, so the demo starts by importing Kira from the file `demo/kira.json`.
+Every number below is what the screen should show right after that import. (The `demo` test suite runs these exact steps.)
 
 ## Before you start (1 minute, off stage)
 
 - [ ] Open `index.html` in Chrome or Edge. Browser zoom **100%**.
 - [ ] Settings (sliders button, top right): theme **Parchment**, Large text **off**.
-- [ ] Hub → **Reset demo** → **Reset demo**. The header should read **Level 4 · 27/31 · AC 15**.
+- [ ] If the tutorial opens, press **Escape**.
+- [ ] Characters page (Hub → **Characters**): delete any characters left from a rehearsal.
+- [ ] Start screen → **Or import a character file** → pick `demo/kira.json`. The header should read **Level 4 · 27/31 · AC 15**.
 - [ ] Close other tabs. Turn off notifications.
 - [ ] Optional: start NVDA (Insert+Q quits) if you want to show announcements out loud.
 
-If anything goes wrong mid-demo, **Reset demo** puts everything back. Refreshing the page keeps the current state.
+If anything goes wrong mid-demo: **Characters** → **Delete** Kira, then import `demo/kira.json` again. Refreshing the page keeps the current state.
 
 ---
 
@@ -76,18 +79,24 @@ Say: "A new player builds a character in five short steps. Each dropdown says wh
 | Gear → **High contrast**, tick **Large text**. | "Five themes, all checked for WCAG contrast, plus a large-text mode. It's all keyboard and screen-reader accessible." |
 | Set back to **Parchment**, untick Large text, **Done**. | |
 
-## 7. Reset (0:15)
+## 7. Characters and level history (0:30)
 
 | Do | Expect |
 |---|---|
-| Hub → **Reset demo**. | Confirm dialog. **Cancel** has focus, so Enter can't wipe anything by accident. |
-| Press **Reset demo**. | "Demo reset. Kira is level 4 with 27 of 31 HP." |
+| Hub → **Characters**. | Kira and Mira are both listed; Mira says "Open now". |
+| **Open** Kira. | Header **Level 5 · 24/38**. |
+| Identity card → **Level history** → **Restore** level 4. | Confirm dialog. **Cancel** has focus, so Enter can't change anything by accident. |
+| Press **Restore level 4**. | "Kira is level 4 again. HP 17 of 31. Level 5 is saved in Level history." |
+
+Say: "Every Level Up saves the level before it, so a mistake is never permanent. The level you leave is kept too, so you can switch back."
+
 
 ---
 
 ## If someone asks
 
-- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all five themes (195 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
+- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all five themes (250 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
 - **Why not drag and drop?** Drag can be added, but buttons work for keyboard, switch and screen-reader users, so they stay either way.
 - **Why can't I click outside a wizard to close it?** So a stray click never throws away your level-up choices. Escape and Cancel still close it.
-- **Which rules?** D&D 5e 2014. The class and race data is a small demo set (4 classes, 4 races, Rogue to level 5).
+- **Which rules?** D&D 5e 2014, checked against the free SRD 5.1. All 9 SRD races; 4 classes (Fighter, Rogue, Wizard, Cleric), with Rogue data up to level 5.
+- **Where are characters saved?** In the browser only. Export and Import (Characters page) move them between devices or keep a backup.

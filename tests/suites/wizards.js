@@ -64,6 +64,7 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     ok(document.activeElement.id === 'level-up-btn', 'focus back on Level Up button');
     ok($('#header-stats').textContent.includes('Level 5') && $('#header-stats').textContent.includes('34'), 'header updated');
     ok($('#card-combat-toggle .card__summary').textContent.includes('Proficiency +3'), 'hub summary updated');
+    ok(WASD.getHistory().map((h) => h.level).join() === '4', 'level 4 saved in Level history before leveling');
 
     // 5 -> 6: no data
     click('#level-up-btn'); await tick(100);
@@ -120,9 +121,10 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     ok(/Hit points 8/.test(r) && /Armor Class 12 \(No armor\)/.test(r) && /Speed 30 ft/.test(r), 'review numbers (HP 8, AC 12): ' + (r.match(/Hit points.*?Speed 30 ft/) || [''])[0]);
     // High Elf Int 15+1=16 (+3): Arcana +3 +2 = +5. Wis 12 (+1): Perception +1 +2 = +3.
     ok(r.includes('Perception +3') && r.includes('Arcana +5'), 'skills incl. elf Perception: ' + (r.match(/Proficient skills.*?Features/) || [''])[0]);
-    ok(/replaces Kira/.test(r), 'replace warning shown');
+    ok(/Mira is added to your characters/.test(r), 'review says the character is added, not replacing anyone');
     await next(); await tick(150);
     ok(!$('#wizard-dialog').open && WASD.raw.identity.name === 'Mira' && WASD.raw.identity.level === 1, 'Mira created');
+    ok(WASD.listCharacters().map((c) => c.name).join() === 'Kira,Mira', 'Kira is kept; Mira added to the list');
     ok(/Created Mira, a level 1 High Elf Wizard\. HP 8, AC 12/.test(status()), 'announced: ' + status());
     ok(document.activeElement.id === 'new-character', 'focus back on New character');
     ok($('#char-name').textContent === 'Mira', 'header name Mira');
@@ -140,9 +142,26 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     ok(/d6 hit die/.test(body()) && /4 \+2 Constitution = 6 HP/.test(body()), 'wizard level up uses d6: ' + (body().match(/Take the average.*?HP/) || [''])[0]);
     click('#wizard-cancel'); await tick(100);
 
-    // Reset brings Kira back
-    click('#reset-demo'); await tick(100); click('#confirm-yes'); await tick(200);
-    ok(WASD.raw.identity.name === 'Kira' && WASD.raw.identity.level === 4 && !WASD.raw.features.some((f) => f.name === 'Uncanny Dodge'), 'Reset demo restores level 4 Kira');
+    // Characters page: switch back to Kira
+    location.hash = '#/characters'; await tick(150);
+    const kiraId = WASD.listCharacters().find((c) => c.name === 'Kira').id;
+    ok(/Open now/.test([...document.querySelectorAll('.character-row')].find((li) => li.textContent.includes('Mira')).textContent), 'Mira marked "Open now" in words');
+    click('#char-open-' + kiraId); await tick(150);
+    ok(WASD.raw.identity.name === 'Kira' && location.hash === '#/' && /Now showing Kira, Human Rogue, level 5/.test(status()), 'opened Kira: ' + status());
+    // Level history: restore level 4, then level 5 again
+    location.hash = '#/card/identity'; await tick(150);
+    ok(/Level 4/.test($('#card-view-body').textContent) && !!$('#restore-level-4'), 'Identity lists level 4 in Level history');
+    click('#restore-level-4'); await tick(100);
+    ok($('#confirm-dialog').open && /Restore Kira to level 4\?/.test($('#confirm-title').textContent), 'restore asks first');
+    click('#confirm-yes'); await tick(200);
+    // Level 4 was saved at 27/31, just before the level up.
+    ok(WASD.raw.identity.level === 4 && WASD.raw.combat.hp.current === 27 && WASD.raw.combat.hp.max === 31 && !WASD.raw.features.some((f) => f.name === 'Uncanny Dodge'), 'restored level 4, HP 27/31, no Uncanny Dodge');
+    ok(/Kira is level 4 again\. HP 27 of 31\. Level 5 is saved in Level history/.test(status()), 'announced: ' + status());
+    ok(WASD.getHistory().map((h) => h.level).join() === '5', 'level 5 kept in history');
+    ok(document.activeElement.id === 'card-view-title' || document.activeElement.id === 'restore-level-5', 'focus stays in the card (' + document.activeElement.id + ')');
+    click('#restore-level-5'); await tick(100); click('#confirm-yes'); await tick(200);
+    ok(WASD.raw.identity.level === 5 && WASD.raw.combat.hp.max === 38 && WASD.getHistory().map((h) => h.level).join() === '4', 'switched back to level 5 (38 max HP); level 4 in history again');
+    location.hash = '#/'; await tick(120);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

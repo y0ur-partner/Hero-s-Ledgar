@@ -1,0 +1,132 @@
+/*
+ * help.js: the Help page (#/help) and the tutorial.
+ * OWNER: Person A
+ *
+ * The tutorial is a short step-by-step dialog (the same wizard as Level Up),
+ * so it has headings like "Step 2 of 6", Back / Next, and Escape to close.
+ * It opens by itself once, on a player's first visit (see app.js), and can be
+ * reopened any time from the Help page. The Help page also lists the keyboard
+ * keys and "What's new" (js/data/changelog.js).
+ */
+(function (WASD) {
+  'use strict';
+
+  const SEEN_KEY = 'wasd.tutorialSeen.v1';
+  const { esc } = WASD;
+
+  const seen = () => { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return true; } };
+  const markSeen = () => { try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* ignore */ } };
+
+  /** Tutorial pages: plain text and lists, so they read well with a screen reader. */
+  const STEPS = [
+    {
+      title: 'Welcome',
+      html: `
+        <p>Hero's Ledger keeps your Dungeons &amp; Dragons 5th edition character sheet (2014 rules) ready at the table.</p>
+        <ul class="plain-list plain-list--spaced">
+          <li>Use <strong>Next</strong> and <strong>Back</strong> to move through this tour, or press Escape to close it.</li>
+          <li>You can open it again any time: press <strong>Help</strong> (the ? button at the top of the screen).</li>
+          <li>Your characters are saved in this browser only. Nothing is sent anywhere.</li>
+        </ul>`,
+    },
+    {
+      title: 'Your characters',
+      html: `
+        <ul class="plain-list plain-list--spaced">
+          <li><strong>New character</strong> walks you through name, class, race and subrace, and ability scores.</li>
+          <li>The <strong>Characters</strong> page lists everyone you have made. Open, export or delete them there, or import a character file.</li>
+          <li>Each <strong>Level Up</strong> saves the level before it. If you want to go back, restore it from <strong>Level history</strong> on the Identity card.</li>
+        </ul>`,
+    },
+    {
+      title: 'Cards',
+      html: `
+        <p>Your sheet is a set of cards: Combat, Abilities &amp; Saves, Skills, Spellcasting, Equipment, Features &amp; Backstory and Identity.</p>
+        <ul class="plain-list plain-list--spaced">
+          <li>Press a card's title to open or close it. "Open … page" shows it on its own page.</li>
+          <li><strong>Full width</strong> stretches an open card across the screen, so there is less scrolling.</li>
+          <li><strong>Edit layout</strong> moves cards up and down. Put the ones you use most at the top.</li>
+          <li>The top of the screen shows three numbers: level, hit points and armor class. Change them in Settings.</li>
+        </ul>`,
+    },
+    {
+      title: 'In a fight',
+      html: `
+        <p>The Combat card has what you need on your turn:</p>
+        <ul class="plain-list plain-list--spaced">
+          <li>Type an amount, then <strong>Damage</strong> or <strong>Heal</strong>. <strong>Undo</strong> takes back a mistake.</li>
+          <li><strong>Roll to hit</strong> and <strong>Roll damage</strong> are separate. A natural 20 turns on <strong>Critical hit</strong>, which doubles the damage dice.</li>
+          <li>At 0 hit points, death saves appear. Conditions, exhaustion and rests are on the card too.</li>
+        </ul>`,
+    },
+    {
+      title: 'The bottom bar',
+      html: `
+        <ul class="plain-list plain-list--spaced">
+          <li><strong>Quick Page</strong> jumps to any card. On a keyboard, press its number (1 to 7).</li>
+          <li><strong>Roll</strong> rolls any dice, with a modifier.</li>
+          <li><strong>Level Up</strong> goes one step at a time. Nothing is saved until you confirm.</li>
+          <li>The line above these buttons shows, and reads out, every change.</li>
+        </ul>`,
+    },
+    {
+      title: 'Make it yours',
+      html: `
+        <ul class="plain-list plain-list--spaced">
+          <li><strong>Settings</strong> (the sliders button at the top) has five color themes, Large text and the header stats.</li>
+          <li>Keyboard: Tab moves, Enter or Space presses, arrow keys switch tabs and choices, Escape closes.</li>
+          <li>The <strong>Help</strong> page lists these keys and what's new in the app.</li>
+        </ul>`,
+    },
+  ];
+
+  /** Open the tutorial. `opener` gets focus back when it closes. */
+  function openTutorial(opener) {
+    markSeen();
+    const fresh = !WASD.hasCharacter();
+    WASD.wizard.open({
+      title: 'Tutorial',
+      finishLabel: fresh ? 'Create my first character' : 'Finish',
+      opener: opener || document.getElementById('help-link'),
+      steps: STEPS.map((s) => ({ title: s.title, render: () => s.html })),
+      onFinish() {
+        if (fresh && !WASD.hasCharacter()) WASD.newCharacter.open(document.getElementById('start-new') || opener);
+        else WASD.announce('Tutorial finished. Reopen it any time from Help.');
+      },
+      onCancel() {
+        WASD.announce('Tutorial closed. Reopen it any time from Help.');
+      },
+    });
+  }
+
+  WASD.actions['help-tutorial'] = (el) => openTutorial(el);
+
+  WASD.pages.help = {
+    title: 'Help',
+    render() {
+      const log = WASD.changelog.map((e) => `
+        <section class="changelog-entry" aria-labelledby="log-${esc(e.date)}-${esc(e.title.replace(/[^A-Za-z]+/g, '-'))}">
+          <h3 id="log-${esc(e.date)}-${esc(e.title.replace(/[^A-Za-z]+/g, '-'))}">${esc(e.title)} <span class="muted">(${esc(e.date)})</span></h3>
+          <ul class="plain-list plain-list--spaced">${e.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+        </section>`).join('');
+      return `
+        <h2>Tutorial</h2>
+        <p>A six-step tour of the sheet: characters, cards, combat, the bottom bar and settings.</p>
+        <div class="button-row">
+          <button type="button" class="btn btn--primary" id="help-tutorial" data-action="help-tutorial" aria-haspopup="dialog">Start the tutorial</button>
+        </div>
+        <h2>Keyboard</h2>
+        <ul class="plain-list plain-list--spaced">
+          <li><strong>Tab</strong> and <strong>Shift+Tab</strong>: move between controls.</li>
+          <li><strong>Enter</strong> or <strong>Space</strong>: press a button.</li>
+          <li><strong>Arrow keys</strong>: switch tabs, choices and options.</li>
+          <li><strong>Escape</strong>: close a dialog without saving.</li>
+          <li><strong>Quick Page, then 1 to 7</strong>: jump to a card.</li>
+        </ul>
+        <h2>What's new</h2>
+        ${log}`;
+    },
+  };
+
+  WASD.help = { openTutorial, seen };
+})(window.WASD);

@@ -14,6 +14,7 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
 - Racial traits, spell effects, and hit point and AC math follow the 2014 text.
 - The rules reference is the **SRD 5.1** (attribution in `README.md`). It has 9 races (all in `js/data/classes.js`), with one subrace each for Elf, Dwarf, Halfling and Gnome (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome), one Cleric domain (Life) and one background (Acolyte). Race and subrace are separate fields. Anything outside the SRD needs the user's Player's Handbook, so ask.
 - If a stat, rule or feature isn't in the repo's data (`js/data/`), **ask instead of inventing it**.
+- The app has **no built-in character** (since 2026-11-25). Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (to import for the demo script).
   If you aren't sure whether something is 2014 or 2024, say so rather than guessing.
 
 ## Other standing rules (details in PLAN.md)
@@ -29,3 +30,4 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
 - Before pushing, run `bash tests/run.sh` (or `bash tests/run.sh all` after style, dialog or ARIA changes). See `tests/README.md`.
 - After a change, check that every number in `DEMO-SCRIPT.md` still matches the app.
 - After each task, add a short factual row to `AI-DISCLOSURE.md`.
+- When a user-facing change ships, add it to "What's new" in `js/data/changelog.js` (plain words for players).

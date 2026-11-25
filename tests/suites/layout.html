@@ -1,8 +1,10 @@
-<!-- Layout suite: loads the app in 320, 360 and 640px wide frames (?large = Large text on) and fails if the page scrolls sideways. -->
+<!-- Layout suite: loads the app in 320, 360 and 640px wide frames (?large = Large text on, ?firstrun = no character: start screen and tutorial) and fails if the page scrolls sideways. -->
 <!doctype html><html><body>
 <script>
 const base = '__APP__'; // filled in by tests/run.sh
-const routes = ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities'];
+const firstrun = location.search.includes('firstrun');
+const routes = firstrun ? ['#/', '#/help', '#/characters']
+  : ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/identity', '#/characters', '#/help'];
 const widths = [320, 360, 640];
 const large = location.search.includes('large');
 const out = [];

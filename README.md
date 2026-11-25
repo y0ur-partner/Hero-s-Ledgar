@@ -6,10 +6,12 @@ A modular, responsive, accessible redesign of the D&D 5e character sheet. The sh
 **cards**, ordered by how often players use them at the table. Players can collapse, open and
 reorder cards. The visual order is also the screen-reader reading order.
 
-> Status: **demo build**. Combat card (HP, attack rolls), dice roller, all 7 cards, style guide applied, Reset demo.
+> Status: **demo build**. Combat card (HP, attack rolls), dice roller, all 7 cards, style guide applied (Reset demo was removed on 2026-11-25).
 > Also: Level Up wizard (2014 rules) and guided first-time build.
 > Also: 5 themes + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
-> Since the demo: HP undo, death saves, short and long rests (hit dice), spell slots, conditions and exhaustion,
+> Since 2026-11-25: no built-in character (start screen, tutorial on first visit, Help page with "What's new"),
+> a Characters page (several characters, export/import, backup) and Level history (restore an earlier level).
+> Also since the demo: HP undo, death saves, short and long rests (hit dice), spell slots, conditions and exhaustion,
 > export and import of a character file, all 9 SRD races with race and subrace kept separate, and a
 > "Full width" option for open cards (Combat then shows two columns).
 
@@ -46,7 +48,9 @@ js/
   dice.js                    Dice rolling (no DOM)
   wizard.js                  WASD.wizard.open(): step-by-step dialog used by Level Up and New character
   data/classes.js            2014 class/race data for Level Up and the guided build (paraphrased, checked against SRD 5.1)
-  data/sample-character.js   Kira, Human Rogue 4: RAW inputs only (scores, proficiencies, level, gear)
+  data/changelog.js          "What's new" entries for the Help page (add one for every change that reaches the site)
+  characters.js              Start screen, Characters page (#/characters), export and import
+  help.js                    Help page (#/help) and the tutorial
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
   character-store.js         Load/save (localStorage), WASD.updateCharacter(), WASD.resetCharacter()
   cards/                     One file per card module
@@ -57,7 +61,6 @@ js/
   quick-page.js              Quick Page overlay: open/close, keys 1–7, focus in/out, Escape
   settings.js                Settings dialog (sliders button in the header): theme, Large text, header stats
   actions/roll.js            Roll button: dice roller dialog
-  actions/reset.js           Reset demo button (confirm, then restore Kira at level 4)
   actions/level-up.js        Level Up wizard: HP, proficiency changes, new features, review
   actions/new-character.js   New character wizard: name, class, race, ability scores, review
   app.js                     Bootstrap: loads the character, fills the header, starts the router
@@ -76,7 +79,7 @@ WASD.updateCharacter((raw) => { raw.combat.hp.current -= 5; });   // saves, reca
 The redraw keeps keyboard focus on the element with the same `id`, so give buttons inside cards stable ids.
 The player's character is saved in `localStorage`; `WASD.resetCharacter()` restores Kira.
 If you change the **shape** of the saved character (rename or move fields), bump `SCHEMA` in
-`js/character-store.js` and in `sample-character.js`. Old saved data is then ignored instead of breaking the page.
+`js/character-store.js` (and in the test fixture `tests/fixtures/kira.js`). Old saved data is then ignored instead of breaking the page.
 We use plain `<script>` tags (not ES modules) so the page works when opened straight from disk.
 
 ## Screens and zones
@@ -109,7 +112,7 @@ WASD.registerCard({
 ```
 
 Rules:
-- **Never hardcode character data in a card.** Read it from `ch` (built by `WASD.rules.derive()` from `sample-character.js`).
+- **Never hardcode character data in a card.** Read it from `ch` (built by `WASD.rules.derive()` from the open character).
 - **No game math in cards.** Add calculations to `js/rules.js`.
 - **Escape text** from the character with `WASD.esc()` before putting it in HTML.
 - **Sub-headings use `ctx.sub`**, never a fixed `<h3>`, so the heading outline is right on both screens.
@@ -124,7 +127,7 @@ Search the code for `TODO(Person A)`, `TODO(Person B)` and `TODO(Person C)`.
 |---|---|---|---|
 | **A: Shell & navigation** | Hub, Quick Page, routing, zones, Edit layout | `index.html`, `css/base.css`, `css/layout.css`, `css/quick-page.css`, `js/registry.js`, `js/hub.js`, `js/router.js`, `js/quick-page.js`, `js/app.js`, `js/actions/level-up.js` | **Level Up flow** (task 2), dark theme, drag-and-drop as an extra |
 | **B: Combat lookup** | The cards used mid-fight | `js/cards/combat.js`, `js/cards/abilities.js`, `js/cards/skills.js`, `js/actions/roll.js` | **Combat lookup** polish (task 1), HP +/- controls, dice roller |
-| **C: Character content & creation** | Data model and the "story" cards | `js/data/sample-character.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js` | **Guided first-time build** (task 3), Add Spell, save/load character |
+| **C: Character content & creation** | Data model and the "story" cards | `js/characters.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js` | **Guided first-time build** (task 3), Add Spell, save/load character |
 
 `css/cards.css` is shared. If your card needs a lot of custom CSS, create `css/cards/<card-id>.css`
 and add one `<link>` to `index.html` instead of growing the shared file.

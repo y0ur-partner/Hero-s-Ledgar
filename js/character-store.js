@@ -1,23 +1,34 @@
 /*
- * character-store.js: the ONE place the character is loaded, changed and saved.
+ * character-store.js: the ONE place characters are loaded, changed and saved.
  *
- *   WASD.raw          the raw inputs (what gets saved)
- *   WASD.character    the derived sheet the cards read (rebuilt on every change)
+ * The player can have several characters ("Characters" page). One is active:
+ *   WASD.raw          the active character's raw inputs (what gets saved), or null
+ *   WASD.character    the derived sheet the cards read (rebuilt on every change), or null
  *
  *   WASD.updateCharacter((raw) => { raw.combat.hp.current -= 5; });
- *     -> applies the change, saves to localStorage, re-derives, redraws the screen.
- *   WASD.resetCharacter()
- *     -> back to the sample character (use between usability-test participants).
+ *     -> applies the change to the active character, saves, re-derives, redraws.
+ *   WASD.addCharacter(raw, history)   add a character and make it active
+ *   WASD.switchCharacter(id)          make another character active
+ *   WASD.deleteCharacter(id)          remove a character and its level history
+ *   WASD.listCharacters()             [{ id, name, label, level, active, historyCount }]
+ *   WASD.saveSnapshot()               keep a copy of the active character at its level (Level Up calls this)
+ *   WASD.getHistory()                 saved earlier levels of the active character, lowest first
+ *   WASD.restoreLevel(level)          go back to a saved level; the current sheet is saved too
+ *
+ * Everything is saved in this browser (localStorage). Nothing is sent anywhere.
+ * Level history keeps ONE copy per level (the newest), so restoring level 4
+ * and then restoring level 5 again works like undo and redo.
  */
 (function (WASD) {
   'use strict';
 
-  // Bump SCHEMA whenever the saved shape changes. A character saved in an older
-  // shape is ignored (Kira is loaded instead) rather than crashing the app.
-  const STORAGE_KEY = 'wasd.character.v2';
-  const SCHEMA = 2;
+  const ROSTER_KEY = 'wasd.roster.v1';
+  const OLD_KEY = 'wasd.character.v2'; // one character, saved before the Characters list existed
+  const SCHEMA = 2;                    // shape of a character; bump when it changes
+  const MAX_HISTORY = 20;
 
   const clone = (obj) => JSON.parse(JSON.stringify(obj));
+  const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
   /** True if this saved object can actually be turned into a sheet. */
   function usable(raw) {
@@ -25,67 +36,161 @@
     try { WASD.rules.derive(raw); return true; } catch (e) { return false; }
   }
 
+  let roster = { active: null, characters: [] };
+  const activeEntry = () => roster.characters.find((c) => c.id === roster.active) || null;
+
+  /** Read the saved list. Anything that can't be used is skipped, never allowed to break the app. */
   function load() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(ROSTER_KEY)); } catch (e) { saved = null; }
+    const out = { active: null, characters: [] };
+    if (saved && Array.isArray(saved.characters)) {
+      saved.characters.forEach((c) => {
+        if (!c || typeof c.id !== 'string' || !usable(c.raw)) return;
+        const history = (Array.isArray(c.history) ? c.history : []).filter((h) => h && usable(h.raw));
+        out.characters.push({ id: c.id, raw: c.raw, history });
+      });
+      out.active = out.characters.some((c) => c.id === saved.active) ? saved.active : null;
+    }
+    // A character saved by the older one-character version moves into the list once.
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (usable(saved)) return saved;
-      if (saved) console.warn('WASD: saved character could not be loaded; using the sample character.');
-    } catch (e) { /* storage blocked or bad JSON: fall back to the sample */ }
-    return clone(WASD.sampleCharacter);
+      const old = JSON.parse(localStorage.getItem(OLD_KEY));
+      if (usable(old)) out.characters.push({ id: newId(), raw: old, history: [] });
+      localStorage.removeItem(OLD_KEY);
+    } catch (e) { /* bad JSON or storage blocked: ignore */ }
+    if (!out.active && out.characters.length) out.active = out.characters[0].id;
+    return out;
   }
 
-  /** Tell cards that a whole new character was loaded, so they clear typed values and errors. */
+  function save() {
+    try { localStorage.setItem(ROSTER_KEY, JSON.stringify(roster)); } catch (e) { /* storage full or blocked */ }
+  }
+
+  function rebuild() {
+    const entry = activeEntry();
+    WASD.raw = entry ? entry.raw : null;
+    WASD.character = entry ? WASD.rules.derive(entry.raw) : null;
+  }
+
+  /** Tell cards that a different character is showing, so they clear typed values, errors and undo. */
   function announceReplaced() {
     document.dispatchEvent(new Event('wasd:character-replaced'));
   }
 
-  function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(WASD.raw)); } catch (e) { /* ignore */ }
-  }
-
-  function rebuild() {
-    WASD.character = WASD.rules.derive(WASD.raw);
+  function changed(replaced) {
+    save();
+    rebuild();
+    if (replaced) announceReplaced();
+    if (WASD.refresh) WASD.refresh();
   }
 
   WASD.loadCharacter = function () {
-    WASD.raw = load();
+    roster = load();
+    save();
     rebuild();
   };
 
-  /** Change the character. `change` receives the raw object and edits it in place. */
+  WASD.hasCharacter = () => !!WASD.raw;
+
+  /** Change the active character. `change` receives the raw object and edits it in place. */
   WASD.updateCharacter = function (change) {
+    if (!WASD.raw) return;
     change(WASD.raw);
-    save();
-    rebuild();
-    if (WASD.refresh) WASD.refresh();
+    changed(false);
   };
 
-  /** Replace the whole character (e.g. at the end of the guided build). */
-  WASD.setCharacter = function (raw) {
-    WASD.raw = clone(raw);
-    WASD.raw.schema = SCHEMA;
-    save();
-    rebuild();
-    announceReplaced();
-    if (WASD.refresh) WASD.refresh();
+  /** Add a character (from the guided build or an import) and make it active. Returns its id. */
+  WASD.addCharacter = function (raw, history) {
+    const entry = { id: newId(), raw: clone(raw), history: clone(history || []).slice(-MAX_HISTORY) };
+    entry.raw.schema = SCHEMA;
+    roster.characters.push(entry);
+    roster.active = entry.id;
+    changed(true);
+    return entry.id;
+  };
+  WASD.setCharacter = WASD.addCharacter; // older name, kept for the tests
+
+  WASD.switchCharacter = function (id) {
+    if (!roster.characters.some((c) => c.id === id) || roster.active === id) return;
+    roster.active = id;
+    changed(true);
   };
 
-  WASD.resetCharacter = function () {
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-    WASD.raw = clone(WASD.sampleCharacter);
-    rebuild();
-    announceReplaced();
-    if (WASD.refresh) WASD.refresh();
+  WASD.deleteCharacter = function (id) {
+    const i = roster.characters.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    roster.characters.splice(i, 1);
+    if (roster.active === id) roster.active = roster.characters.length ? roster.characters[0].id : null;
+    changed(true);
   };
+
+  WASD.listCharacters = function () {
+    return roster.characters.map((c) => {
+      const ch = WASD.rules.derive(c.raw);
+      return {
+        id: c.id,
+        name: ch.identity.name,
+        level: ch.identity.level,
+        label: `${ch.identity.raceLabel} ${ch.identity.className}, level ${ch.identity.level}`,
+        active: c.id === roster.active,
+        historyCount: c.history.length,
+      };
+    });
+  };
+
+  /** Full data of one character (for export): { raw, history }. */
+  WASD.getCharacterData = function (id) {
+    const c = roster.characters.find((x) => x.id === (id || roster.active));
+    return c ? { raw: clone(c.raw), history: clone(c.history) } : null;
+  };
+
+  // ---------- Level history ----------
+
+  function keepSnapshot(entry, raw) {
+    const level = raw.identity.level;
+    entry.history = entry.history.filter((h) => h.level !== level);
+    entry.history.push({ level, savedAt: new Date().toISOString().slice(0, 10), raw: clone(raw) });
+    entry.history.sort((a, b) => a.level - b.level);
+    if (entry.history.length > MAX_HISTORY) entry.history.splice(0, entry.history.length - MAX_HISTORY);
+  }
+
+  /** Save a copy of the active character at its current level (one per level, newest wins). */
+  WASD.saveSnapshot = function () {
+    const entry = activeEntry();
+    if (!entry) return;
+    keepSnapshot(entry, entry.raw);
+    save();
+  };
+
+  WASD.getHistory = function () {
+    const entry = activeEntry();
+    return entry ? entry.history.map((h) => ({ level: h.level, savedAt: h.savedAt })) : [];
+  };
+
+  /** Go back (or forward) to a saved level. The sheet you leave is saved at its own level first. */
+  WASD.restoreLevel = function (level) {
+    const entry = activeEntry();
+    const snap = entry && entry.history.find((h) => h.level === level);
+    if (!snap) return false;
+    keepSnapshot(entry, entry.raw);
+    entry.history = entry.history.filter((h) => h.level !== level);
+    entry.raw = clone(snap.raw);
+    changed(true);
+    return true;
+  };
+
+  // ---------- Import ----------
 
   /*
-   * Checking a character file someone imports (Identity card). The file is
-   * untrusted, so before it is used:
+   * Checking a character file someone imports. The file is untrusted, so
+   * before it is used:
    *   - no text anywhere may contain < > " or ` (nothing in a character needs
    *     them, and that rules out HTML injection wherever a value is drawn);
    *   - the key numbers must be sensible whole numbers;
    *   - it must be our saved shape (schema) and work with the rules engine.
-   * Returns { raw } or { error: 'reason in plain words' }.
+   * Accepts one character ({ character, history }), a backup of several
+   * ({ characters: [{ character, history }] }) or a bare character object.
+   * Returns { entries: [{ raw, history }] } or { error: 'reason in plain words' }.
    */
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   function unsafeText(value) {
@@ -94,24 +199,56 @@
     if (value && typeof value === 'object') return Object.keys(value).some((k) => unsafeText(k) || unsafeText(value[k]));
     return false;
   }
-  WASD.checkImport = function (text) {
-    let data;
-    try { data = JSON.parse(text); } catch (e) { return { error: 'This file is not a character file (it is not valid JSON).' }; }
-    const raw = data && data.character ? data.character : data;
+  function checkRaw(raw) {
     if (!raw || typeof raw !== 'object' || !raw.identity || !raw.combat || !raw.abilityScores) {
-      return { error: 'This file does not contain a character.' };
+      return 'This file does not contain a character.';
     }
-    if (raw.schema !== SCHEMA) return { error: 'This character file is from a different version of the app.' };
-    if (unsafeText(raw)) return { error: 'This file contains characters that are not allowed (< > " or `).' };
+    if (raw.schema !== SCHEMA) return 'This character file is from a different version of the app.';
     const id = raw.identity;
     const hp = raw.combat.hp || {};
     const scoresOk = ['str', 'dex', 'con', 'int', 'wis', 'cha'].every((k) => int(raw.abilityScores[k], 1, 30));
     if (typeof id.name !== 'string' || !id.name.trim() || !int(id.level, 1, 20) || !scoresOk
       || !int(hp.max, 1, 9999) || !int(hp.current, 0, hp.max) || !int(hp.temp, 0, 9999)) {
-      return { error: 'This character file has missing or impossible numbers (level, ability scores or hit points).' };
+      return 'This character file has missing or impossible numbers (level, ability scores or hit points).';
     }
-    if (!usable(raw)) return { error: 'This character file could not be read.' };
-    return { raw };
+    if (!usable(raw)) return 'This character file could not be read.';
+    return '';
+  }
+  WASD.checkImport = function (text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return { error: 'This file is not a character file (it is not valid JSON).' }; }
+    if (!data || typeof data !== 'object') return { error: 'This file does not contain a character.' };
+    if (unsafeText(data)) return { error: 'This file contains characters that are not allowed (< > " or `).' };
+    let list;
+    if (Array.isArray(data.characters)) list = data.characters;
+    else if (data.character) list = [data];
+    else list = [{ character: data }];
+    if (!list.length) return { error: 'This backup file has no characters in it.' };
+    if (list.length > 100) return { error: 'This backup has more than 100 characters.' };
+    const entries = [];
+    for (const item of list) {
+      const raw = item && item.character;
+      const problem = checkRaw(raw);
+      if (problem) return { error: problem };
+      const history = Array.isArray(item.history) ? item.history : [];
+      for (const h of history) {
+        if (!h || !int(h.level, 1, 20) || checkRaw(h.raw)) return { error: 'The level history in this file is damaged.' };
+      }
+      entries.push({ raw, history: history.map((h) => ({ level: h.level, savedAt: String(h.savedAt || ''), raw: h.raw })) });
+    }
+    return { entries };
+  };
+
+  /** Add every checked entry from an import; the first one becomes active. Returns the names. */
+  WASD.importCharacters = function (entries) {
+    const added = entries.map((e) => {
+      const entry = { id: newId(), raw: clone(e.raw), history: clone(e.history).slice(-MAX_HISTORY) };
+      roster.characters.push(entry);
+      return entry;
+    });
+    if (added.length) roster.active = added[0].id;
+    changed(true);
+    return added.map((e) => e.raw.identity.name);
   };
 
   WASD.SCHEMA = SCHEMA;

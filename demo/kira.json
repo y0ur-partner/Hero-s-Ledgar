@@ -1,0 +1,219 @@
+{
+  "app": "Hero's Ledger",
+  "format": 2,
+  "exported": "2026-11-25",
+  "character": {
+    "schema": 2,
+    "identity": {
+      "name": "Kira",
+      "race": "Human",
+      "subrace": "",
+      "className": "Rogue",
+      "subclass": "Thief",
+      "level": 4,
+      "background": "Criminal",
+      "alignment": "Chaotic Good",
+      "experience": 2700
+    },
+    "abilityScores": {
+      "str": 10,
+      "dex": 16,
+      "con": 14,
+      "int": 12,
+      "wis": 12,
+      "cha": 14
+    },
+    "proficiencies": {
+      "saves": [
+        "dex",
+        "int"
+      ],
+      "skills": {
+        "Acrobatics": "proficient",
+        "Deception": "proficient",
+        "Investigation": "proficient",
+        "Perception": "proficient",
+        "Sleight of Hand": "expertise",
+        "Stealth": "expertise"
+      }
+    },
+    "combat": {
+      "hp": {
+        "current": 27,
+        "max": 31,
+        "temp": 0
+      },
+      "hitDie": 8,
+      "hitDiceUsed": 0,
+      "speed": 30,
+      "deathSaves": {
+        "successes": 0,
+        "failures": 0
+      },
+      "conditions": [],
+      "exhaustion": 0,
+      "attacks": [
+        {
+          "id": "shortsword",
+          "itemId": "shortsword",
+          "name": "Shortsword",
+          "ability": "finesse",
+          "damage": [
+            {
+              "dice": "1d6",
+              "type": "piercing"
+            }
+          ]
+        },
+        {
+          "id": "shortbow",
+          "itemId": "shortbow",
+          "name": "Shortbow",
+          "ability": "dex",
+          "damage": [
+            {
+              "dice": "1d6",
+              "type": "piercing"
+            }
+          ],
+          "range": "80/320 ft"
+        },
+        {
+          "id": "sneak",
+          "name": "Sneak Attack",
+          "special": "sneakAttack",
+          "note": "once per turn"
+        }
+      ]
+    },
+    "spellcasting": null,
+    "equipment": {
+      "items": [
+        {
+          "id": "studded",
+          "name": "Studded leather",
+          "kind": "armor",
+          "qty": 1,
+          "equipped": true,
+          "armor": {
+            "base": 12,
+            "maxDex": null
+          },
+          "modifiers": []
+        },
+        {
+          "id": "shortsword",
+          "name": "Shortsword",
+          "kind": "weapon",
+          "qty": 1,
+          "equipped": true,
+          "modifiers": []
+        },
+        {
+          "id": "shortbow",
+          "name": "Shortbow",
+          "kind": "weapon",
+          "qty": 1,
+          "equipped": true,
+          "modifiers": []
+        },
+        {
+          "id": "ring",
+          "name": "Ring of Protection",
+          "kind": "accessory",
+          "qty": 1,
+          "equipped": false,
+          "attunement": true,
+          "modifiers": [
+            {
+              "stat": "ac",
+              "value": 1
+            },
+            {
+              "stat": "save",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "arrows",
+          "name": "Arrows",
+          "kind": "gear",
+          "qty": 20,
+          "consumable": true
+        },
+        {
+          "id": "thieves-tools",
+          "name": "Thieves' tools",
+          "kind": "gear",
+          "qty": 1
+        },
+        {
+          "id": "burglars-pack",
+          "name": "Burglar's pack",
+          "kind": "gear",
+          "qty": 1
+        },
+        {
+          "id": "crowbar",
+          "name": "Crowbar",
+          "kind": "gear",
+          "qty": 1
+        },
+        {
+          "id": "clothes",
+          "name": "Dark common clothes with hood",
+          "kind": "gear",
+          "qty": 1
+        }
+      ],
+      "coins": {
+        "cp": 0,
+        "sp": 8,
+        "gp": 15,
+        "pp": 0
+      }
+    },
+    "features": [
+      {
+        "name": "Expertise",
+        "source": "Rogue 1",
+        "summary": "Double proficiency bonus on Stealth and Sleight of Hand."
+      },
+      {
+        "name": "Sneak Attack",
+        "source": "Rogue 1",
+        "summary": "Once per turn, extra damage when you hit with a finesse or ranged weapon and have advantage, or an ally is next to the target and you don’t have disadvantage."
+      },
+      {
+        "name": "Thieves' Cant",
+        "source": "Rogue 1",
+        "summary": "Secret slang and signs shared by rogues."
+      },
+      {
+        "name": "Cunning Action",
+        "source": "Rogue 2",
+        "summary": "Dash, Disengage, or Hide as a bonus action."
+      },
+      {
+        "name": "Fast Hands",
+        "source": "Thief 3",
+        "summary": "Use an object or thieves’ tools as a bonus action."
+      },
+      {
+        "name": "Second-Story Work",
+        "source": "Thief 3",
+        "summary": "Climb at full speed; longer running jumps."
+      }
+    ],
+    "feats": [],
+    "traits": {
+      "personality": "Always has an exit plan.",
+      "ideal": "Freedom: chains are meant to be broken.",
+      "bond": "Owes her life to the harbor crew that raised her.",
+      "flaw": "Can’t resist a locked box."
+    },
+    "backstory": "Grew up running messages for a harbor smuggling ring and left after a job went wrong."
+  },
+  "history": []
+}

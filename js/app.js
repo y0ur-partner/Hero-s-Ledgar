@@ -1,23 +1,27 @@
 /*
- * app.js: bootstrap. Loads the character, fills the header, starts the router.
+ * app.js: bootstrap. Loads the characters, fills the header, starts the router,
+ * and opens the tutorial on a player's first visit.
  * OWNER: Person A
  * Loaded LAST in index.html.
  */
 (function (WASD) {
   'use strict';
 
-  // Loads the saved character from localStorage, or the sample (Kira) the first time.
+  // Loads the player's characters from localStorage. A first-time visitor has none.
   WASD.loadCharacter();
+  document.dispatchEvent(new Event('wasd:ready'));
 
   /** Header zone: character name plus three stat tiles (Level, HP, AC unless changed in Settings). */
   WASD.renderHeader = function () {
     const ch = WASD.character;
-    document.getElementById('char-name').textContent = ch.identity.name;
-    document.getElementById('header-stats').innerHTML = WASD.settings.headerTiles(ch)
-      .map((t) => `<div class="header-stat"><dt>${WASD.esc(t.label)}</dt><dd>${t.value}</dd></div>`).join('');
+    const stats = document.getElementById('header-stats');
+    document.getElementById('char-name').textContent = ch ? ch.identity.name : 'No character yet';
+    stats.hidden = !ch;
+    stats.innerHTML = ch ? WASD.settings.headerTiles(ch)
+      .map((t) => `<div class="header-stat"><dt>${WASD.esc(t.label)}</dt><dd>${t.value}</dd></div>`).join('') : '';
   };
 
-  /** Called by WASD.updateCharacter() after every change. */
+  /** Called after every change to the characters. */
   WASD.refresh = function () {
     WASD.renderHeader();
     WASD.router.refresh();
@@ -25,4 +29,7 @@
 
   WASD.renderHeader();
   WASD.router.start();
+
+  // First visit: show the tutorial once. It ends with "Create my first character".
+  if (!WASD.help.seen()) WASD.help.openTutorial(document.getElementById('start-tour') || document.getElementById('help-link'));
 })(window.WASD);

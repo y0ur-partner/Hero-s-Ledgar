@@ -1,0 +1,63 @@
+/*
+ * changelog.js: "What's new", shown on the Help page (#/help). Newest first.
+ * Add an entry whenever a change reaches the site. Write for players, not developers.
+ */
+WASD.changelog = [
+  {
+    date: '2026-11-25',
+    title: 'Your own characters, a tutorial and level history',
+    items: [
+      'The app now starts empty: create your first character, or import one. The example character Kira has been removed.',
+      'A short tutorial opens on your first visit. Reopen it any time from Help (the ? button at the top).',
+      'Characters page: keep several characters, switch between them, export, import and delete them.',
+      'Level history: every Level Up saves the level before it. Restore an earlier level from the Identity card; the level you leave is kept, so you can switch back.',
+      'Export a character with its level history, or export all characters as one backup file.',
+      'This "What’s new" list.',
+    ],
+  },
+  {
+    date: '2026-11-25',
+    title: 'At the table: undo, death saves, rests, conditions',
+    items: [
+      'Undo for hit point changes.',
+      'Death saving throws at 0 HP, including instant death from massive damage.',
+      'Short rests (spend hit dice) and long rests.',
+      'Spend and regain spell slots on the Spellcasting card.',
+      'Conditions and exhaustion, with a reminder of what each one does. Speed changes are applied for you.',
+      'Every race in the free rules (SRD 5.1): Dragonborn, Dwarf, Elf, Gnome, Half-Elf, Half-Orc, Halfling, Human, Tiefling. Race and subrace are chosen separately.',
+      'Dragonborn breath weapon on the Combat card.',
+      '"Full width" for an open card on the hub; the Combat card then uses two columns.',
+    ],
+  },
+  {
+    date: '2026-11-23',
+    title: 'Hero’s Ledger',
+    items: [
+      'The app is now called Hero’s Ledger.',
+      'Choose which three stats the top of the screen shows (Settings).',
+      'Equipment buttons read "Equip" or "✓ Equipped".',
+      'Damage rolls are read out like attack rolls: the dice, the bonus, then the total.',
+      'Fixed: the arrow count was read out one off.',
+    ],
+  },
+  {
+    date: '2026-11-21',
+    title: 'Checked against the 2014 rules',
+    items: [
+      'Rules data checked against the System Reference Document 5.1.',
+      'Critical hits roll the damage dice twice (a natural 20 turns this on).',
+      'Wizards and clerics start with three cantrips; clerics get the Life Domain.',
+      'Ring of Protection gives +1 to AC and every saving throw.',
+    ],
+  },
+  {
+    date: '2026-11-20',
+    title: 'First version',
+    items: [
+      'Character sheet as cards you can open, close and reorder: Combat, Abilities & Saves, Skills, Spellcasting, Equipment, Features & Backstory, Identity.',
+      'Level Up step by step, and a guided New character build.',
+      'Dice roller, Quick Page, five color themes and Large text.',
+      'Works with a keyboard and screen readers; every change is read out.',
+    ],
+  },
+];

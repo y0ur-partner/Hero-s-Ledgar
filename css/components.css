@@ -256,3 +256,18 @@
 /* Guided build: subrace and race choices under the race list */
 .race-options { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .race-options .choices { margin-bottom: 0; }
+
+/* ---- Start screen (no character yet) ---- */
+.start-screen { max-width: 44rem; }
+.start-screen__lead { font-size: 1.125rem; margin: 0 0 var(--space-4); }
+
+/* ---- Characters page ---- */
+.character-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
+.character-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.character-row__info { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 12rem; }
+.character-row .item-row__buttons { flex-wrap: wrap; }
+
+/* ---- Help page: What's new ---- */
+.changelog-entry { margin: 0 0 var(--space-4); }
+.changelog-entry h3 { margin-bottom: var(--space-2); }

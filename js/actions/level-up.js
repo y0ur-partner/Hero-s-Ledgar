@@ -7,6 +7,9 @@
  *   3. New features    from js/data/classes.js. Missing data is shown as missing, never invented.
  *   4. Review          nothing changes until "Confirm level up"
  *
+ * Confirming first saves the current level in the character's Level history
+ * (WASD.saveSnapshot), so the player can go back from the Identity card.
+ *
  * Step 2 is calculated, not hand-written: it runs rules.derive() on the
  * character at the current level and at the next level and lists every
  * difference (saves, skills, attacks, Sneak Attack dice, passive Perception...).
@@ -42,6 +45,10 @@
   }
 
   function open() {
+    if (!WASD.hasCharacter()) {
+      WASD.announce('There is no character to level up yet. Create or open one first.');
+      return;
+    }
     const raw = WASD.raw;
     const name = raw.identity.name;
     const cls = raw.identity.className;
@@ -178,7 +185,8 @@
               <div><dt>Other values changed</dt><dd>${Math.max(0, changes.length - (before.proficiencyBonus === after.proficiencyBonus ? 0 : 1))}</dd></div>
               <div><dt>New features</dt><dd>${newFeatures ? WASD.esc(newFeatures.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
             </dl>
-            <p class="hint">Nothing is saved until you choose “Confirm level up”. Use Back to change your choices.</p>`;
+            <p class="hint">Nothing is saved until you choose “Confirm level up”. Use Back to change your choices.
+              Level ${level} is kept in Level history on the Identity card, so you can go back to it.</p>`;
         },
       },
     ];
@@ -190,6 +198,8 @@
       steps,
       onFinish({ fields: f }) {
         const g = gain(f);
+        // Keep the level being left in the character's Level history (Identity card), so it can be restored.
+        WASD.saveSnapshot();
         WASD.updateCharacter((r) => {
           r.identity.level = newLevel;
           r.combat.hp.max += g;

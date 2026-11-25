@@ -1,7 +1,7 @@
 /*
  * rules.js: D&D 5e calculations. Pure functions, no DOM.
  *
- * The saved character (js/data/sample-character.js, or the player's own in
+ * The saved character (the player's own, from
  * localStorage) holds only RAW INPUTS: scores, proficiencies, level, gear.
  * WASD.rules.derive(raw) turns that into the full "sheet" object the cards
  * read (modifiers, saves, skill bonuses, AC, to-hit...). Cards never do math.

@@ -5,8 +5,8 @@
  * A short 5-step wizard: Name, Class, Race, Ability scores (standard array), Review.
  * It builds a level 1 character from js/data/classes.js and loads it into the
  * same cards. It is a demo of the flow, not a full rules engine: background,
- * alignment, skill choices and spells use simple defaults. "Reset demo"
- * brings Kira back.
+ * alignment, skill choices and spells use simple defaults. The new character
+ * is ADDED to the player's characters (see the Characters page); nothing is replaced.
  *
  * Race and subrace are separate choices on the Race step. The SRD has one
  * subrace for Elf, Dwarf, Gnome and Halfling, so it is pre-selected. Dragonborn
@@ -36,7 +36,7 @@
   /** Safe id from a value with spaces ("High Elf" -> "High-Elf"). */
   const slug = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '-');
 
-  /** Turn the wizard's answers into a raw character (same shape as sample-character.js). */
+  /** Turn the wizard's answers into a raw character (same shape as tests/fixtures/kira.js). */
   function build(f) {
     const cls = WASD.classData[f.className];
     const race = WASD.raceInfo(f.race, raceOpts(f));
@@ -272,27 +272,29 @@
             <div><dt>Features</dt><dd>${esc(ch.features.map((x) => x.name).join(', '))}</dd></div>
             ${spells}
           </dl>
-          <p class="callout">${WASD.icon('warning')} Creating this character replaces ${esc(WASD.raw.identity.name)} on this device. “Reset demo” brings Kira back.</p>`;
+          <p class="hint">${esc(raw.identity.name)} is added to your characters. You can switch between characters on the Characters page.</p>`;
       },
     },
   ];
 
-  btn.addEventListener('click', () => {
+  /** Open the guided build. `opener` gets focus back if it is cancelled. */
+  function open(opener) {
     WASD.wizard.open({
       title: 'New character',
       finishLabel: 'Create character',
-      opener: btn,
+      opener: opener || btn,
       steps,
       onFinish({ fields: f }) {
         WASD.lastRoll = null;
-        WASD.setCharacter(build(f));
+        WASD.addCharacter(build(f));
         WASD.announce(`Created ${f.charName.trim()}, a level 1 ${WASD.character.identity.raceLabel} ${f.className}. HP ${WASD.raw.combat.hp.max}, AC ${WASD.character.combat.armorClass}.`);
       },
       onCancel() {
         WASD.announce('New character cancelled. Nothing changed.');
       },
     });
-  });
+  }
+  btn.addEventListener('click', () => open(btn));
 
-  WASD.newCharacter = { build };
+  WASD.newCharacter = { build, open };
 })(window.WASD);

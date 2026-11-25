@@ -104,7 +104,22 @@ const THEMES = ['parchment', 'dark', 'contrast', 'forest', 'arcane'];
       $('#roll-count').value = '0'; await click('[data-sides="6"]'); await audit(S('roll-dialog-error'));
       $('#roll-count').value = '1'; await click('#close-roll');
       await click('#settings-btn'); await audit(S('settings')); await click('#close-settings');
-      await click('#reset-demo'); await audit(S('confirm')); await click('#confirm-no');
+      // Characters page, delete confirm, Help page with What's new
+      location.hash = '#/characters'; await tick(150); await audit(S('characters'));
+      await click('[data-action="char-delete"]'); await audit(S('confirm-delete')); await click('#confirm-no');
+      location.hash = '#/help'; await tick(150); await audit(S('help'));
+      // Identity with Level history, and the restore confirm
+      WASD.saveSnapshot(); WASD.updateCharacter((r) => { r.identity.level = 5; });
+      location.hash = '#/card/identity'; await tick(150); await audit(S('identity-history'));
+      await click('#restore-level-4'); await audit(S('confirm-restore')); await click('#confirm-no');
+      location.hash = '#/'; await tick(150);
+      // No character: start screen, then every tutorial step
+      WASD.listCharacters().forEach((c) => WASD.deleteCharacter(c.id)); await tick(150);
+      await audit(S('start-screen'));
+      await click('#start-tour');
+      for (let i = 1; i <= 6; i++) { await audit(S('tutorial-' + i)); if (i < 6) await click('#wizard-next'); }
+      await click('#wizard-cancel');
+      WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
       // Level Up wizard, every step (+ error state)
       WASD.resetCharacter(); await tick();
       await click('#level-up-btn'); await click('#wizard-next'); await audit(S('levelup-1-error'));

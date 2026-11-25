@@ -36,9 +36,10 @@
         <p class="app-name">Hero's Ledger</p>
         <p class="char-name" id="char-name">Loading…</p>
       </div>
+      <a href="#/help" id="help-link" class="btn btn--icon" aria-label="Help, tutorial and what's new" title="Help"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></a>
       <button type="button" id="settings-btn" class="btn btn--icon" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
     </div>
-    <!-- Filled by js/app.js: race and class with level, HP, AC -->
+    <!-- Filled by js/app.js: three stats chosen in Settings (Level, HP, AC by default). Hidden when there is no character. -->
     <dl class="header-stats" id="header-stats"></dl>
   </header>
 
@@ -49,16 +50,18 @@
     <div id="view-hub" class="view">
       <div class="view-heading">
         <h1 id="hub-title" tabindex="-1">
-          <span class="eyebrow">Character overview<span class="visually-hidden">:</span></span>
-          <span class="hub-title__main">Ready for the next move</span>
+          <span class="eyebrow" id="hub-eyebrow">Character overview<span class="visually-hidden">:</span></span>
+          <span class="hub-title__main" id="hub-title-main">Ready for the next move</span>
         </h1>
-        <div class="view-heading__actions">
+        <div class="view-heading__actions" id="hub-actions">
           <button type="button" id="edit-layout" class="btn" aria-pressed="false">Edit layout</button>
           <button type="button" id="reset-layout" class="btn" hidden>Reset order</button>
           <button type="button" id="new-character" class="btn" aria-haspopup="dialog">New character</button>
-          <button type="button" id="reset-demo" class="btn">Reset demo</button>
+          <a href="#/characters" id="characters-link" class="btn">Characters</a>
         </div>
       </div>
+      <!-- Start screen, shown when there is no character yet. Filled by js/characters.js. -->
+      <div id="start-screen" class="start-screen" hidden></div>
       <!-- role="list" keeps list semantics in Safari/VoiceOver when list-style is removed -->
       <ol id="card-list" class="card-list" role="list" aria-label="Character cards"></ol>
     </div>
@@ -68,6 +71,13 @@
       <a href="#/" class="back-link"><span aria-hidden="true">←</span> Back to hub</a>
       <h1 id="card-view-title" tabindex="-1"></h1>
       <div id="card-view-body" class="card-view-body"></div>
+    </div>
+
+    <!-- PAGE VIEW (routes: #/characters, #/help). Filled by js/router.js from WASD.pages. -->
+    <div id="view-page" class="view" hidden>
+      <a href="#/" class="back-link"><span aria-hidden="true">←</span> Back to hub</a>
+      <h1 id="page-view-title" tabindex="-1"></h1>
+      <div id="page-view-body" class="card-view-body"></div>
     </div>
 
   </main>
@@ -125,7 +135,7 @@
     </div>
   </dialog>
 
-  <!-- ============ CONFIRM DIALOG (used by Reset demo) ============ -->
+  <!-- ============ CONFIRM DIALOG (delete a character, restore a level, long rest) ============ -->
   <dialog id="confirm-dialog" class="modal" aria-labelledby="confirm-title" aria-describedby="confirm-message">
     <div class="modal__inner">
       <h2 id="confirm-title">Are you sure?</h2>
@@ -186,7 +196,7 @@
   <script src="js/tabs.js"></script>
   <script src="js/dice.js"></script>
   <script src="js/wizard.js"></script>
-  <script src="js/data/sample-character.js"></script>
+  <script src="js/data/changelog.js"></script>
   <script src="js/data/classes.js"></script>
   <script src="js/rules.js"></script>
   <script src="js/character-store.js"></script>
@@ -205,7 +215,8 @@
 
   <script src="js/settings.js"></script>
   <script src="js/actions/roll.js"></script>
-  <script src="js/actions/reset.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/help.js"></script>
   <script src="js/actions/level-up.js"></script>
   <script src="js/actions/new-character.js"></script>
 

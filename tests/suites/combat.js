@@ -1,4 +1,4 @@
-// Combat suite: hub, HP damage/heal/temp/limits, attack rolls, equipment and tabs, coins, dice roller, Reset demo.
+// Combat suite: hub, HP damage/heal/temp/limits, attack rolls, equipment and tabs, coins, dice roller, Delete character.
 const out = [];
 const log = (...a) => out.push(a.join(' '));
 const ok = (cond, msg) => log(cond ? 'PASS' : 'FAIL', msg);
@@ -165,18 +165,24 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     $('#roll-dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await tick(100);
     ok(!$('#roll-dialog').open && document.activeElement.id === 'roll-btn', 'Escape closes, focus returns to Roll');
 
-    click('#reset-demo'); await tick(100);
+    // Delete character (Characters page) uses the confirm dialog: Cancel is focused first and keeps everything.
+    location.hash = '#/characters'; await tick(150);
+    const del = () => $('[data-action="char-delete"]');
+    const delId = del().id;
+    click('#' + delId); await tick(100);
     ok($('#confirm-dialog').open && document.activeElement.id === 'confirm-no', 'confirm opens with Cancel focused');
     click('#confirm-no'); await tick(100);
-    ok(!$('#confirm-dialog').open && document.activeElement.id === 'reset-demo' && WASD.raw.equipment.coins.gp === 16, 'cancel keeps state, focus back');
+    ok(!$('#confirm-dialog').open && document.activeElement.id === delId && WASD.raw.equipment.coins.gp === 16, 'cancel keeps the character, focus back');
     // Cancel, then reopen straight away: the first dialog's late "close" event must not cancel the new one.
-    click('#reset-demo'); await tick(100); click('#confirm-no'); click('#reset-demo'); await tick(100);
+    click('#' + delId); await tick(100); click('#confirm-no'); click('#' + delId); await tick(100);
     ok($('#confirm-dialog').open, 'confirm reopened right after Cancel stays open');
     click('#confirm-no'); await tick(100);
-    click('#reset-demo'); await tick(100); click('#confirm-yes'); await tick(200);
-    ok(WASD.raw.combat.hp.current === 27 && WASD.raw.equipment.coins.gp === 15 && WASD.raw.equipment.items.find((i) => i.id === 'arrows').qty === 20, 'reset restores HP 27, gp 15, arrows 20');
-    ok(/Demo reset\. Kira is level 4 with 27 of 31 HP/.test(status()), 'announce reset: ' + status());
+    click('#' + delId); await tick(100); click('#confirm-yes'); await tick(200);
+    ok(!WASD.hasCharacter() && WASD.listCharacters().length === 0 && /^Deleted Kira\. No characters left\.$/.test(status()), 'delete: ' + status());
+    ok(document.activeElement.id === 'page-view-title', 'focus moves to the page heading when the row is gone');
     ok(WASD.lastRoll === null, 'last roll cleared');
+    location.hash = '#/'; await tick(150);
+    ok(!$('#start-screen').hidden && !!$('#start-new'), 'no characters: start screen');
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

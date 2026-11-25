@@ -202,30 +202,49 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     try { await click('#export-character'); } finally { URL.createObjectURL = realCreate; HTMLAnchorElement.prototype.click = realClick; }
     const exported = JSON.parse(await blob.text());
     ok(fileName === 'Kira.json' && exported.character.identity.name === 'Kira' && /Exported Kira as Kira\.json/.test(status()), 'export: ' + fileName);
+    ok(Array.isArray(exported.history) && exported.format === 2, 'export includes the level history');
+    // Imports happen on the Characters page and ADD characters (nothing is replaced).
+    location.hash = '#/characters'; await tick(150);
+    const count = () => WASD.listCharacters().length;
     const importText = async (text) => {
+      const before = count();
       const dt = new DataTransfer(); dt.items.add(new File([text], 'x.json', { type: 'application/json' }));
-      const input = $('#import-character'); input.files = dt.files;
+      const input = $('#characters-import'); input.files = dt.files;
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      // Reading a file is asynchronous: wait for an error or the confirm dialog (up to 3 s).
-      for (let i = 0; i < 30 && !$('#import-error') && !$('#confirm-dialog').open; i++) await tick(100);
+      // Reading a file is asynchronous: wait for an error or a new character (up to 3 s).
+      for (let i = 0; i < 30 && !$('#characters-import-error') && count() === before; i++) await tick(100);
+      await tick(120); // the status line is announced after a short delay
     };
+    const clearErr = () => { const e = $('#characters-import-error'); if (e) e.remove(); };
     await importText('not json');
-    ok(/not valid JSON/.test($('#import-error').textContent) && document.activeElement.id === 'import-character', 'bad file: error shown, focus on the file field');
+    ok(/not valid JSON/.test($('#characters-import-error').textContent) && document.activeElement.id === 'characters-import', 'bad file: error shown, focus on the file field');
     const evil = JSON.parse(JSON.stringify(exported)); evil.character.identity.name = '<img src=x onerror=alert(1)>';
-    $('#import-error').remove();
-    await importText(JSON.stringify(evil));
-    ok(/not allowed/.test($('#import-error').textContent) && WASD.raw.identity.name === 'Kira', 'HTML in a file is rejected');
+    clearErr(); await importText(JSON.stringify(evil));
+    ok(/not allowed/.test($('#characters-import-error').textContent) && count() === 1, 'HTML in a file is rejected');
     const wrong = JSON.parse(JSON.stringify(exported)); wrong.character.combat.hp.current = 99;
-    $('#import-error').remove();
-    await importText(JSON.stringify(wrong));
-    ok(/impossible numbers/.test($('#import-error').textContent), 'impossible HP rejected');
+    clearErr(); await importText(JSON.stringify(wrong));
+    ok(/impossible numbers/.test($('#characters-import-error').textContent), 'impossible HP rejected');
+    // A good file with a saved level 3 in its history.
     const good = JSON.parse(JSON.stringify(exported)); good.character.identity.name = 'Kiri'; good.character.combat.hp.current = 20;
-    $('#import-error').remove();
-    await importText(JSON.stringify(good));
-    ok($('#confirm-dialog').open && /Import Kiri\?/.test($('#confirm-title').textContent), 'valid file asks before replacing');
-    await click('#confirm-yes'); await tick(150);
-    ok(WASD.raw.identity.name === 'Kiri' && hp().current === 20 && /Imported Kiri, a level 4 Human Rogue\. HP 20 of 31/.test(status()), 'imported: ' + status());
-    ok(!$('#import-error'), 'error cleared after a good import');
+    const lvl3 = JSON.parse(JSON.stringify(exported.character)); lvl3.identity.level = 3; lvl3.identity.name = 'Kiri';
+    good.history = [{ level: 3, savedAt: '2026-11-01', raw: lvl3 }];
+    clearErr(); await importText(JSON.stringify(good));
+    ok(count() === 2 && WASD.raw.identity.name === 'Kiri' && hp().current === 20 && /Imported Kiri, a level 4 Human Rogue\. HP 20 of 31/.test(status()), 'imported and opened, Kira kept: ' + status());
+    ok(WASD.getHistory().map((h) => h.level).join() === '3' && location.hash === '#/', 'level history came with it; back on the hub');
+    // Export all characters as one backup, then import the backup: both come back, as new entries.
+    location.hash = '#/characters'; await tick(150);
+    URL.createObjectURL = (b) => { blob = b; return 'blob:test'; };
+    HTMLAnchorElement.prototype.click = function () { fileName = this.download; };
+    try { await click('#export-all'); } finally { URL.createObjectURL = realCreate; HTMLAnchorElement.prototype.click = realClick; }
+    const backup = JSON.parse(await blob.text());
+    ok(/^heroes-ledger-backup-\d{4}-\d\d-\d\d\.json$/.test(fileName) && backup.characters.length === 2 && backup.characters[1].history.length === 1, 'backup of 2 characters with history: ' + fileName);
+    await importText(JSON.stringify(backup));
+    ok(count() === 4 && /Imported 2 characters: Kira, Kiri\. Now showing Kira/.test(status()), 'backup import adds both: ' + status());
+    // Delete from the Characters page
+    location.hash = '#/characters'; await tick(150);
+    const first = WASD.listCharacters()[0];
+    await click('#char-delete-' + first.id); await click('#confirm-yes'); await tick(150);
+    ok(count() === 3 && /Deleted Kira\. 3 characters left/.test(status()), 'delete: ' + status());
 
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
