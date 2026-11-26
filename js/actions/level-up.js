@@ -55,6 +55,16 @@
       add('Spell save DC', a.spellcasting.saveDC, b.spellcasting.saveDC);
       add('Spell attack', signed(a.spellcasting.attackBonus), signed(b.spellcasting.attackBonus));
     }
+    // Spell slots per slot level, and how many cantrips and spells the class table allows. "—" = none.
+    const ord = (n) => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][n - 1];
+    const slotMap = (sheet) => Object.fromEntries(((sheet.spellcasting || {}).slots || []).map((x) => [x.level, x.total]));
+    const sa = slotMap(a);
+    const sb = slotMap(b);
+    Object.keys({ ...sa, ...sb }).sort().forEach((n) => add(`${ord(Number(n))}-level spell slots`, String(sa[n] || '—'), String(sb[n] || '—')));
+    const sc = (sheet, k) => (sheet.spellcasting && sheet.spellcasting[k] != null ? String(sheet.spellcasting[k]) : '—');
+    add('Cantrips known', sc(a, 'cantripsKnown'), sc(b, 'cantripsKnown'));
+    add('Spells known', sc(a, 'spellsKnown'), sc(b, 'spellsKnown'));
+    add('Spells you can prepare', sc(a, 'preparedMax'), sc(b, 'preparedMax'));
     return out;
   }
 
@@ -128,6 +138,30 @@
       else if (f.hpMethod === 'manual' && /^\d+$/.test(f.hpManual || '') && Number(f.hpManual) >= 1 && Number(f.hpManual) <= die) dieValue = Number(f.hpManual);
       return dieValue === null ? null : Math.max(1, dieValue + con) + toughness;
     }
+    // New spells at this level: only when the class table gives something new.
+    const P = WASD.spellPicker;
+    const castBefore = before.spellcasting;
+    const spellRules = (st) => (classInfo && classInfo.casting ? P.rulesFor(afterFor(st.fields), 'levelup', castBefore ? castBefore.spellsChosen : 0) : null);
+    function spellGains(st) {
+      const r = spellRules(st);
+      if (!r) return {};
+      const b = castBefore || {};
+      return {
+        cantrips: r.cantripMax > (b.cantripsKnown || 0),
+        spells: r.kind === 'known' ? r.spellMax > (b.spellsKnown || 0)
+          : r.kind === 'spellbook' ? r.maxSpellLevel > 0
+            : r.spellMax > (b.preparedMax || 0) || r.maxSpellLevel > (b.maxSpellLevel || 0),
+        prepared: r.kind === 'spellbook' && r.maxSpellLevel > 0,
+      };
+    }
+    const spellSteps = P.steps(spellRules).map((stp, i) => ({ ...stp, when: (st) => stp.when(st) && !!spellGains(st)[['cantrips', 'spells', 'prepared'][i]] }));
+    const gainsSpells = (st) => Object.values(spellGains(st)).some(Boolean);
+    /** Spells picked on the spell steps that the character didn't have before. */
+    const newSpellNames = (f) => {
+      const had = ((castBefore || {}).spells || []).map((x) => x.name);
+      return [...(f.pickCantrips || []), ...(f.pickSpells || [])].filter((n) => !had.includes(n));
+    };
+
     /** Total max HP gained: the level's roll plus any Constitution increase. */
     const total = (f) => (gain(f) === null ? null : gain(f) + conBoost(f));
 
@@ -264,6 +298,7 @@
               `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${asiLine}`;
         },
       },
+      ...spellSteps,
       {
         title: 'Review',
         render({ fields: f }) {
@@ -283,6 +318,7 @@
               <div><dt>Proficiency bonus</dt><dd>${signed(before.proficiencyBonus)} → <strong>${signed(after.proficiencyBonus)}</strong></dd></div>
               ${asiHere ? `<div><dt>Ability Score Improvement</dt><dd>${WASD.esc(asiText)}</dd></div>` : ''}
               ${gainsSubclass ? `<div><dt>${WASD.esc(sub.title)}</dt><dd>${WASD.esc(sub.name)}</dd></div>` : ''}
+              ${gainsSpells({ fields: f }) ? `<div><dt>New spells</dt><dd>${WASD.esc(newSpellNames(f).join(', ') || 'none chosen')}</dd></div>` : ''}
               <div><dt>Other values changed</dt><dd>${Math.max(0, changes.length - (before.proficiencyBonus === after.proficiencyBonus ? 0 : 1))}</dd></div>
               <div><dt>New features</dt><dd>${newFeatures ? WASD.esc(newFeatures.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
             </dl>
@@ -297,6 +333,7 @@
       finishLabel: 'Confirm level up',
       opener: btn,
       steps,
+      initial: P.currentPicks(before),
       onFinish({ fields: f }) {
         const g = total(f);
         const bonus = asiBonus(f);
@@ -307,6 +344,10 @@
           if (gainsSubclass) r.identity.subclass = sub.name;
           Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
           r.combat.hp.max += g;
+          if (gainsSpells({ fields: f })) {
+            const kind = spellRules({ fields: f }).kind;
+            P.apply(r, f, kind, classInfo.casting.ability);
+          }
           const wasDown = r.combat.hp.current === 0;
           r.combat.hp.current = Math.min(r.combat.hp.max, r.combat.hp.current + g);
           // Gaining hit points at 0 HP ends dying, like any healing: death saves reset.

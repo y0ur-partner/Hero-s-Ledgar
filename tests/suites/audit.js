@@ -136,6 +136,16 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#wizard-cancel');
       WASD.addCharacter(mk('Barbarian')); location.hash = '#/card/features'; await tick(150); await audit(S('features-class-table'));
       location.hash = '#/'; await tick(150);
+      // Spells: a Wizard's card (concentration, last roll), Change spells, and the Cast dialog
+      const wiz = mk('Wizard'); wiz.identity.level = 3; WASD.addCharacter(wiz); location.hash = '#/card/spellcasting'; await tick(150);
+      await click('#cast-detect-magic'); await click('#cast-fire-bolt');
+      for (const d of document.querySelectorAll('#card-view-body details')) { d.open = true; break; }
+      await audit(S('spellcasting-card'));
+      await click('#cast-magic-missile'); await audit(S('cast-dialog')); await click('#wizard-cancel');
+      await click('#change-spells'); await audit(S('change-spells-cantrips'));
+      await click('#wizard-next'); await audit(S('change-spells-spellbook'));
+      await click('#wizard-next'); await audit(S('change-spells-prepared')); await click('#wizard-cancel');
+      location.hash = '#/'; await tick(150);
       WASD.resetCharacter(); await tick();
       // New character wizard, every step
       await click('#new-character'); await audit(S('build-1'));

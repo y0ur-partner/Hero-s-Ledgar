@@ -104,14 +104,14 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     await next();
     ok(/Choose a class/.test($('#wizard-error').textContent), 'class required');
     click('#className-Wizard'); await tick(100); await next();
-    ok(heading() === 'Step 3 of 5: Race', 'race step');
+    ok(heading() === 'Step 3 of 8: Race', 'race step (a Wizard adds three spell steps: 8 in all): ' + heading());
     ok(/Subrace: High Elf/.test($('label[for="race-Elf"]').textContent), 'Elf choice names its SRD subrace');
     click('#race-Elf'); await tick(100);
     // Race and subrace are separate choices; the SRD's only elf subrace is pre-selected.
     ok($('#subrace-High-Elf') && $('#subrace-High-Elf').checked && /Elf subrace/.test($('#subrace-High-Elf').closest('fieldset').querySelector('legend').textContent), 'separate Elf subrace choice, High Elf selected');
     ok(document.activeElement.id === 'race-Elf', 'focus stays on the race radio after the redraw');
     await next();
-    ok(heading() === 'Step 4 of 5: Ability scores', 'scores step');
+    ok(heading() === 'Step 4 of 8: Ability scores', 'scores step');
     await next();
     ok(/Choose a score for Strength/.test($('#wizard-error').textContent) && document.activeElement.id === 'score-str', 'scores required');
     click('#suggest-scores'); await tick(120);
@@ -125,7 +125,14 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     await next();
     ok(/14 is used for both/.test($('#wizard-error').textContent), 'duplicate rejected: ' + $('#wizard-error').textContent);
     click('#suggest-scores'); await tick(100); await next();
-    ok(heading() === 'Step 5 of 5: Review' && $('#wizard-next').textContent === 'Create character', 'review step');
+    // Spell steps, filled with the Wizard's suggested spells (Human Int 16: prepare 3 + 1 = 4).
+    ok(heading() === 'Step 5 of 8: Cantrips' && /3 of 3 chosen/.test(body()) && $('#pickCantrips-fire-bolt').checked, 'Cantrips step: 3 suggested, Fire Bolt checked');
+    await next();
+    ok(heading() === 'Step 6 of 8: Spells' && /6 of 6 chosen/.test(body()) && $('#pickSpells-magic-missile').checked, 'Spellbook step: 6 suggested, Magic Missile checked');
+    await next();
+    ok(heading() === 'Step 7 of 8: Prepared spells' && /4 of 4 chosen/.test(body()), 'Prepared step: 4 of 4');
+    await next();
+    ok(heading() === 'Step 8 of 8: Review' && $('#wizard-next').textContent === 'Create character', 'review step');
     const r = body();
     ok(/Hit points 8/.test(r) && /Armor Class 12 \(No armor\)/.test(r) && /Speed 30 ft/.test(r), 'review numbers (HP 8, AC 12): ' + (r.match(/Hit points.*?Speed 30 ft/) || [''])[0]);
     // High Elf Int 15+1=16 (+3): Arcana +3 +2 = +5. Wis 12 (+1): Perception +1 +2 = +3.

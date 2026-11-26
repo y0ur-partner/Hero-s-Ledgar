@@ -276,3 +276,19 @@
 .roll-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 4.5rem; justify-content: center; font-weight: 700; }
 .roll-chip .icon { width: 1.125rem; height: 1.125rem; }
 .check-result { margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); border-left: 0.25rem solid var(--color-accent); background: var(--color-bg); }
+
+/* ---- Spells: picker (dialogs) and the Spellcasting card list ---- */
+.spell-picker { border: 0; margin: 0; padding: 0; }
+.spell-picker legend { font-weight: 700; margin-bottom: var(--space-2); padding: 0; }
+.spell-group { margin: var(--space-3) 0 var(--space-2); font-size: 1rem; }
+.spell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.spell-row { border: 0.0625rem solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+.spell-row .choice { border: 0; padding: 0; margin: 0; }
+.spell-row__name { margin: 0; }
+.spell-details summary { cursor: pointer; min-height: 1.5rem; padding: var(--space-1) 0; color: var(--color-accent); font-weight: 700; }
+.spell-details[open] summary { margin-bottom: var(--space-2); }
+.spell-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
+.spell-facts dt { font-weight: 700; }
+.spell-facts dd { margin: 0; }
+.spell-row__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.concentration { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

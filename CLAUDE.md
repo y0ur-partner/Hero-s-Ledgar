@@ -14,6 +14,7 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
 - Racial traits, spell effects, and hit point and AC math follow the 2014 text.
 - The rules reference is the **SRD 5.1** (attribution in `README.md`). It has 9 races (all in `js/data/classes.js`), with one subrace each for Elf, Dwarf, Halfling and Gnome (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome), one Cleric domain (Life) and one background (Acolyte). Race and subrace are separate fields. Anything outside the SRD needs the user's Player's Handbook, so ask.
 - If a stat, rule or feature isn't in the repo's data (`js/data/`), **ask instead of inventing it**.
+- Spells (`js/data/spells.js`) are every SRD 5.1 spell of level 0 to 5, with the SRD text word for word (CC BY 4.0). They were generated once from the SRD PDF and the rolling data (`roll`) was checked by hand. If a spell is wrong, fix that entry, keeping its text identical to the SRD.
 - Class data (`js/data/classes.js`) covers all 12 SRD classes to **level 10**, each with its one SRD subclass (taken automatically at its level). Above level 10, Level Up says there is no data instead of inventing it.
 - The app has **no built-in character** (since 2026-11-25). Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (to import for the demo script).
   If you aren't sure whether something is 2014 or 2024, say so rather than guessing.

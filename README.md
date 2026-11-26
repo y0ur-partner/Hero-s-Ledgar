@@ -11,6 +11,8 @@ reorder cards. The visual order is also the screen-reader reading order.
 > Also: 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
 > Since 2026-11-25: no built-in character (start screen, tutorial on first visit, Help page with "What's new"),
 > a Characters page (several characters, export/import, backup) and Level history (restore an earlier level).
+> Spellcasting: every SRD spell from cantrips to 5th level (SRD text), spell slots for every caster, choosing and preparing spells,
+> casting with attack, save, damage and healing rolls, and concentration.
 > Since 2026-11-25 also: all 12 SRD classes to level 10 with subclasses and Ability Score Improvements, click-to-roll checks, rolled or typed ability scores, Parchment recolor and a Volcanic theme.
 > Also since the demo: HP undo, death saves, short and long rests (hit dice), spell slots, conditions and exhaustion,
 > export and import of a character file, all 9 SRD races with race and subrace kept separate, and a
@@ -169,7 +171,8 @@ suite checks, how to read the results, the 10-minute manual keyboard and screen-
 ## Rules source and attribution
 
 The rules data in `js/data/` follows D&D 5th edition **2014** rules and was checked against the
-System Reference Document 5.1. All descriptions are our own short paraphrases, not copied rulebook text.
+System Reference Document 5.1. Class, race and feature descriptions are our own short paraphrases. Spell descriptions
+(`js/data/spells.js`, levels 0 to 5) are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows.
 
 This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC
 and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the

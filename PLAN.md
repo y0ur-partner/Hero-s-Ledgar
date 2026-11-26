@@ -45,7 +45,8 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-25 QoL batch 1: Parchment recolored, Volcanic theme, bigger Back to hub, click to roll checks/saves/skills, ability score methods (array, 4d6 drop lowest, 3d6, reroll 1s, typed) |
 | ✅ | 2026-11-25: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements, subclass levels, class table values) |
 | ⬜ | Later: choices that are only reminders now (Fighting Style, Expertise, Favored Enemy, Metamagic, Eldritch Invocations, Pact Boon, College of Lore skills) |
-| ⬜ | Next: spellcasting (spell lists, choosing and preparing spells, slots for every caster class by level; Paladin and Ranger start casting at 2) |
+| ✅ | 2026-11-25: spellcasting: SRD spells 0-5 (text word for word), slots for every caster by level (pact slots on a short rest), choosing and preparing spells (New character, Level Up, Change spells), casting with rolls, rituals, concentration |
+| ⬜ | Later spell work: racial spells (High Elf cantrip, Tiefling), Magical Secrets, Pact of the Tome, Circle of the Land spells, Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 | | Nothing is committed yet. |
 

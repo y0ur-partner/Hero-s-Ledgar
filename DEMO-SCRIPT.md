@@ -66,8 +66,9 @@ Use **average**, not roll, so the numbers are predictable on stage.
 | Do | Expect |
 |---|---|
 | Hub → **New character**. Type `Mira`, press **Enter**. | Step 2 of 5: Class |
-| Choose **Wizard**, **Next**. Choose **Elf (High Elf)**, **Next**. | Step 4 of 5: Ability scores |
-| Press **Use suggested scores for Wizard**, **Next**. | Review: **HP 8, AC 12**, spells listed |
+| Choose **Wizard**, **Next**. Choose **Elf (High Elf)**, **Next**. | Step 4 of 8: Ability scores (a Wizard adds three spell steps) |
+| Press **Use suggested scores for Wizard**, **Next**. | Step 5 of 8: Cantrips, with three suggested cantrips checked |
+| Press **Next** three times (Cantrips, Spells, Prepared spells). | Review: **HP 8, AC 12**, spells listed |
 | Press **Create character**. | "Created Mira, a level 1 High Elf Wizard." Same cards, new character. |
 
 Say: "A new player builds a character in five short steps. Each dropdown says which ability already uses a number, so you can't get lost. Our rules data is the free SRD, which has one subrace per race, so choosing Elf makes a High Elf."
@@ -95,7 +96,7 @@ Say: "Every Level Up saves the level before it, so a mistake is never permanent.
 
 ## If someone asks
 
-- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all six themes (318 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
+- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all six themes (348 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
 - **Why not drag and drop?** Drag can be added, but buttons work for keyboard, switch and screen-reader users, so they stay either way.
 - **Why can't I click outside a wizard to close it?** So a stray click never throws away your level-up choices. Escape and Cancel still close it.
 - **Which rules?** D&D 5e 2014, checked against the free SRD 5.1. All 9 SRD races and all 12 SRD classes with their SRD subclasses, up to level 10.

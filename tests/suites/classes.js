@@ -197,7 +197,9 @@ async function levelUp(asi) {
     await click('#wizard-next'); await click('#className-Sorcerer'); await click('#wizard-next');
     ok(/Choose your dragon ancestor/.test($('#wizard-error').textContent) && document.activeElement.id === 'dragonAncestor', 'Sorcerer: dragon ancestor required');
     await pick('#dragonAncestor', 'red'); await click('#wizard-next');
-    await click('#race-Human'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next'); await click('#wizard-next'); await tick(150);
+    await click('#race-Human'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
+    for (let i = 0; i < 4 && !/Review/.test(heading()); i++) await click('#wizard-next');
+    await click('#wizard-next'); await tick(150);
     // Human Sorcerer: Cha 16, Con 15 (+2), Dex 14 (+2). HP 6+2+1 (Draconic Resilience) = 9. AC 13+2 = 15.
     ok(raw().identity.name === 'Ash' && raw().identity.subclass === 'Draconic Bloodline' && ch().combat.hp.max === 9 && ch().combat.armorClass === 15, 'Sorcerer 1: Draconic Bloodline, HP 9, AC 15 (Draconic Resilience)');
     ok(raw().features.some((x) => x.name === 'Dragon Ancestor' && /^Red dragon: fire damage/.test(x.summary)), 'Dragon Ancestor names the red dragon (fire)');
@@ -214,7 +216,7 @@ async function levelUp(asi) {
     ok(/Warlock table, level 2/.test($('#card-view-body').textContent) && /Pact slot level\s*1st/.test($('#card-view-body').textContent), 'Features card shows the class table values');
     location.hash = '#/card/spellcasting'; await tick(150);
     make('Bard'); await tick();
-    ok(/No spells chosen yet/.test($('#card-view-body').textContent), 'a new caster says spells come in the spellcasting update');
+    ok(ch().spellcasting.cantripsChosen === 2 && ch().spellcasting.spellsChosen === 4 && /Vicious Mockery/.test($('#card-view-body').textContent), 'a new Bard starts with suggested spells (2 cantrips, 4 spells)');
     location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

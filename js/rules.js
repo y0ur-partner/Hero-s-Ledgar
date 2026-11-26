@@ -99,6 +99,13 @@
   /** Dragonborn breath weapon dice by level (2d6, 3d6 at 6th, 4d6 at 11th, 5d6 at 16th). */
   const breathDice = (level) => `${level >= 16 ? 5 : level >= 11 ? 4 : level >= 6 ? 3 : 2}d6`;
 
+  /** SRD spell data by name (js/data/spells.js), built once. */
+  let spellIndex = null;
+  const spellData = (name) => {
+    if (!spellIndex) spellIndex = new Map((WASD.spells || []).map((x) => [x.name, x]));
+    return spellIndex.get(name) || null;
+  };
+
   function derive(raw) {
     const level = raw.identity.level;
     const pb = proficiencyBonus(level);
@@ -207,15 +214,54 @@
         };
       });
 
+    // Spellcasting. Slot totals, cantrips known, spells known and the prepared count come from
+    // the class table at this level (js/data/classes.js); the saved character only keeps which
+    // slots are used and which spells it has. Paladins and Rangers start casting at 2nd level.
     let spellcasting = null;
-    if (raw.spellcasting) {
-      const sc = raw.spellcasting;
+    const ct = cd && cd.casting;
+    const castsNow = !!ct && level >= ct.from;
+    if (raw.spellcasting || castsNow) {
+      const sc = raw.spellcasting || {};
+      const ability = castsNow ? ct.ability : sc.ability;
+      const mod = mods[ability];
+      const usedAt = (n) => ((sc.slots || []).find((x) => x.level === n) || {}).used || 0;
+      const totals = castsNow ? WASD.slotTotals(raw.identity.className, level) : null;
+      const slots = totals
+        ? totals.filter((t) => t.total > 0).map((t) => ({ level: t.level, total: t.total, used: Math.min(t.total, usedAt(t.level)), pact: !!t.pact }))
+        : (sc.slots || []);
+      const i = Math.min(level, 10) - 1;
+      // The character's spells with their SRD details. Subclass spells that are always prepared
+      // (Life Domain, Oath of Devotion) are added and don't count against the limits.
+      const always = [];
+      if (sub && sub.alwaysPrepared) Object.keys(sub.alwaysPrepared).forEach((l) => { if (level >= Number(l)) always.push(...sub.alwaysPrepared[l]); });
+      const own = (sc.spells || []).filter((x) => !always.includes(x.name));
+      // Old Wizard saves have no "prepared" marks: treat every spell as prepared.
+      const marks = own.some((x) => 'prepared' in x);
+      const prepares = !!(ct && ct.spellbook);
+      const spells = own.map((x) => {
+        const d = spellData(x.name);
+        const lvl = d ? d.level : (x.level || 0);
+        return { name: x.name, level: lvl, prepared: lvl === 0 || !prepares || !marks || !!x.prepared, always: false, data: d };
+      }).concat(always.map((n) => { const d = spellData(n); return { name: n, level: d ? d.level : 1, prepared: true, always: true, data: d }; }))
+        .sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
       spellcasting = {
-        ability: abilityName(sc.ability),
-        saveDC: 8 + pb + mods[sc.ability],
-        attackBonus: pb + mods[sc.ability],
-        slots: sc.slots || [],
-        spells: sc.spells || [],
+        ability: abilityName(ability),
+        abilityKey: ability,
+        saveDC: 8 + pb + mod,
+        attackBonus: pb + mod,
+        slots,
+        spells,
+        cantripsChosen: spells.filter((x) => !x.always && x.level === 0).length,
+        spellsChosen: spells.filter((x) => !x.always && x.level > 0).length,
+        preparedCount: spells.filter((x) => !x.always && x.level > 0 && x.prepared).length,
+        maxSpellLevel: slots.reduce((m, x) => (x.total > 0 ? Math.max(m, x.level) : m), 0),
+        type: ct ? ct.type : null,                                    // 'full' | 'half' | 'pact'
+        cantripsKnown: ct && ct.cantrips ? ct.cantrips[i] : null,
+        spellsKnown: ct && ct.known ? ct.known[i] : null,             // Bard, Ranger, Sorcerer, Warlock
+        preparedMax: ct && ct.prepared                                // Cleric, Druid, Paladin, Wizard
+          ? Math.max(1, mod + (ct.prepared === 'halfLevel' ? Math.floor(level / 2) : level)) : null,
+        spellbook: !!(ct && ct.spellbook),
+        concentrating: sc.concentrating || null,  // name of the spell being concentrated on
       };
     }
 
@@ -292,5 +338,6 @@
     formatPart,
     formatDamage,
     derive,
+    spellData,
   };
 })(window.WASD);

@@ -12,6 +12,7 @@
  *       validate(state) -> null | { message, field }   // field = id to focus
  *       actions: { name(state, el) },     // <button data-wiz-action="name">
  *       rerenderOnChange: true,           // redraw after a radio/select changes
+ *       when(state) -> boolean,            // optional: show this step only when true
  *     }, ...],
  *     onFinish(state),                   // after the last step validates
  *   });
@@ -52,7 +53,10 @@
     },
   });
 
-  const step = () => cfg.steps[index];
+  // A step can have `when(state)`: it is only shown (and counted) when that returns true,
+  // e.g. the Spells step of New character only for classes that cast at 1st level.
+  const visible = () => cfg.steps.filter((s) => !s.when || s.when(state));
+  const step = () => visible()[index];
 
   /** Announce inside the dialog (the page's own status region is inert while it is open). */
   function say(message) {
@@ -78,7 +82,7 @@
 
   /** Draw the current step. focusHeading: true when arriving at a new step. */
   function render(focusHeading) {
-    const total = cfg.steps.length;
+    const total = visible().length;
     kicker.textContent = cfg.title;
     heading.textContent = `Step ${index + 1} of ${total}: ${step().title}`;
     body.innerHTML = step().render(state);
@@ -130,7 +134,7 @@
     body.querySelectorAll('[name]').forEach(store);
     const err = step().validate ? step().validate(state) : null;
     if (err) { showError(err); return; }
-    if (index === cfg.steps.length - 1) {
+    if (index === visible().length - 1) {
       finished = true;
       const done = cfg.onFinish;
       const s = state;

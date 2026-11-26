@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-11-25',
+    title: 'Spellcasting',
+    items: [
+      'Every spell in the free rules from cantrips to 5th level, with its full text (press "About" on any spell).',
+      'Spell slots for every caster, by level. Paladins and Rangers start casting at 2nd level. Warlock pact slots come back with the new Short rest button.',
+      'Choose cantrips and spells in New character and Level Up, and change them any time with Change spells. Domain and oath spells are always prepared.',
+      'Cast: spends the slot (pick a higher one if you like), rolls the spell attack or shows your save DC, and rolls damage or healing. Cantrips get stronger at levels 5, 11 and 17.',
+      'Rituals cast without a slot. Concentration is tracked: a new concentration spell ends the old one, and taking damage tells you the save to keep it.',
+    ],
+  },
+  {
+    date: '2026-11-25',
     title: 'All 12 classes, up to level 10',
     items: [
       'Every class in the free rules (SRD): Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard, with features up to level 10.',

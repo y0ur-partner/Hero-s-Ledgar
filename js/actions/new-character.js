@@ -74,6 +74,11 @@
 
   /** Turn the wizard's answers into a raw character (same shape as tests/fixtures/kira.js). */
   function build(f) {
+    return withSpells(buildBase(f), f);
+  }
+
+  /** Everything but the spells. */
+  function buildBase(f) {
     const cls = WASD.classData[f.className];
     const race = WASD.raceInfo(f.race, raceOpts(f));
     // Clerics (and in later batches Sorcerers and Warlocks) take their subclass at 1st level.
@@ -115,7 +120,7 @@
         // Unarmored Defense (Barbarian, Monk) or Draconic Resilience: AC when not wearing armor.
         ...((sub && sub.unarmored) || s.unarmored ? { unarmored: (sub && sub.unarmored) || s.unarmored } : {}),
       },
-      spellcasting: s.spellcasting ? JSON.parse(JSON.stringify(s.spellcasting)) : null,
+      spellcasting: null, // filled below from the Spells steps (or the class's suggested spells)
       equipment: { items, coins: { cp: 0, sp: 0, gp: 10, pp: 0 } },
       features: [
         ...WASD.featuresAt(f.className, 1, sub ? sub.name : '').map((x) => {
@@ -129,6 +134,43 @@
       traits: { personality: notYet, ideal: notYet, bond: notYet, flaw: notYet },
       backstory: notYet,
     };
+  }
+
+  /**
+   * The character as built so far, with any missing ability scores filled from the class's
+   * suggestions (so the number of spells can be counted before scores are final).
+   */
+  function preview(f) {
+    if (!f.className || !WASD.classData[f.className]) return null;
+    const g = { ...f, race: f.race || 'Human' }; // a stand-in race until one is chosen, just for counting
+    const sug = WASD.classData[f.className].suggested;
+    ABILITIES.forEach((a) => { if (!g[`score-${a.key}`] && !g[`manual-${a.key}`]) g[`score-${a.key}`] = String(sug[a.key]); });
+    if (g.scoreMethod && g.scoreMethod !== 'array' && !g.rolled) g.scoreMethod = 'array';
+    return WASD.rules.derive(withSpells(buildBase(g), g));
+  }
+
+  /** What this character can pick, for the Spells steps. Starts the picks from the class's suggestions. */
+  function spellRules(st) {
+    const f = st.fields;
+    const c = f.className && WASD.classData[f.className];
+    if (!c || !c.casting || c.casting.from > 1) return null;
+    const r = WASD.spellPicker.rulesFor(preview(f), 'create');
+    if (r && f.picksFor !== f.className) {
+      Object.assign(f, WASD.spellPicker.suggestedPicks(f.className, r));
+      f.picksFor = f.className;
+    }
+    return r;
+  }
+
+  /** Spells for a new character: the picks from the Spells steps, or the class's suggestions. */
+  function withSpells(raw, f) {
+    const c = WASD.classData[f.className];
+    if (!c.casting || c.casting.from > 1) return raw;
+    raw.spellcasting = { ability: c.casting.ability, slots: [], spells: [] };
+    const picks = f.picksFor === f.className ? f : WASD.spellPicker.suggestedPicks(f.className, WASD.spellPicker.rulesFor(WASD.rules.derive(raw), 'create'));
+    const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
+    WASD.spellPicker.apply(raw, picks, kind, c.casting.ability);
+    return raw;
   }
 
   /** Radio "cards" for class, race and subrace. */
@@ -385,6 +427,8 @@
         return null;
       },
     },
+    // Cantrips, Spells (and a Wizard's prepared spells): only for classes that cast at 1st level.
+    ...WASD.spellPicker.steps(spellRules),
     {
       title: 'Review',
       render({ fields: f }) {

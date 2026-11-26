@@ -68,6 +68,9 @@ WASD.classData = {
   },
 
   Bard: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'cha', type: 'full', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14],
+      suggested: { cantrips: ['Vicious Mockery', 'Light'], spells: ['Healing Word', 'Charm Person', 'Faerie Fire', 'Thunderwave'] } },
     hitDie: 8,
     saves: ['dex', 'cha'],
     blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
@@ -116,6 +119,9 @@ WASD.classData = {
   },
 
   Cleric: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'wis', type: 'full', from: 1, cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: 'level',
+      suggested: { cantrips: ['Sacred Flame', 'Guidance', 'Spare the Dying'], spells: ['Guiding Bolt', 'Healing Word', 'Shield of Faith', 'Command'] } },
     hitDie: 8,
     saves: ['wis', 'cha'],
     blurb: 'A divine spellcaster. Heals allies and wears armor. Life Domain.',
@@ -151,6 +157,8 @@ WASD.classData = {
       level: 1, // chosen at 1st level in 2014 rules; the Life Domain is the only domain in the SRD
       title: 'Divine Domain',
       name: 'Life Domain',
+      // Domain spells: always prepared, don't count against the prepared limit (by cleric level gained).
+      alwaysPrepared: { 1: ['Bless', 'Cure Wounds'], 3: ['Lesser Restoration', 'Spiritual Weapon'], 5: ['Beacon of Hope', 'Revivify'], 7: ['Death Ward', 'Guardian of Faith'], 9: ['Mass Cure Wounds', 'Raise Dead'] },
       features: {
         1: [
           { name: 'Divine Domain: Life', summary: 'Your domain. Bless and Cure Wounds are always prepared and don’t count against your prepared spells.' },
@@ -165,6 +173,9 @@ WASD.classData = {
   },
 
   Druid: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'wis', type: 'full', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: 'level',
+      suggested: { cantrips: ['Produce Flame', 'Guidance'], spells: ['Cure Wounds', 'Entangle', 'Faerie Fire', 'Thunderwave'] } },
     hitDie: 8,
     saves: ['int', 'wis'],
     blurb: 'A priest of nature. Casts with Wisdom and can take the shape of beasts.',
@@ -291,6 +302,8 @@ WASD.classData = {
   },
 
   Paladin: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'cha', type: 'half', from: 2, cantrips: null, prepared: 'halfLevel' },
     hitDie: 10,
     saves: ['wis', 'cha'],
     blurb: 'A holy knight bound by an oath. Heavy armor, healing hands and smiting strikes.',
@@ -324,6 +337,8 @@ WASD.classData = {
       level: 3,
       title: 'Sacred Oath',
       name: 'Oath of Devotion',
+      // Oath spells: always prepared, don't count against the prepared limit (by paladin level gained).
+      alwaysPrepared: { 3: ['Protection from Evil and Good', 'Sanctuary'], 5: ['Lesser Restoration', 'Zone of Truth'], 9: ['Beacon of Hope', 'Dispel Magic'] },
       features: {
         3: [
           { name: 'Oath Spells', summary: 'Always prepared: protection from evil and good and sanctuary (3rd), lesser restoration and zone of truth (5th), beacon of hope and dispel magic (9th).' },
@@ -336,6 +351,8 @@ WASD.classData = {
   },
 
   Ranger: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'wis', type: 'half', from: 2, cantrips: null, known: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6] },
     hitDie: 10,
     saves: ['str', 'dex'],
     blurb: 'A hunter and tracker of the wilds. Skilled with bows, later casts nature spells.',
@@ -415,6 +432,9 @@ WASD.classData = {
   },
 
   Sorcerer: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'cha', type: 'full', from: 1, cantrips: [4, 4, 4, 5, 5, 5, 5, 5, 5, 6], known: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      suggested: { cantrips: ['Fire Bolt', 'Ray of Frost', 'Light', 'Prestidigitation'], spells: ['Magic Missile', 'Shield'] } },
     hitDie: 6,
     saves: ['con', 'cha'],
     blurb: 'Born with magic in the blood. Casts with Charisma and bends spells with sorcery points.',
@@ -455,6 +475,9 @@ WASD.classData = {
   },
 
   Warlock: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'cha', type: 'pact', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10],
+      suggested: { cantrips: ['Eldritch Blast', 'Chill Touch'], spells: ['Hellish Rebuke', 'Charm Person'] } },
     hitDie: 8,
     saves: ['wis', 'cha'],
     blurb: 'Gained magic through a pact with a powerful patron. Few spell slots that come back on a short rest.',
@@ -492,6 +515,9 @@ WASD.classData = {
   },
 
   Wizard: {
+    // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
+    casting: { ability: 'int', type: 'full', from: 1, cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: 'level', spellbook: true,
+      suggested: { cantrips: ['Fire Bolt', 'Mage Hand', 'Minor Illusion'], spells: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Detect Magic'], prepared: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep'] } },
     hitDie: 6,
     saves: ['int', 'wis'],
     blurb: 'A scholar of magic. Fragile, but casts powerful spells from a spellbook.',
@@ -531,6 +557,28 @@ WASD.classData = {
     },
   },
 
+};
+
+/*
+ * Spell slots by class level (SRD class tables), levels 1 to 10.
+ *   full: Bard, Cleric, Druid, Sorcerer, Wizard     half: Paladin, Ranger (from 2nd level)
+ *   pact: Warlock, whose slots are all one level and come back on a short rest.
+ * Index 0 = 1st-level slots, index 1 = 2nd-level slots, and so on.
+ */
+WASD.SLOT_TABLES = {
+  full: [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2]],
+  half: [[], [2], [3], [3], [4, 2], [4, 2], [4, 3], [4, 3], [4, 3, 2], [4, 3, 2]],
+  pactCount: [1, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+  pactLevel: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5],
+};
+
+/** Spell slot totals for a class at a level: [{ level: 1, total: 4 }, ...], or null if the class doesn't cast. */
+WASD.slotTotals = function (className, level) {
+  const c = WASD.classData[className];
+  if (!c || !c.casting || level < c.casting.from) return null;
+  const i = Math.min(level, WASD.CLASS_MAX_LEVEL) - 1;
+  if (c.casting.type === 'pact') return [{ level: WASD.SLOT_TABLES.pactLevel[i], total: WASD.SLOT_TABLES.pactCount[i], pact: true }];
+  return WASD.SLOT_TABLES[c.casting.type][i].map((total, n) => ({ level: n + 1, total }));
 };
 
 /**

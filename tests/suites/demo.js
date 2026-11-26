@@ -64,6 +64,8 @@ const status = () => $('#status').textContent;
     ok($('#wizard-heading').textContent === 'Step 2 of 5: Class', 'Enter -> class step');
     await click('#className-Wizard'); await click('#wizard-next'); await click('#race-Elf'); await click('#wizard-next');
     await click('#suggest-scores'); await click('#wizard-next');
+    // A Wizard then has Cantrips, Spells and Prepared spells, filled with suggested spells.
+    for (let i = 0; i < 4 && !/Review/.test($('#wizard-heading').textContent); i++) await click('#wizard-next');
     const rv = $('#wizard-body').innerText.replace(/\s+/g, ' ');
     ok(/Hit points 8/.test(rv) && /Armor Class 12/.test(rv) && /Magic Missile/.test(rv), 'review HP 8, AC 12, spells');
     await click('#wizard-next'); await tick(150);

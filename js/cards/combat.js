@@ -114,12 +114,23 @@
     });
 
     const hp = WASD.raw.combat.hp;
+    // Concentration: damage calls for a Constitution save; 0 hit points ends it.
+    let concNote = '';
+    const conc = WASD.raw.spellcasting && WASD.raw.spellcasting.concentrating;
+    if (kind === 'damage' && conc) {
+      if (hp.current === 0) {
+        WASD.updateCharacter((raw) => { raw.spellcasting.concentrating = null; });
+        concNote = ` Concentration on ${conc} ends.`;
+      } else {
+        concNote = ` To keep concentrating on ${conc}, make a Constitution saving throw, DC ${Math.max(10, Math.floor(n / 2))}.`;
+      }
+    }
     let msg;
     if (kind === 'damage') {
       msg = `${name} took ${n} damage.`;
       if (absorbed) msg += ` ${absorbed} absorbed by temporary HP.`;
       msg += hp.current === 0 ? ` ${name} is down at 0 HP.` : ` HP ${hp.current} of ${hp.max}.`;
-      msg += deathNote;
+      msg += deathNote + concNote;
     } else {
       msg = before.current === 0
         ? `${name} healed ${hp.current - before.current} and is back up. HP ${hp.current} of ${hp.max}.`
@@ -230,6 +241,15 @@
     });
     const after = WASD.character.combat;
     WASD.announce(`Hit die: rolled ${r}, ${signed(con)} Constitution, regain ${gain} HP. HP ${after.hp.current} of ${after.hp.max}. ${hitDice(after.hitDiceLeft)} left.`);
+  };
+
+  // Short rest: Warlock pact slots come back. Hit dice are spent with "Spend a hit die".
+  WASD.actions['short-rest'] = () => {
+    const sc = WASD.character.spellcasting;
+    const pact = sc && sc.slots.find((x) => x.pact);
+    if (pact && pact.used) WASD.updateCharacter((raw) => { WASD.spellSlots.rawSlot(raw, pact.level).used = 0; });
+    const slots = pact ? (pact.used ? ' Pact Magic slots restored.' : ' Pact Magic slots were already full.') : '';
+    WASD.announce(`Short rest finished.${slots} Features that recharge on a short rest (such as Second Wind, Action Surge, Channel Divinity or Ki) are ready again.`);
   };
 
   WASD.actions['long-rest'] = async (el) => {
@@ -445,9 +465,10 @@
         <p>Hit dice: <strong>${c.hitDiceLeft} of ${level}</strong> left (d${c.hitDie})</p>
         <div class="button-row">
           <button type="button" class="btn btn--small" id="spend-hit-die" data-action="spend-hit-die" aria-describedby="rest-hint"${c.hitDiceLeft ? '' : ' aria-disabled="true"'}>Spend a hit die</button>
+          <button type="button" class="btn btn--small" id="short-rest" data-action="short-rest" aria-describedby="rest-hint">Short rest</button>
           <button type="button" class="btn btn--small" id="long-rest" data-action="long-rest" aria-describedby="rest-hint">Long rest</button>
         </div>
-        <p class="hint" id="rest-hint">Short rest: spend hit dice one at a time; each heals the die roll + Constitution modifier. Long rest: all HP, half your hit dice and all spell slots come back.</p>`;
+        <p class="hint" id="rest-hint">Short rest: spend hit dice one at a time (each heals the roll + Constitution modifier), then press Short rest; Warlock pact slots come back. Long rest: all HP, half your hit dice and all spell slots come back.</p>`;
 
       // Conditions: real checkboxes with names; active ones also listed with a reminder.
       const active = c.conditions.map((id) => rules.CONDITIONS.find((x) => x.id === id));
@@ -485,6 +506,7 @@
             ${hp.temp ? `<dd class="stat__note">+${hp.temp} temporary</dd>` : ''}</div>
         </dl>
         ${state}
+        ${ch.spellcasting ? WASD.concentrationHTML('end-conc-combat') : ''}
         ${deathSaves}
         <div class="hp-stepper" role="group" aria-label="Adjust hit points by 1">
           <button type="button" class="btn btn--icon" id="hp-minus" data-action="hp-minus" aria-label="Take 1 damage">${icon('minus')}</button>
