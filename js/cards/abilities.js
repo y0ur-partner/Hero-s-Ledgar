@@ -13,8 +13,10 @@
   document.addEventListener('wasd:character-replaced', () => { WASD.lastCheck = null; });
 
   /** Roll a d20 for an ability check, saving throw or skill check, then show and announce it. */
-  WASD.rollCheck = function (what, mod) {
-    const d = WASD.d20(); // honours Advantage / Disadvantage for this one roll
+  WASD.rollCheck = function (what, mod, disadvantageFrom) {
+    const chosen = WASD.rollMode;
+    const d = WASD.d20(!!disadvantageFrom); // honours Advantage / Disadvantage for this one roll
+    if (disadvantageFrom) d.text += chosen === 'advantage' ? `, advantage cancelled by ${disadvantageFrom}` : `, from ${disadvantageFrom}`;
     const roll = d.roll;
     const total = roll + mod;
     const note = roll === 20 ? 'Natural 20.' : roll === 1 ? 'Natural 1.' : '';
@@ -32,12 +34,12 @@
   };
 
   /** A bonus you can press to roll it. The visible "+3" is part of the button's name. */
-  WASD.rollButton = function (id, what, mod) {
+  WASD.rollButton = function (id, what, mod, disadvantageFrom) {
     return `<button type="button" class="btn btn--small roll-chip" id="${id}" data-action="roll-check"
-      data-what="${WASD.esc(what)}" data-mod="${mod}" aria-label="Roll ${WASD.esc(what)}, ${WASD.signed(mod)}">${WASD.icon('dice')}<span>${WASD.signed(mod)}</span></button>`;
+      data-what="${WASD.esc(what)}" data-mod="${mod}"${disadvantageFrom ? ` data-dis="${WASD.esc(disadvantageFrom)}"` : ''} aria-label="Roll ${WASD.esc(what)}, ${WASD.signed(mod)}">${WASD.icon('dice')}<span>${WASD.signed(mod)}</span></button>`;
   };
 
-  WASD.actions['roll-check'] = (el) => WASD.rollCheck(el.dataset.what, Number(el.dataset.mod));
+  WASD.actions['roll-check'] = (el) => WASD.rollCheck(el.dataset.what, Number(el.dataset.mod), el.dataset.dis || '');
 
   WASD.registerCard({
     id: 'abilities',

@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-11-26',
+    title: 'Weapons and armor from the rules',
+    items: [
+      'Add an item on the Equipment card: any weapon or armor from the free rules, a shield, or any other item (gear, or things you use up like arrows). Remove takes an item off (it asks first).',
+      'Weapons follow their properties: finesse, thrown and reach ranges, versatile weapons get a second “two hands” line, and light weapons get an off-hand attack when you hold two.',
+      'Proficiency comes from your class and race (Elves and Dwarves have weapon training). Without it, no proficiency bonus to hit, and the Combat card says so.',
+      'Armor: heavy armor without the Strength slows you by 10 feet (not Dwarves), Stealth rolls with disadvantage in noisy armor, and armor you aren’t trained in is flagged.',
+      'Fighting Styles now also apply Dueling (+2 damage), Great Weapon Fighting (rerolls 1s and 2s) and Two-Weapon Fighting.',
+    ],
+  },
+  {
+    date: '2026-11-26',
     title: 'Advantage, Fighting Style, shields, choosing skills',
     items: [
       'Roll with advantage or disadvantage: pick it under "Next d20 roll" on the Combat, Abilities or Skills card. Two d20s are rolled, both are shown, and it goes back to Normal after one roll.',

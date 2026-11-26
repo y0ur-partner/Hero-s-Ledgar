@@ -45,12 +45,13 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-25 QoL batch 1: Parchment recolored, Volcanic theme, bigger Back to hub, click to roll checks/saves/skills, ability score methods (array, 4d6 drop lowest, 3d6, reroll 1s, typed) |
 | ✅ | 2026-11-25: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements, subclass levels, class table values) |
 | ✅ | 2026-11-26: class skill choices in New character (SRD lists, Rogue Expertise), Change skills on the Skills card, open cards remembered |
+| ✅ | 2026-11-26: SRD weapons and armor (Add an item, Remove), weapon properties and proficiency, Dueling / Great Weapon Fighting / Two-Weapon Fighting, armor Strength, Stealth and proficiency |
 | ⬜ | Later: choices that are only reminders now (Expertise at Rogue 6 / Bard 3, Favored Enemy, Metamagic, Eldritch Invocations, Pact Boon, College of Lore skills), backgrounds |
 | ⬜ | Later: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
 | ✅ | 2026-11-25: spellcasting: SRD spells 0-5 (text word for word), slots for every caster by level (pact slots on a short rest), choosing and preparing spells (New character, Level Up, Change spells), casting with rolls, rituals, concentration |
 | ✅ | 2026-11-26: offline use (service worker + manifest), condensed conditions, class resource counters, Edit details |
 | ✅ | 2026-11-26: advantage/disadvantage, initiative roll, Tiefling Thaumaturgy, Fighting Style picker (Archery, Defense applied), shield (+2 AC) |
-| ⬜ | Next: inventory (add/remove items), pending choices (Expertise), Flexible Casting with sorcery points, guided practice tutorial |
+| ⬜ | Next: pending choices (Expertise), adventuring gear list, ammunition counting, Flexible Casting with sorcery points, guided practice tutorial |
 | ⬜ | Later spell work: racial spells (High Elf cantrip), Magical Secrets, Pact of the Tome, Circle of the Land spells, Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 

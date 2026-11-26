@@ -111,6 +111,15 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
         const n = document.querySelectorAll('[role=tab]').length;
         for (let i = 0; i < n; i++) { document.querySelectorAll('[role=tab]')[i].click(); await tick(); await audit(S(`${card}-tab${i + 1}`)); }
       }
+      // Add an item (weapon with facts, error, armor, other item) and Remove
+      location.hash = '#/card/equipment'; await tick(120);
+      document.querySelectorAll('[role=tab]')[0].click(); await tick();
+      await click('#item-new'); await click('#wizard-next'); await audit(S('add-item-error'));
+      const wsel = $('#weaponId'); wsel.value = 'longsword'; wsel.dispatchEvent(new Event('change', { bubbles: true })); await tick(); await audit(S('add-item-weapon'));
+      await click('#itemKind-armor'); const asel = $('#armorId'); asel.value = 'plate'; asel.dispatchEvent(new Event('change', { bubbles: true })); await tick(); await audit(S('add-item-armor'));
+      await click('#itemKind-gear'); await audit(S('add-item-gear'));
+      await click('#wizard-cancel'); await tick(120);
+      await click('#remove-shortsword'); await audit(S('remove-item-confirm')); await click('#confirm-no'); await tick(120);
       location.hash = '#/'; await tick(150);
       // Dialogs
       $('#open-quick-page').focus(); await click('#open-quick-page'); await audit(S('quick-page'));

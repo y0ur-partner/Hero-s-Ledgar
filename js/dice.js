@@ -38,9 +38,19 @@
     const times = opts && opts.crit ? 2 : 1;
     return parts.map((p) => {
       const { count, sides } = parse(p.dice);
-      const rolls = roll(count * times, sides);
+      let rolls = (p.rerollLow ? WASD.dice.roll : roll)(count * times, sides); // WASD.dice.roll so tests can set the dice
       const bonus = p.bonus || 0;
-      return { type: p.type, dice: `${count * times}d${sides}`, bonus, rolls, total: sum(rolls) + bonus };
+      // Great Weapon Fighting (2014): reroll each 1 or 2 once and use the new roll.
+      const rerolls = [];
+      if (p.rerollLow) {
+        rolls = rolls.map((r) => {
+          if (r > 2) return r;
+          const n = WASD.dice.roll(1, sides)[0];
+          rerolls.push({ from: r, to: n });
+          return n;
+        });
+      }
+      return { type: p.type, dice: `${count * times}d${sides}`, bonus, rolls, rerolls, total: sum(rolls) + bonus };
     });
   }
 
@@ -53,9 +63,11 @@
    */
   WASD.rollMode = 'normal'; // 'normal' | 'advantage' | 'disadvantage'
   /** Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode. */
-  WASD.d20 = function () {
-    const mode = WASD.rollMode;
+  WASD.d20 = function (forceDisadvantage) {
+    let mode = WASD.rollMode;
     WASD.rollMode = 'normal';
+    // Advantage and disadvantage cancel out (2014: one of each means a normal roll).
+    if (forceDisadvantage) mode = mode === 'advantage' ? 'normal' : 'disadvantage';
     if (mode === 'normal') { const r = WASD.dice.roll(1, 20)[0]; return { roll: r, rolls: [r], mode, text: `${r}` }; }
     const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
     const kept = mode === 'advantage' ? Math.max(...rolls) : Math.min(...rolls);

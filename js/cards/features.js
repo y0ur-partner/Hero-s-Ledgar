@@ -29,8 +29,10 @@
       raw.choices.fightingStyles = list.filter(Boolean);
     });
     delete picks[slot];
+    const info = WASD.FIGHTING_STYLES[name];
     const c = WASD.character.combat;
-    const effect = name === 'Defense' ? ` AC is now ${c.armorClass}.` : name === 'Archery' ? ' Ranged weapon attacks get +2 to hit.' : ' Remember to use it at the table.';
+    const effect = name === 'Defense' ? ` AC is now ${c.armorClass}.` : name === 'Archery' ? ' Ranged weapon attacks get +2 to hit.' : info.applied ? ' Added to your attacks on the Combat card.' : ' Remember to use it at the table.';
+
     WASD.announce(`Fighting Style: ${name}.${effect}`);
   };
 })();

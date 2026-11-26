@@ -7,6 +7,7 @@
  * CLASSES (levels 1 to 10, WASD.CLASS_MAX_LEVEL). Each class has:
  *   hitDie, saves, blurb, suggested    basics and the suggested standard-array order
  *   start                              level 1 gear, suggested skills and spellcasting for the guided build
+ *   weaponProf, armorProf               SRD proficiencies (weapon categories or ids; light/medium/heavy/shield)
  *   skillChoice: { count, from, expertise }   SRD class skill proficiencies: choose `count` from `from`
  *                                      (null = any skill); Rogue also picks 2 for Expertise
  *   features: { level: [ { name, summary } ] }   class features gained at each level
@@ -25,16 +26,17 @@ WASD.CLASS_MAX_LEVEL = 10;
 
 /*
  * Fighting Style options (2014 rules, SRD 5.1; short paraphrases). `applied` says the app adds it to
- * the numbers for you; the others are shown as a reminder because they depend on what you hold.
+ * the numbers for you (Dueling, Great Weapon Fighting and Two-Weapon Fighting use the equipped weapons);
+ * Protection is a reaction, so it is shown as a reminder.
  * A class lists the options it can choose with fightingStyle: { from, options }.
  */
 WASD.FIGHTING_STYLES = {
   Archery: { summary: '+2 bonus to attack rolls you make with ranged weapons.', applied: true },
   Defense: { summary: 'While you are wearing armor, +1 bonus to AC.', applied: true },
-  Dueling: { summary: 'When you wield a melee weapon in one hand and no other weapons, +2 bonus to damage rolls with that weapon.' },
-  'Great Weapon Fighting': { summary: 'When you roll a 1 or 2 on a damage die for a melee weapon attack with a weapon you wield in two hands, reroll the die and use the new roll. The weapon must be two-handed or versatile.' },
+  Dueling: { summary: 'When you wield a melee weapon in one hand and no other weapons, +2 bonus to damage rolls with that weapon.', applied: true },
+  'Great Weapon Fighting': { summary: 'When you roll a 1 or 2 on a damage die for a melee weapon attack with a weapon you wield in two hands, reroll the die and use the new roll. The weapon must be two-handed or versatile.', applied: true },
   Protection: { summary: 'When a creature you can see attacks a target other than you within 5 feet of you, use your reaction to impose disadvantage on the attack roll. You must be wielding a shield.' },
-  'Two-Weapon Fighting': { summary: 'When you fight with two weapons, you can add your ability modifier to the damage of the second attack.' },
+  'Two-Weapon Fighting': { summary: 'When you fight with two weapons, you can add your ability modifier to the damage of the second attack.', applied: true },
 };
 
 WASD.classData = {
@@ -44,6 +46,8 @@ WASD.classData = {
     hitDie: 12,
     saves: ['str', 'con'],
     skillChoice: { count: 2, from: ['Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'] },
+    weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'shield'],
     blurb: 'A fierce warrior who fights in a rage. Huge hit points, tough without armor.',
     suggested: { str: 15, con: 14, dex: 13, wis: 12, cha: 10, int: 8 },
     start: {
@@ -95,6 +99,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['dex', 'cha'],
     skillChoice: { count: 3, from: null }, // any skill
+    weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light'],
     blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
     suggested: { cha: 15, dex: 14, con: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -150,6 +156,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['wis', 'cha'],
     skillChoice: { count: 2, from: ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'] },
+    weaponProf: ['simple'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'shield'],
     blurb: 'A divine spellcaster. Heals allies and wears armor. Life Domain.',
     suggested: { wis: 15, con: 14, str: 13, dex: 12, cha: 10, int: 8 },
     start: {
@@ -183,6 +191,7 @@ WASD.classData = {
       level: 1, // chosen at 1st level in 2014 rules; the Life Domain is the only domain in the SRD
       title: 'Divine Domain',
       name: 'Life Domain',
+      armorProf: ['heavy'], // Bonus Proficiency
       // Domain spells: always prepared, don't count against the prepared limit (by cleric level gained).
       alwaysPrepared: { 1: ['Bless', 'Cure Wounds'], 3: ['Lesser Restoration', 'Spiritual Weapon'], 5: ['Beacon of Hope', 'Revivify'], 7: ['Death Ward', 'Guardian of Faith'], 9: ['Mass Cure Wounds', 'Raise Dead'] },
       features: {
@@ -207,6 +216,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['int', 'wis'],
     skillChoice: { count: 2, from: ['Arcana', 'Animal Handling', 'Insight', 'Medicine', 'Nature', 'Perception', 'Religion', 'Survival'] },
+    weaponProf: ['club', 'dagger', 'dart', 'javelin', 'mace', 'quarterstaff', 'scimitar', 'sickle', 'sling', 'spear'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'shield'],
     blurb: 'A priest of nature. Casts with Wisdom and can take the shape of beasts.',
     suggested: { wis: 15, con: 14, dex: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -253,6 +264,8 @@ WASD.classData = {
     hitDie: 10,
     saves: ['str', 'con'],
     skillChoice: { count: 2, from: ['Acrobatics', 'Animal Handling', 'Athletics', 'History', 'Insight', 'Intimidation', 'Perception', 'Survival'] },
+    weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'heavy', 'shield'],
     blurb: 'A trained warrior. Heavy armor, strong weapons, hard to take down.',
     suggested: { str: 15, con: 14, dex: 13, wis: 12, cha: 10, int: 8 },
     start: {
@@ -264,7 +277,7 @@ WASD.classData = {
     fightingStyle: { from: 1, options: ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'] },
     features: {
       1: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling, Great Weapon Fighting, Protection or Two-Weapon Fighting. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling, Great Weapon Fighting, Protection or Two-Weapon Fighting. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
         { name: 'Second Wind', summary: 'Use a bonus action to regain 1d10 + fighter level HP. Then you need a short or long rest to use it again.' },
       ],
       2: [{ name: 'Action Surge', summary: 'On your turn, take one additional action. Once per short or long rest.' }],
@@ -292,6 +305,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['str', 'dex'],
     skillChoice: { count: 2, from: ['Acrobatics', 'Athletics', 'History', 'Insight', 'Religion', 'Stealth'] },
+    weaponProf: ['simple', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: [],
     blurb: 'A martial artist. Fast, hard to hit without armor, strikes with fists and ki.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -353,6 +368,8 @@ WASD.classData = {
     hitDie: 10,
     saves: ['wis', 'cha'],
     skillChoice: { count: 2, from: ['Athletics', 'Insight', 'Intimidation', 'Medicine', 'Persuasion', 'Religion'] },
+    weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'heavy', 'shield'],
     blurb: 'A holy knight bound by an oath. Heavy armor, healing hands and smiting strikes.',
     suggested: { str: 15, cha: 14, con: 13, wis: 12, dex: 10, int: 8 },
     start: {
@@ -372,7 +389,7 @@ WASD.classData = {
         { name: 'Lay on Hands', summary: 'Action: touch a creature to restore hit points from your pool (five times your paladin level, refilled on a long rest), or spend 5 to cure one disease or poison. Not on undead or constructs.' },
       ],
       2: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
         { name: 'Spellcasting', summary: 'Cast paladin spells using Charisma; prepare them each day. (Spell slots and spells come in the spellcasting update.)' },
         { name: 'Divine Smite', summary: 'When you hit with a melee weapon attack, spend a spell slot for extra radiant damage: 2d8 for a 1st-level slot, +1d8 per slot level above 1st (up to 5d8), +1d8 against undead or fiends.' },
       ],
@@ -404,6 +421,8 @@ WASD.classData = {
     hitDie: 10,
     saves: ['str', 'dex'],
     skillChoice: { count: 3, from: ['Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'] },
+    weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light', 'medium', 'shield'],
     blurb: 'A hunter and tracker of the wilds. Skilled with bows, later casts nature spells.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -419,7 +438,7 @@ WASD.classData = {
         { name: 'Natural Explorer', summary: 'Choose a favored terrain. There your proficiency bonus is doubled on Intelligence and Wisdom checks about it with a skill you’re proficient in. You aren’t slowed by difficult terrain, can’t get lost by nonmagical means, and travel, forage and track better.' },
       ],
       2: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
         { name: 'Spellcasting', summary: 'Cast ranger spells you know, using Wisdom. (Spell slots and spells come in the spellcasting update.)' },
       ],
       3: [{ name: 'Primeval Awareness', summary: 'Action and a ranger spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends or undead are within 1 mile (6 in favored terrain).' }],
@@ -446,6 +465,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['dex', 'int'],
     skillChoice: { count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'], expertise: 2 },
+    weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light'],
     blurb: 'A sneaky expert. Skills, stealth and big hits with Sneak Attack.',
     suggested: { dex: 15, con: 14, wis: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -491,6 +512,8 @@ WASD.classData = {
     hitDie: 6,
     saves: ['con', 'cha'],
     skillChoice: { count: 2, from: ['Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'] },
+    weaponProf: ['dagger', 'dart', 'sling', 'quarterstaff', 'light-crossbow'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: [],
     blurb: 'Born with magic in the blood. Casts with Charisma and bends spells with sorcery points.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -535,6 +558,8 @@ WASD.classData = {
     hitDie: 8,
     saves: ['wis', 'cha'],
     skillChoice: { count: 2, from: ['Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'] },
+    weaponProf: ['simple'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: ['light'],
     blurb: 'Gained magic through a pact with a powerful patron. Few spell slots that come back on a short rest.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -579,6 +604,8 @@ WASD.classData = {
     hitDie: 6,
     saves: ['int', 'wis'],
     skillChoice: { count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Medicine', 'Religion'] },
+    weaponProf: ['dagger', 'dart', 'sling', 'quarterstaff', 'light-crossbow'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
+    armorProf: [],
     blurb: 'A scholar of magic. Fragile, but casts powerful spells from a spellbook.',
     suggested: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 },
     start: {
@@ -688,6 +715,7 @@ WASD.raceData = {
     ],
     subraces: [{
       name: 'High Elf',
+      weaponProf: ['longsword', 'shortsword', 'shortbow', 'longbow'], // Elf Weapon Training
       bonuses: { int: 1 },
       blurb: '+1 Intelligence, elf weapon training, one wizard cantrip.',
       features: [
@@ -698,6 +726,8 @@ WASD.raceData = {
   },
   Dwarf: {
     bonuses: { con: 2 },
+    weaponProf: ['battleaxe', 'handaxe', 'light-hammer', 'warhammer'], // Dwarven Combat Training
+    heavyArmorNoSlow: true, // speed not reduced by heavy armor
     speed: 25,
     blurb: '+2 Constitution. Darkvision, tough against poison. Heavy armor doesn’t slow you.',
     features: [
@@ -719,6 +749,7 @@ WASD.raceData = {
   },
   Halfling: {
     bonuses: { dex: 2 },
+    small: true, // Small: disadvantage on attack rolls with heavy weapons
     speed: 25,
     blurb: '+2 Dexterity. Small, lucky and brave.',
     features: [
@@ -757,6 +788,7 @@ WASD.raceData = {
   },
   Gnome: {
     bonuses: { int: 2 },
+    small: true, // Small: disadvantage on attack rolls with heavy weapons
     speed: 25,
     blurb: '+2 Intelligence. Small, darkvision, hard to affect with magic.',
     features: [

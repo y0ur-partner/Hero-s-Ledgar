@@ -432,6 +432,8 @@
     if (crit) notes.push('Critical hit: damage dice rolled twice, bonus added once.');
     if (ui.crit && a.noCrit) notes.push('Not an attack roll, so it can’t be a critical hit.');
     if (parts.length > 1) notes.push('Apply resistance per damage type.');
+    const rerolled = parts.flatMap((p) => p.rerolls || []);
+    if (rerolled.length) notes.push(`Great Weapon Fighting rerolled ${rerolled.map((x) => `${x.from} (now ${x.to})`).join(', ')}.`);
     // One line and one total PER DAMAGE TYPE, so resistance/vulnerability can be applied per type.
     WASD.lastRoll = {
       title: `${a.name}: roll damage${crit ? ' (critical hit)' : ''}`,
@@ -444,7 +446,7 @@
     // e.g. "Shortsword damage: rolled 6, +3, total 9 piercing."
     const diceList = (r) => (r.length === 1 ? `${r[0]}` : `${r.slice(0, -1).join(', ')} and ${r[r.length - 1]}`);
     const said = parts.map((p) => `rolled ${diceList(p.rolls)}${p.bonus ? `, ${signed(p.bonus)}` : ''}, total ${p.total} ${p.type}`);
-    WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.`);
+    WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.${rerolled.length ? ` Great Weapon Fighting rerolled ${rerolled.map((x) => `a ${x.from}`).join(', ')}.` : ''}`);
   };
 
   WASD.actions['crit-toggle'] = () => {
@@ -644,6 +646,7 @@
           <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>
+        ${c.armorNotes.length ? `<ul class="plain-list armor-notes">${c.armorNotes.map((n) => `<li><strong>Armor:</strong> ${esc(n)}</li>`).join('')}</ul>` : ''}
 
         <${h}>Damage / Heal</${h}>
         <div class="hp-form">

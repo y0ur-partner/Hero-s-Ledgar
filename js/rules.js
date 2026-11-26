@@ -122,6 +122,15 @@
     // The character's class and (if taken) subclass data, for class rules below.
     const cd = WASD.classData && WASD.classData[raw.identity.className];
     const sub = cd && cd.subclass && raw.identity.subclass === cd.subclass.name ? cd.subclass : null;
+    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
+    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
+    const raceDef = WASD.raceData && WASD.raceData[split.race];
+    const raceSub = raceDef && (raceDef.subraces || []).find((x) => x.name === split.subrace);
+    // Weapon and armor proficiencies (SRD 5.1): class, subclass (Life Domain: heavy armor), race and subrace.
+    const weaponProfs = [...((cd && cd.weaponProf) || []), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || [])];
+    const armorProfs = [...((cd && cd.armorProf) || []), ...((sub && sub.armorProf) || [])];
+    const knowsWeapon = (w) => !cd || !cd.weaponProf || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
+    const knowsArmor = (cat) => !cd || !cd.armorProf || armorProfs.includes(cat);
     // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
     // and Remarkable Athlete (Champion 7, rounded up, Strength/Dexterity/Constitution only).
     const halfRules = [cd && cd.halfProf, sub && sub.halfProf].filter((h) => h && level >= h.level);
@@ -155,9 +164,12 @@
     const skillProfs = raw.proficiencies.skills || {};
     const skills = SKILLS.map((s) => {
       const proficiency = skillProfs[s.name] || 'none';
-      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0) };
+      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0),
+        // Heavy and some medium armor: disadvantage on Stealth (filled in below, once armor is known).
+        disadvantage: '' };
     });
     const perception = skills.find((s) => s.name === 'Perception');
+    const stealthSkill = skills.find((s) => s.name === 'Stealth');
 
     // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
     // class can choose count, so a hand-edited file can't add anything else.
@@ -187,10 +199,78 @@
     }
     armorClass += b('ac');
 
+    // Armor rules from the SRD table: Strength requirement (speed -10 ft), Stealth disadvantage,
+    // and what happens without proficiency. Shown as notes on the Combat card.
+    const armorInfo = armorItem && WASD.armorData ? WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
+    const armorNotes = [];
+    let armorSpeed = 0;
+    if (armorInfo && armorInfo.str && scores.str < armorInfo.str) {
+      if (raceDef && raceDef.heavyArmorNoSlow) armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but heavy armor doesn’t slow you (${split.race}).`);
+      else { armorSpeed = -10; armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}: speed −10 feet (included).`); }
+    }
+    const stealthDisadvantage = armorInfo && armorInfo.stealth ? armorItem.name : '';
+    stealthSkill.disadvantage = stealthDisadvantage;
+    if (stealthDisadvantage) armorNotes.push(`${armorItem.name}: disadvantage on Stealth checks.`);
+    const lacks = [];
+    if (armorInfo && !knowsArmor(armorInfo.cat)) lacks.push(`${armorInfo.cat} armor`);
+    if (shieldOn && !knowsArmor('shield')) lacks.push('shields');
+    if (lacks.length) armorNotes.push(`Not proficient with ${lacks.join(' or ')}: disadvantage on ability checks, saving throws and attack rolls that use Strength or Dexterity, and you can’t cast spells.`);
+
+    // Weapons: properties from the SRD table (js/data/equipment.js) when the weapon is known.
+    const weaponOf = (x) => (WASD.weaponData ? WASD.weaponData(x.srd || x.weapon, x.itemId || x.id, x.name) : null);
+    const equippedWeapons = equipped.filter((i) => i.kind === 'weapon');
+    const lightMelee = equippedWeapons.map(weaponOf).filter((w) => w && w.kind === 'melee' && w.props.includes('light'));
+    const twoWeapons = lightMelee.length >= 2; // Two-weapon fighting: a bonus-action attack with the other light weapon
+    function weaponRows(a, w) {
+      const finesse = w.props.includes('finesse');
+      const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
+      const prof = a.proficient !== false && knowsWeapon(w);
+      const melee = w.kind === 'melee';
+      const twoHanded = w.props.includes('two-handed');
+      const notes = [WASD.weaponPropsText(w)];
+      if (!prof) notes.push('Not proficient: no proficiency bonus to hit');
+      if (w.props.includes('heavy') && raceDef && raceDef.small) notes.push('Heavy: disadvantage on attack rolls for a Small creature');
+      if (twoHanded && shieldOn) notes.push('Needs two hands: unequip the shield to use it');
+      if (w.special) notes.push(w.special);
+      if (a.note) notes.push(a.note);
+      const archery = !melee && hasStyle('Archery');
+      const dueling = melee && !twoHanded && hasStyle('Dueling') && equippedWeapons.length <= 1;
+      const gwf = melee && hasStyle('Great Weapon Fighting');
+      const range = !melee ? `${w.range} ft` : w.props.includes('thrown') ? `reach 5 ft or thrown ${w.range} ft` : w.props.includes('reach') ? 'reach 10 ft' : undefined;
+      const toHit = mod + (prof ? pb : 0) + b('toHit') + (archery ? 2 : 0);
+      const rest = a.damage.slice(1).map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
+      const first = a.damage[0] || { dice: w.dice, type: w.type };
+      const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s'].filter(Boolean);
+      const rows = [{
+        id: a.id, name: a.name, toHit, ranged: !melee, range,
+        damage: [{ dice: first.dice, bonus: mod + b('damage') + (dueling ? 2 : 0), type: first.type, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
+        note: [...style, ...notes].join('. '),
+      }];
+      // Versatile: a second row for the two-handed damage (not while holding a shield).
+      if (melee && w.versatile && !shieldOn) {
+        rows.push({
+          id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, range,
+          damage: [{ dice: w.versatile, bonus: mod + b('damage'), type: first.type, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
+          note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
+        });
+      }
+      // Two-weapon fighting: the bonus-action attack adds no ability modifier to damage (unless it is
+      // negative), except with the Two-Weapon Fighting style.
+      if (melee && twoWeapons && w.props.includes('light')) {
+        const twf = hasStyle('Two-Weapon Fighting');
+        rows.push({
+          id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, range,
+          damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + b('damage'), type: first.type }, ...rest],
+          note: twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative',
+        });
+      }
+      return rows;
+    }
+
     // An attack tied to a weapon item only shows while that item is equipped.
     const attacks = raw.combat.attacks
       .filter((a) => !a.itemId || equipped.some((i) => i.id === a.itemId))
-      .map((a) => {
+      .flatMap((a) => {
         if (a.special === 'breath') {
           const saveName = a.save === 'con' ? 'Constitution' : 'Dexterity';
           return {
@@ -214,7 +294,9 @@
             damage: [{ dice: `${Math.ceil(level / 2)}d6`, bonus: 0, type: 'same type as the weapon' }],
           };
         }
-        // Finesse weapons use the better of Str and Dex.
+        const w = !a.special && a.damage && weaponOf(a);
+        if (w) return weaponRows(a, w);
+        // Not an SRD weapon: finesse uses the better of Str and Dex.
         const mod = a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability];
         return {
           id: a.id,
@@ -234,9 +316,6 @@
     let spellcasting = null;
     const ct = cd && cd.casting;
     const castsNow = !!ct && level >= ct.from;
-    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
-    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
-    const raceDef = WASD.raceData && WASD.raceData[split.race];
     // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
     const raceCantrips = (raceDef && raceDef.cantrips) || [];
     if (raw.spellcasting || castsNow || raceCantrips.length) {
@@ -314,7 +393,7 @@
         classSpeed = sb.values[Math.min(level, sb.values.length) - 1] || 0;
       }
     }
-    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed, conditions, exhaustion);
+    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed, conditions, exhaustion);
     const hitDiceUsed = Math.max(0, Math.min(level, raw.combat.hitDiceUsed || 0));
     const ds = raw.combat.deathSaves || {};
 
@@ -330,6 +409,8 @@
       classTrack, // [{ label, value }]; value null = not yet
       combat: {
         armorClass,
+        armorNotes,          // Strength requirement, Stealth disadvantage, missing proficiency
+        stealthDisadvantage, // name of the armor that gives it, or ''
         armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
         hp: { ...raw.combat.hp },
         initiative: mods.dex + half('dex'), // initiative is a Dexterity check

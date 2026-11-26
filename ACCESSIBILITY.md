@@ -6,7 +6,7 @@ How Hero's Ledger was checked, what was fixed, and what still needs a human test
 
 | Check | How | Result |
 |---|---|---|
-| Automated WCAG 2.2 AA + best practice | axe-core 4.10 on **366 states**: every card page, every tab, every dialog, every wizard step, error states, half HP and 0 HP, death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history, in all **6 themes** | **0 issues** at desktop width; at phone width only sticky-bar false positives (below) |
+| Automated WCAG 2.2 AA + best practice | axe-core 4.10 on **396 states**: every card page, every tab, every dialog, every wizard step, error states, half HP and 0 HP, death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history, in all **6 themes** | **0 issues** at desktop width; at phone width only sticky-bar false positives (below) |
 | Phone width and zoom | Same scan at 500px wide, and at 640px with Large text (like a laptop at 250% zoom); layout measured at 320, 360 and 640px | No sideways scrolling anywhere |
 | Theme contrast | Every color pair the UI uses, in every theme (text 4.5:1, borders, icons and focus ring 3:1) | All pass |
 | Focus not hidden by the sticky bar | Focused every control on the Combat page at phone width, normal and Large text | 13 of 13 fully visible |
