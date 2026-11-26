@@ -66,6 +66,16 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     // Tiefling Wizard: Int 15+1=16 (+3), Cha 10+2=12. DC 8+2+3=13.
     ch = WASD.rules.derive(make('Wizard', 'Tiefling'));
     ok(score(ch, 'int') === 16 && score(ch, 'cha') === 12 && ch.spellcasting.saveDC === 13 && ch.features.some((x) => x.name === 'Hellish Resistance'), 'Tiefling Wizard: Int 16, Cha 12, DC 13, Hellish Resistance');
+    // Infernal Legacy: Thaumaturgy is always known and does not count against the Wizard's 3 cantrips.
+    const thaum = ch.spellcasting.spells.find((x) => x.name === 'Thaumaturgy');
+    ok(thaum && thaum.always && thaum.level === 0 && thaum.source === 'Infernal Legacy' && thaum.data && ch.spellcasting.cantripsChosen === ch.spellcasting.spells.filter((x) => x.level === 0 && !x.always).length,
+      'Tiefling Wizard knows Thaumaturgy (Infernal Legacy), not counted as a chosen cantrip');
+    // A Tiefling Fighter casts nothing from its class, but still knows Thaumaturgy with Charisma (Cha 10+2=12, +1): DC 8+2+1 = 11.
+    ch = WASD.rules.derive(make('Fighter', 'Tiefling'));
+    ok(ch.spellcasting && !ch.spellcasting.classCasts && ch.spellcasting.ability === 'Charisma' && ch.spellcasting.saveDC === 11
+      && ch.spellcasting.spells.map((x) => x.name).join() === 'Thaumaturgy' && ch.spellcasting.slots.length === 0 && WASD.spellPicker.rulesFor(ch, 'manage') === null,
+      'Tiefling Fighter: Thaumaturgy with Charisma (DC 11), no slots, nothing to choose');
+    ok(WASD.rules.derive(make('Fighter', 'Human')).spellcasting === null, 'Human Fighter still has no spellcasting');
     // Rock Gnome Wizard: Int 15+2=17, Con 14+1=15. Speed 25.
     ch = WASD.rules.derive(make('Wizard', 'Gnome'));
     ok(ch.identity.race === 'Gnome' && ch.identity.subrace === 'Rock Gnome' && score(ch, 'int') === 17 && score(ch, 'con') === 15 && ch.combat.speed === 25, 'Rock Gnome: Int 17, Con 15, speed 25');
@@ -83,10 +93,25 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     const pickSel = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
     pickSel('#racePick1', 'dex'); await tick(); pickSel('#racePick2', 'dex'); await tick(); await click('#wizard-next');
     ok(/two different abilities/.test($('#wizard-error').textContent), 'same ability twice rejected');
-    ok(![...$('#raceSkill1').options].some((o) => o.value === 'Stealth'), 'skills the Rogue already has are not offered');
-    pickSel('#racePick2', 'wis'); await tick(); pickSel('#raceSkill1', 'Insight'); await tick(); pickSel('#raceSkill2', 'History'); await tick();
+    pickSel('#racePick2', 'wis'); await tick(); pickSel('#raceSkill1', 'Insight'); await tick(); pickSel('#raceSkill2', 'Stealth'); await tick();
     await click('#wizard-next');
-    ok(/Step 4 of 5/.test($('#wizard-heading').textContent), 'Half-Elf choices accepted');
+    ok(/Step 4 of 6: Skills/.test($('#wizard-heading').textContent), 'Half-Elf choices accepted');
+    // Rogue: 4 from the SRD list; the Half-Elf's Insight and Stealth are left out, so only 3 usual picks remain.
+    ok(!$('#classSkills-Insight') && !$('#classSkills-Stealth') && document.querySelectorAll('input[data-pick="classSkills"]').length === 9 && /race already gives Insight and Stealth/.test($('#wizard-body').textContent)
+      && /3 of 4 chosen/.test($('#wizard-body').textContent), 'race skills left out of the Rogue list');
+    await click('#wizard-next');
+    ok(/Choose 4 skills \(3 chosen\)/.test($('#wizard-error').textContent), 'must choose 4');
+    await click('#classSkills-Deception');
+    ok($('#expertise-Stealth') && $('#expertise-Insight') && $('#expertise-Sleight-of-Hand').checked && !$('#expertise-Stealth').checked && /1 of 2 chosen/.test($('#wizard-body').textContent), 'Expertise from all proficient skills, race ones too');
+    await click('#wizard-next');
+    ok(/Choose 2 skills for Expertise \(1 chosen\)/.test($('#wizard-error').textContent) && document.activeElement.dataset.pick === 'expertise', 'Expertise needs 2');
+    await click('#expertise-Stealth'); await click('#wizard-next');
+    ok(/Step 5 of 6/.test($('#wizard-heading').textContent), 'skills accepted');
+    const vexFields = { charName: 'Vex', className: 'Rogue', race: 'Half-Elf', racePick1: 'dex', racePick2: 'wis', raceSkill1: 'Insight', raceSkill2: 'Stealth',
+      classSkills: ['Sleight of Hand', 'Acrobatics', 'Perception', 'Deception'], expertise: ['Sleight of Hand', 'Stealth'] };
+    Object.entries(WASD.classData.Rogue.suggested).forEach(([k, v]) => { vexFields['score-' + k] = String(v); });
+    const vs = WASD.newCharacter.build(vexFields).proficiencies.skills;
+    ok(vs.Stealth === 'expertise' && vs['Sleight of Hand'] === 'expertise' && vs.Insight === 'proficient' && vs.Deception === 'proficient' && Object.keys(vs).length === 6, 'built skills: 2 race + 4 class, Expertise on Stealth and Sleight of Hand');
     ok(/15 \+1 Half-Elf = 16/.test($('#score-dex-result').textContent) || /\+1 Half-Elf/.test($('#score-dex-result').textContent), 'ability step shows the Half-Elf +1: ' + $('#score-dex-result').textContent);
     await click('#wizard-cancel');
 
@@ -282,6 +307,56 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     // A backstory with quotation marks still exports and imports.
     const quoted = { app: "Hero's Ledger", format: 2, character: JSON.parse(JSON.stringify(WASD.raw)), history: [] };
     ok(!WASD.checkImport(JSON.stringify(quoted)).error, 'quotation marks are allowed in an imported file');
+
+    // ---------- Fighting Style (2014: Fighter 1, Paladin 2, Ranger 2, Champion 10 a second one) ----------
+    // Ranger 2 (Human): Dex 15+1 = 16 (+3), proficiency +2: longbow +5 to hit, +7 with Archery.
+    const ranger = make('Ranger', 'Human'); ranger.identity.level = 2;
+    const bow = (r) => WASD.rules.derive(r).combat.attacks.find((a) => a.range).toHit;
+    ok(bow(ranger) === 5, 'Ranger 2 longbow +5 without a style: ' + bow(ranger));
+    ranger.choices = { fightingStyles: ['Archery'] };
+    ok(bow(ranger) === 7, 'Archery: longbow +7');
+    ranger.identity.level = 1;
+    ok(WASD.rules.derive(ranger).fightingStyle === null && bow(ranger) === 5, 'Ranger 1 has no Fighting Style yet, so Archery is not counted');
+    const paladin = make('Paladin', 'Human'); paladin.identity.level = 2; paladin.choices = { fightingStyles: ['Archery', 'Made up'] };
+    ok(WASD.rules.derive(paladin).fightingStyle.chosen.length === 0, 'a Paladin cannot take Archery, and unknown names are ignored');
+    const champ = make('Fighter', 'Human'); champ.identity.level = 10; champ.identity.subclass = 'Champion'; champ.choices = { fightingStyles: ['Defense', 'Defense', 'Protection'] };
+    let fsx = WASD.rules.derive(champ).fightingStyle;
+    ok(fsx.allowed === 2 && fsx.chosen.map((x) => x.name).join() === 'Defense,Protection', 'Champion 10: two styles, no duplicates');
+    champ.identity.level = 9;
+    ok(WASD.rules.derive(champ).fightingStyle.allowed === 1 && WASD.rules.derive(champ).fightingStyle.chosen.length === 1, 'Champion 9: one style');
+
+    // The picker. Human Fighter in chain mail: AC 16, 17 with Defense.
+    WASD.addCharacter(make('Fighter', 'Human')); await tick();
+    location.hash = '#/card/features'; await tick(150);
+    ok($('#fighting-style-0') && $('label[for="fighting-style-0"]').textContent === 'Fighting Style' && !$('#fighting-style-1') && /No Fighting Style chosen yet/.test($('#view-card').textContent), 'one labelled Fighting Style picker, none chosen');
+    $('#fighting-style-set-0').focus(); await click('#fighting-style-set-0');
+    ok(/Choose a Fighting Style first/.test(status()) && document.activeElement.id === 'fighting-style-0', 'Set with nothing chosen: told, focus on the list');
+    const choose = (v) => { const el = $('#fighting-style-0'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    choose('Defense'); $('#fighting-style-set-0').focus(); await click('#fighting-style-set-0');
+    ok(WASD.character.combat.armorClass === 17 && WASD.raw.choices.fightingStyles.join() === 'Defense' && /^Fighting Style: Defense\. AC is now 17\.$/.test(status()), 'Defense: AC 17, announced: ' + status());
+    ok(/Defense\s*Added to your numbers/.test($('#view-card').textContent) && $('#fighting-style-0').value === 'Defense' && document.activeElement.id === 'fighting-style-set-0', 'shown with a text tag, focus kept');
+    choose('Protection'); await click('#fighting-style-set-0');
+    ok(WASD.character.combat.armorClass === 16 && /Remember to use it/.test(status()) && /Reminder: apply it yourself/.test($('#view-card').textContent), 'Protection replaces Defense: AC 16, shown as a reminder');
+
+    // ---------- Shield: +2 AC while wielded (2014). A Monk loses Unarmored Defense and Movement with one. ----------
+    location.hash = '#/card/equipment'; await tick(150);
+    ok(!!$('#shield-add') && /Add a shield \(\+2 AC\)/.test($('#shield-add').textContent), 'Add a shield button on the Items tab');
+    $('#shield-add').focus(); await click('#shield-add');
+    ok(!$('#shield-add') && $('#equip-shield') && $('#equip-shield').getAttribute('aria-pressed') === 'false' && document.activeElement.id === 'equip-shield' && /Shield added/.test(status()), 'shield added unequipped, focus on its Equip button');
+    await click('#equip-shield');
+    ok(WASD.character.combat.armorClass === 18 && WASD.character.combat.armorName === 'Chain mail and shield' && /Shield equipped\. Armor Class 18/.test(status()), 'chain mail 16 + shield 2 = AC 18: ' + status());
+    // Monk 2 (Human): Dex 16 (+3), Wis 15 (+2). Unarmored Defense 15, speed 30 + 10 = 40.
+    // With a shield: 10 + Dex 3 = 13, + shield 2 = 15, and speed back to 30.
+    const monk = make('Monk', 'Human'); monk.identity.level = 2;
+    let mc = WASD.rules.derive(monk).combat;
+    ok(mc.armorClass === 15 && mc.speed === 40, `Monk 2: AC 15, speed 40 (got ${mc.armorClass}, ${mc.speed})`);
+    monk.equipment.items.push({ id: 'shield', name: 'Shield', kind: 'shield', qty: 1, equipped: true, modifiers: [{ stat: 'ac', value: 2 }] });
+    mc = WASD.rules.derive(monk).combat;
+    ok(mc.armorClass === 15 && mc.speed === 30 && mc.armorName === 'Shield', `Monk with a shield: 13 + 2 = AC 15, speed 30 (got ${mc.armorClass}, ${mc.speed})`);
+    // Barbarian (Human): Dex 14 (+2), Con 15 (+2): Unarmored Defense 14, still works with a shield: 16.
+    const barb = make('Barbarian', 'Human');
+    barb.equipment.items.push({ id: 'shield', name: 'Shield', kind: 'shield', qty: 1, equipped: true, modifiers: [{ stat: 'ac', value: 2 }] });
+    ok(WASD.rules.derive(barb).combat.armorClass === 16, 'Barbarian keeps Unarmored Defense with a shield: AC 16');
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

@@ -14,6 +14,7 @@
   const DEFAULT_ORDER = ['combat', 'abilities', 'skills', 'spellcasting', 'equipment', 'features', 'identity'];
   const STORAGE_KEY = 'wasd.cardOrder.v1';
   const WIDE_KEY = 'wasd.cardWide.v1';
+  const OPEN_KEY = 'wasd.cardOpen.v1'; // which cards are open, so a closed Combat card stays closed
 
   const listEl = document.getElementById('card-list');
   const editBtn = document.getElementById('edit-layout');
@@ -22,7 +23,18 @@
   let order = loadOrder();
   let editing = false;
   const DEFAULT_OPEN = ['combat']; // Combat starts open: the stats players look up most are visible at once
-  const expanded = new Set(DEFAULT_OPEN); // ids of cards that are currently open
+  const expanded = loadOpen(); // ids of cards that are currently open (saved per browser)
+
+  function loadOpen() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(OPEN_KEY));
+      if (Array.isArray(saved)) return new Set(saved.filter((id) => DEFAULT_ORDER.includes(id)));
+    } catch (e) { /* storage blocked or bad JSON: the default */ }
+    return new Set(DEFAULT_OPEN);
+  }
+  function saveOpen() {
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...expanded])); } catch (e) { /* ignore */ }
+  }
   const wide = loadWide(); // ids of cards shown full width
 
   function loadWide() {
@@ -120,6 +132,7 @@
     btn.setAttribute('aria-expanded', String(open));
     body.hidden = !open;
     if (open) expanded.add(id); else expanded.delete(id);
+    saveOpen();
   }
 
   function move(id, direction) {
@@ -181,6 +194,7 @@
     order = DEFAULT_ORDER.slice();
     expanded.clear();
     DEFAULT_OPEN.forEach((id) => expanded.add(id));
+    saveOpen();
     wide.clear();
     saveWide();
     saveOrder();

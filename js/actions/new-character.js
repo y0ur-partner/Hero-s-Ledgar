@@ -72,6 +72,75 @@
   /** Safe id from a value with spaces ("High Elf" -> "High-Elf"). */
   const slug = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '-');
 
+  /**
+   * Skill proficiencies: the race's, the class picks from the Skills step (or the class's suggested
+   * ones when there are no picks, e.g. from tests), then Expertise (Rogue) last so it wins.
+   */
+  function startSkills(f, cls, race) {
+    if (!Array.isArray(f.classSkills)) return { ...cls.start.skills, ...race.skills };
+    const out = { ...race.skills };
+    f.classSkills.forEach((n) => { out[n] = 'proficient'; });
+    (f.expertise || []).forEach((n) => { if (out[n]) out[n] = 'expertise'; });
+    return out;
+  }
+  /** What the Skills step offers: { count, options, race (skills the race gives), expertise }. */
+  function skillRules(f) {
+    const cls = WASD.classData[f.className];
+    if (!cls || !cls.skillChoice) return null;
+    const race = f.race ? Object.keys(WASD.raceInfo(f.race, raceOpts(f)).skills || {}) : [];
+    const all = WASD.rules.SKILLS.map((x) => x.name);
+    const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n));
+    return { count: cls.skillChoice.count, any: !cls.skillChoice.from, options, race, expertise: cls.skillChoice.expertise || 0 };
+  }
+  /** Start the picks from the class's suggestions; start again when the class or race skills change. */
+  function skillPicks(f) {
+    const r = skillRules(f);
+    const key = `${f.className}|${r.race.join()}`;
+    if (f.classSkillsFor !== key) {
+      const sug = Object.keys(WASD.classData[f.className].start.skills);
+      f.classSkills = sug.filter((n) => r.options.includes(n)).slice(0, r.count);
+      f.expertise = sug.filter((n) => WASD.classData[f.className].start.skills[n] === 'expertise' && f.classSkills.includes(n));
+      f.classSkillsFor = key;
+    }
+    // Expertise only for skills the character is proficient in.
+    f.expertise = (f.expertise || []).filter((n) => f.classSkills.includes(n) || r.race.includes(n));
+    return r;
+  }
+  const abilityShort = (n) => { const sk = WASD.rules.SKILLS.find((x) => x.name === n); return sk ? sk.ability.toUpperCase() : ''; };
+  function skillBoxes(key, list, chosen, max, legend, hint) {
+    const rows = list.map((n) => {
+      const id = `${key}-${slug(n)}`;
+      return `
+        <div class="choice choice--inline">
+          <input type="checkbox" id="${id}" data-wiz-action="pickSkill" data-pick="${key}" data-max="${max}" data-skill="${esc(n)}"${chosen.includes(n) ? ' checked' : ''}>
+          <label for="${id}">${esc(n)} <span class="tag">${esc(abilityShort(n))}</span></label>
+        </div>`;
+    }).join('');
+    return `
+      <fieldset class="choices skill-picks">
+        <legend>${esc(legend)}</legend>
+        <p class="hint" id="${key}-count"><strong>${chosen.length} of ${max} chosen</strong>${hint ? `. ${esc(hint)}` : ''}</p>
+        ${rows}
+      </fieldset>`;
+  }
+  function toggleSkill(state, el) {
+    const key = el.dataset.pick;
+    const name = el.dataset.skill;
+    const max = Number(el.dataset.max);
+    const list = (state.fields[key] || []).slice();
+    const i = list.indexOf(name);
+    if (i >= 0) {
+      list.splice(i, 1);
+      state.fields[key] = list;
+      if (key === 'classSkills') state.fields.expertise = (state.fields.expertise || []).filter((n) => n !== name);
+      return `${name} removed. ${list.length} of ${max} chosen.`;
+    }
+    if (list.length >= max) return `You can choose ${max}. Remove one first.`;
+    list.push(name);
+    state.fields[key] = list;
+    return `${name} chosen. ${list.length} of ${max} chosen.`;
+  }
+
   /** Turn the wizard's answers into a raw character (same shape as tests/fixtures/kira.js). */
   function build(f) {
     return withSpells(buildBase(f), f);
@@ -114,7 +183,7 @@
         level: 1, background: 'Not chosen yet', alignment: 'Not chosen yet', experience: 0,
       },
       abilityScores,
-      proficiencies: { saves: cls.saves.slice(), skills: { ...s.skills, ...race.skills } },
+      proficiencies: { saves: cls.saves.slice(), skills: startSkills(f, cls, race) },
       combat: {
         hp: { current: hpMax, max: hpMax, temp: 0 }, hitDie: cls.hitDie, speed: race.speed, attacks,
         // Unarmored Defense (Barbarian, Monk) or Draconic Resilience: AC when not wearing armor.
@@ -223,9 +292,8 @@
       html += picker('racePick2', `Second ability +${r.abilityPicks.value}`, abil, f.racePick2);
     }
     if (r.skillPicks) {
-      // Skills the class already gives are left out, so both picks add something new.
-      const have = Object.keys((WASD.classData[f.className] || { start: { skills: {} } }).start.skills);
-      const skills = WASD.rules.SKILLS.filter((s) => !have.includes(s.name)).map((s) => ({ value: s.name, label: s.name }));
+      // Any skills; the Skills step that follows leaves these out of the class list.
+      const skills = WASD.rules.SKILLS.map((s) => ({ value: s.name, label: s.name }));
       html += picker('raceSkill1', 'First skill (Skill Versatility)', skills, f.raceSkill1);
       html += picker('raceSkill2', 'Second skill (Skill Versatility)', skills, f.raceSkill2);
     }
@@ -291,6 +359,31 @@
           if (!f.raceSkill2) return { message: 'Choose the second skill.', field: 'raceSkill2' };
           if (f.raceSkill1 === f.raceSkill2) return { message: 'Choose two different skills.', field: 'raceSkill2' };
         }
+        return null;
+      },
+    },
+    {
+      title: 'Skills',
+      render({ fields: f }) {
+        const r = skillPicks(f);
+        const cls = f.className;
+        const from = r.any ? 'any skills' : 'the list below';
+        const raceNote = r.race.length ? ` Your race already gives ${andList(r.race)}, so ${r.race.length === 1 ? 'it is' : 'they are'} not in the list.` : '';
+        let html = `<p>${esc(cls)}s choose ${r.count} skills from ${from}. The class’s usual picks are checked; change them if you like.${esc(raceNote)}</p>
+          <p class="hint">Your background gives two more skills. Add them later with Change skills on the Skills card.</p>
+          ${skillBoxes('classSkills', r.options, f.classSkills, r.count, `${cls} skills: choose ${r.count}`)}`;
+        if (r.expertise) {
+          const have = [...r.race, ...f.classSkills];
+          html += skillBoxes('expertise', WASD.rules.SKILLS.map((x) => x.name).filter((n) => have.includes(n)), f.expertise, r.expertise,
+            `Expertise: choose ${r.expertise} of your skills`, 'Your proficiency bonus is doubled for them. (The rules also allow thieves’ tools, which this sheet does not track.)');
+        }
+        return html;
+      },
+      actions: { pickSkill: toggleSkill },
+      validate({ fields: f }) {
+        const r = skillRules(f);
+        if (f.classSkills.length !== r.count) return { message: `Choose ${r.count} skills (${f.classSkills.length} chosen).`, field: `classSkills-${slug((r.options.find((n) => !f.classSkills.includes(n))) || r.options[0])}` };
+        if (r.expertise && f.expertise.length !== r.expertise) return { message: `Choose ${r.expertise} skills for Expertise (${f.expertise.length} chosen).`, field: `expertise-${slug([...r.race, ...f.classSkills].find((n) => !f.expertise.includes(n)) || f.classSkills[0])}` };
         return null;
       },
     },

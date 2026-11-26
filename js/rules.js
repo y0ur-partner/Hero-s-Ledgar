@@ -159,17 +159,30 @@
     });
     const perception = skills.find((s) => s.name === 'Perception');
 
+    // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
+    // class can choose count, so a hand-edited file can't add anything else.
+    const fsDef = cd && cd.fightingStyle;
+    const fsAllowed = fsDef && level >= fsDef.from ? 1 + (sub && sub.extraFightingStyle && level >= sub.extraFightingStyle ? 1 : 0) : 0;
+    const fsChosen = [];
+    (((raw.choices || {}).fightingStyles) || []).forEach((n) => {
+      if (fsChosen.length < fsAllowed && fsDef.options.includes(n) && !fsChosen.includes(n)) fsChosen.push(n);
+    });
+    const hasStyle = (n) => fsChosen.includes(n);
+
     // Armor Class: the equipped armor's base + Dex (capped for medium armor), or 10 + Dex unarmored.
     const armorItem = equipped.find((i) => i.armor);
+    const shieldOn = equipped.some((i) => i.kind === 'shield'); // its +2 AC is an item modifier
     let armorClass;
     if (armorItem) {
       const a = armorItem.armor;
       const dex = a.maxDex == null ? mods.dex : Math.min(mods.dex, a.maxDex);
       armorClass = a.base + (a.addDex === false ? 0 : dex);
+      if (hasStyle('Defense')) armorClass += 1; // Defense: +1 AC while wearing armor
     } else {
       // Unarmored: 10 + Dex, or a class/subclass rule such as Unarmored Defense
       // (Barbarian 10 + Dex + Con, Monk 10 + Dex + Wis) or Draconic Resilience (13 + Dex).
-      const un = raw.combat.unarmored || { base: 10, add: ['dex'] };
+      // A Monk's Unarmored Defense doesn't work with a shield (Barbarian's does).
+      const un = (cd && cd.unarmoredNoShield && shieldOn) || !raw.combat.unarmored ? { base: 10, add: ['dex'] } : raw.combat.unarmored;
       armorClass = un.base + un.add.reduce((sum, k) => sum + mods[k], 0);
     }
     armorClass += b('ac');
@@ -206,7 +219,8 @@
         return {
           id: a.id,
           name: a.name,
-          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit'),
+          // Archery: +2 to hit with ranged weapons (attacks with a range are bows and crossbows).
+          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + (a.range && hasStyle('Archery') ? 2 : 0),
           // The ability modifier and item damage bonus go on the FIRST part only.
           damage: a.damage.map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') : 0, type: p.type })),
           range: a.range,
@@ -220,9 +234,15 @@
     let spellcasting = null;
     const ct = cd && cd.casting;
     const castsNow = !!ct && level >= ct.from;
-    if (raw.spellcasting || castsNow) {
+    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
+    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
+    const raceDef = WASD.raceData && WASD.raceData[split.race];
+    // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
+    const raceCantrips = (raceDef && raceDef.cantrips) || [];
+    if (raw.spellcasting || castsNow || raceCantrips.length) {
       const sc = raw.spellcasting || {};
-      const ability = castsNow ? ct.ability : sc.ability;
+      const classCasts = castsNow || !!raw.spellcasting;
+      const ability = castsNow ? ct.ability : (sc.ability || (raceDef && raceDef.spellAbility) || 'cha');
       const mod = mods[ability];
       const usedAt = (n) => ((sc.slots || []).find((x) => x.level === n) || {}).used || 0;
       const totals = castsNow ? WASD.slotTotals(raw.identity.className, level) : null;
@@ -234,7 +254,8 @@
       // (Life Domain, Oath of Devotion) are added and don't count against the limits.
       const always = [];
       if (sub && sub.alwaysPrepared) Object.keys(sub.alwaysPrepared).forEach((l) => { if (level >= Number(l)) always.push(...sub.alwaysPrepared[l]); });
-      const own = (sc.spells || []).filter((x) => !always.includes(x.name));
+      const racial = raceCantrips.filter((n) => !always.includes(n));
+      const own = (sc.spells || []).filter((x) => !always.includes(x.name) && !racial.includes(x.name));
       // Old Wizard saves have no "prepared" marks: treat every spell as prepared.
       const marks = own.some((x) => 'prepared' in x);
       const prepares = !!(ct && ct.spellbook);
@@ -243,8 +264,10 @@
         const lvl = d ? d.level : (x.level || 0);
         return { name: x.name, level: lvl, prepared: lvl === 0 || !prepares || !marks || !!x.prepared, always: false, data: d };
       }).concat(always.map((n) => { const d = spellData(n); return { name: n, level: d ? d.level : 1, prepared: true, always: true, data: d }; }))
+        .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: raceDef.spellSource || split.race, data: spellData(n) })))
         .sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
       spellcasting = {
+        classCasts,  // false: only racial spells (a Tiefling Fighter), so there is nothing to choose
         ability: abilityName(ability),
         abilityKey: ability,
         saveDC: 8 + pb + mod,
@@ -265,11 +288,8 @@
       };
     }
 
-    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
-    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
     // Limited-use features (Rage, Ki points, Second Wind, Breath Weapon...): from the class,
     // subclass and race data, with the maximum at this level and the uses left.
-    const raceDef = WASD.raceData && WASD.raceData[split.race];
     const resDefs = [...((cd && cd.resources) || []), ...((sub && sub.resources) || []), ...((raceDef && raceDef.resources) || [])];
     const usedMap = raw.combat.resourcesUsed || {};
     const resources = resDefs.filter((d) => level >= (d.from || 1)).map((d) => {
@@ -285,12 +305,12 @@
     }).filter((x) => x.max > 0);
     const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
     const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
-    // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor).
+    // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor, no shield).
     const sb = cd && cd.speedBonus;
     let classSpeed = 0;
     if (sb) {
       const heavy = !!armorItem && armorItem.armor.addDex === false;
-      if ((sb.needs === 'noArmor' && !armorItem) || (sb.needs === 'noHeavyArmor' && !heavy)) {
+      if ((sb.needs === 'noArmor' && !armorItem && !shieldOn) || (sb.needs === 'noHeavyArmor' && !heavy)) {
         classSpeed = sb.values[Math.min(level, sb.values.length) - 1] || 0;
       }
     }
@@ -310,7 +330,7 @@
       classTrack, // [{ label, value }]; value null = not yet
       combat: {
         armorClass,
-        armorName: armorItem ? armorItem.name : 'No armor',
+        armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
         hp: { ...raw.combat.hp },
         initiative: mods.dex + half('dex'), // initiative is a Dexterity check
         speed: speed.speed,
@@ -336,6 +356,12 @@
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),
       },
       features: raw.features,
+      // { allowed, options, chosen: [{ name, summary, applied }] } or null for classes without one (yet).
+      fightingStyle: fsAllowed ? {
+        allowed: fsAllowed,
+        options: fsDef.options,
+        chosen: fsChosen.map((n) => ({ name: n, summary: WASD.FIGHTING_STYLES[n].summary, applied: !!WASD.FIGHTING_STYLES[n].applied })),
+      } : null,
       feats: raw.feats || [],
       traits: raw.traits,
       backstory: raw.backstory,

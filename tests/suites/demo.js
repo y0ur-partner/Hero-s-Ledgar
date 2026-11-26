@@ -61,8 +61,10 @@ const status = () => $('#status').textContent;
     // 5 Guided build
     await click('#new-character'); type('#char-name-input', 'Mira');
     $('#wizard-form').requestSubmit(); await tick();
-    ok($('#wizard-heading').textContent === 'Step 2 of 5: Class', 'Enter -> class step');
+    ok($('#wizard-heading').textContent === 'Step 2 of 6: Class', 'Enter -> class step');
     await click('#className-Wizard'); await click('#wizard-next'); await click('#race-Elf'); await click('#wizard-next');
+    ok($('#wizard-heading').textContent === 'Step 4 of 9: Skills' && $('#classSkills-Arcana').checked && $('#classSkills-Investigation').checked, 'Skills step: Arcana and Investigation checked');
+    await click('#wizard-next');
     await click('#suggest-scores'); await click('#wizard-next');
     // A Wizard then has Cantrips, Spells and Prepared spells, filled with suggested spells.
     for (let i = 0; i < 4 && !/Review/.test($('#wizard-heading').textContent); i++) await click('#wizard-next');

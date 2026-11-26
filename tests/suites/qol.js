@@ -57,17 +57,64 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     ok(/^Stealth check: rolled 20, \+7, total 27\. Natural 20\.$/.test(status()), 'skill check: ' + status());
     await forceSeq([1], () => click('#skill-sleight-of-hand'));
     ok(/rolled 1, \+7, total 8\. Natural 1\./.test(status()), 'natural 1 noted');
+
+    // ---------- Advantage / disadvantage (two d20s, keep higher / lower, then back to Normal) ----------
+    ok(['normal', 'advantage', 'disadvantage'].every((v) => $('#roll-mode-skills-' + v) && $(`label[for="roll-mode-skills-${v}"]`))
+      && $('#roll-mode-skills-normal').checked && $('.roll-mode legend').textContent === 'Next d20 roll', 'labelled Normal / Advantage / Disadvantage, Normal by default');
+    $('#roll-mode-skills-advantage').focus(); await click('#roll-mode-skills-advantage');
+    ok(WASD.rollMode === 'advantage' && /Next d20 roll with advantage/.test(status()) && document.activeElement.id === 'roll-mode-skills-advantage', 'advantage chosen, announced, focus kept: ' + WASD.rollMode + ' | ' + status() + ' | ' + (document.activeElement && document.activeElement.id));
+    await forceSeq([4, 17], () => click('#skill-stealth'));
+    ok(/^Stealth check: rolled 17 \(advantage: 4 and 17\), \+7, total 24\.$/.test(status()), 'advantage keeps the higher: ' + status());
+    ok(WASD.rollMode === 'normal' && $('#roll-mode-skills-normal').checked, 'back to Normal after one roll');
+    await click('#roll-mode-skills-disadvantage');
+    await forceSeq([4, 17], () => click('#skill-stealth'));
+    ok(/^Stealth check: rolled 4 \(disadvantage: 4 and 17\), \+7, total 11\.$/.test(status()), 'disadvantage keeps the lower: ' + status());
+    ok(/d20 rolled 4 \(disadvantage: 4 and 17\)/.test($('.check-result').textContent), 'both dice shown in Last roll');
+
+    // ---------- Initiative roll (Kira: Dex +3) ----------
+    location.hash = '#/card/combat'; await tick(150);
+    ok($('#roll-initiative') && $('#roll-initiative').getAttribute('aria-label') === 'Roll Initiative, +3', 'Initiative is a roll button');
+    ok(!!$('#roll-mode-combat-advantage'), 'Combat card has the advantage choice too');
+    await click('#roll-mode-combat-advantage');
+    await forceSeq([9, 12], () => click('#roll-initiative'));
+    ok(/^Initiative: rolled 12 \(advantage: 9 and 12\), \+3, total 15\.$/.test(status()) && document.activeElement.id === 'roll-initiative', 'initiative with advantage: ' + status());
+    await click('#roll-mode-combat-disadvantage');
+    await forceSeq([9, 12], () => click('#roll-hit-shortsword'));
+    ok(/to hit: rolled 9 \(disadvantage: 9 and 12\)/.test(status()), 'attack with disadvantage: ' + status());
+    // ---------- Change skills (Kira: Stealth expertise +7, Athletics not proficient +0) ----------
+    location.hash = '#/card/skills'; await tick(150);
+    $('#change-skills').focus(); await click('#change-skills');
+    ok($('#wizard-dialog').open && heading() === 'Step 1 of 1: Skill proficiencies' && document.querySelectorAll('#wizard-body select').length === 18
+      && $('label[for="edit-skill-athletics"]') && $('#edit-skill-stealth').value === 'expertise' && $('#edit-skill-athletics').value === 'none', 'Change skills: 18 labelled dropdowns with the current levels');
+    ok(/Rogue: 4 skills from Acrobatics/.test($('#wizard-body').textContent), 'shows the class rule from the SRD');
+    pick('#edit-skill-athletics', 'proficient'); pick('#edit-skill-history', 'expertise'); await tick();
+    await click('#wizard-next'); await tick(150);
+    const sk = (n) => WASD.character.skills.find((s) => s.name === n);
+    // Kira level 4: proficiency +2. Athletics Str 10 (+0) +2 = +2. History Int 12 (+1) + 4 = +5.
+    ok(sk('Athletics').bonus === 2 && sk('History').bonus === 5 && sk('History').proficiency === 'expertise', `saved: Athletics +2, History +5 (got ${sk('Athletics').bonus}, ${sk('History').bonus})`);
+    ok(/^Skills saved\. Proficient in \d+ skills\.$/.test(status()) && document.activeElement.id === 'change-skills', 'announced, focus back: ' + status());
+    await click('#change-skills'); await click('#wizard-cancel');
+    ok(sk('Athletics').bonus === 2, 'Cancel changes nothing');
     location.hash = '#/'; await tick(150);
+
+    // ---------- Open cards are remembered (Combat need not open first) ----------
+    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'true', 'Combat open by default');
+    await click('#card-combat-toggle'); await click('#card-skills-toggle');
+    ok(JSON.parse(localStorage.getItem('wasd.cardOpen.v1')).join() === 'skills', 'saved: only Skills open');
+    WASD.hub.render(); await tick();
+    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'false' && $('#card-skills-toggle').getAttribute('aria-expanded') === 'true', 'still closed / open after a redraw');
+    WASD.hub.resetOrder(); await tick();
+    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('wasd.cardOpen.v1')).join() === 'combat', 'Reset order opens Combat again');
 
     // ---------- Ability score methods ----------
     const toScores = async () => {
       await click('#new-character');
       typeIn('#char-name-input', 'Test'); await click('#wizard-next');
       await click('#className-Fighter'); await click('#wizard-next');
-      await click('#race-Human'); await click('#wizard-next');
+      await click('#race-Human'); await click('#wizard-next'); await click('#wizard-next');
     };
     await toScores();
-    ok(heading() === 'Step 4 of 5: Ability scores' && $('#scoreMethod-array').checked, 'standard array is the default method');
+    ok(heading() === 'Step 5 of 6: Ability scores' && $('#scoreMethod-array').checked, 'standard array is the default method');
     ok(['scoreMethod-array', 'scoreMethod-roll4', 'scoreMethod-roll3', 'scoreMethod-manual'].every((id) => $('#' + id) && $(`label[for="${id}"]`)), 'four labelled methods');
 
     // 4d6 drop lowest. Dice come up 1, 6, 1, 6 ... : each score is 6+6+1 = 13 (one 1 dropped).
@@ -85,7 +132,7 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     await click('#suggest-scores');
     ok($('#score-str').value === '18' && $('#score-cha').value === '18', 'suggested order fills the rolled scores');
     await click('#wizard-next');
-    ok(heading() === 'Step 5 of 5: Review' && /STR 19/.test($('#wizard-body').innerText), 'rolled 18 + Human 1 = 19 in the review');
+    ok(heading() === 'Step 6 of 6: Review' && /STR 19/.test($('#wizard-body').innerText), 'rolled 18 + Human 1 = 19 in the review');
     await click('#wizard-back');
 
     // 3d6: dice all come up 3, so each score is 9. Duplicates are fine as long as each roll is used once.
@@ -95,7 +142,7 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     await forceSeq([3], () => click('#roll-scores'));
     ok(/9: rolled 3, 3 and 3/.test($('.rolled-list').textContent) && !/dropped/.test($('.rolled-list').textContent), '3d6 rolls, nothing dropped');
     await click('#suggest-scores'); await click('#wizard-next');
-    ok(heading() === 'Step 5 of 5: Review' && /STR 10/.test($('#wizard-body').innerText), '3d6: 9 + Human 1 = 10');
+    ok(heading() === 'Step 6 of 6: Review' && /STR 10/.test($('#wizard-body').innerText), '3d6: 9 + Human 1 = 10');
     await click('#wizard-back');
 
     // A rolled list with different numbers: each number can only be used as often as it was rolled.
@@ -105,10 +152,10 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     ['con', 'int', 'wis', 'cha'].forEach((k, i) => { pick('#score-' + k, totals[i + 1]); });
     await tick(); await click('#wizard-next');
     const sameTwice = totals.filter((t) => t === totals[0]).length > 1;
-    ok(sameTwice ? heading() === 'Step 5 of 5: Review' : /is used for both Strength and Dexterity/.test(err()), 'a roll can\'t be used twice: ' + (err() || heading()));
+    ok(sameTwice ? heading() === 'Step 6 of 6: Review' : /is used for both Strength and Dexterity/.test(err()), 'a roll can\'t be used twice: ' + (err() || heading()));
 
     // Typed scores: 3 to 18 only.
-    if (heading() === 'Step 5 of 5: Review') await click('#wizard-back');
+    if (heading() === 'Step 6 of 6: Review') await click('#wizard-back');
     await click('#scoreMethod-manual');
     ok(['str', 'dex', 'con', 'int', 'wis', 'cha'].every((k) => $('#manual-' + k) && $('#manual-' + k).type === 'number' && $(`label[for="manual-${k}"]`)), 'six labelled number fields');
     typeIn('#manual-str', '2'); await tick();
@@ -120,7 +167,7 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     await click('#wizard-next');
     // Human Fighter, typed: Con 16+1 = 17 (+3): HP 10+3 = 13.
     const review = $('#wizard-body').innerText.replace(/\s+/g, ' ');
-    ok(heading() === 'Step 5 of 5: Review' && /Hit points 13/.test(review) && /STR 18/.test(review), 'typed scores used: HP 13, STR 18');
+    ok(heading() === 'Step 6 of 6: Review' && /Hit points 13/.test(review) && /STR 18/.test(review), 'typed scores used: HP 13, STR 18');
     await click('#wizard-cancel');
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

@@ -14,12 +14,13 @@
 
   /** Roll a d20 for an ability check, saving throw or skill check, then show and announce it. */
   WASD.rollCheck = function (what, mod) {
-    const roll = WASD.dice.roll(1, 20)[0];
+    const d = WASD.d20(); // honours Advantage / Disadvantage for this one roll
+    const roll = d.roll;
     const total = roll + mod;
     const note = roll === 20 ? 'Natural 20.' : roll === 1 ? 'Natural 1.' : '';
-    WASD.lastCheck = { what, roll, mod, total, note };
+    WASD.lastCheck = { what, roll, rollText: d.text, mod, total, note };
     WASD.refresh();
-    WASD.announce(`${what}: rolled ${roll}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
+    WASD.announce(`${what}: rolled ${d.text}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
   };
 
   /** "Last roll" line for the Abilities and Skills cards. */
@@ -27,7 +28,7 @@
     const c = WASD.lastCheck;
     if (!c) return '';
     return `<p class="check-result"><strong>Last roll:</strong> ${WASD.esc(c.what)} <strong>${c.total}</strong>
-      (d20 rolled ${c.roll}, ${WASD.signed(c.mod)})${c.note ? ` ${c.note}` : ''}</p>`;
+      (d20 rolled ${WASD.esc(c.rollText || String(c.roll))}, ${WASD.signed(c.mod)})${c.note ? ` ${c.note}` : ''}</p>`;
   };
 
   /** A bonus you can press to roll it. The visible "+3" is part of the button's name. */
@@ -62,6 +63,7 @@
 
       return `
         <p class="hint">Press a check or a save to roll a d20 with it.</p>
+        ${WASD.rollModeHTML('abilities')}
         <div class="table-scroll" tabindex="0" role="region" aria-label="Ability scores and saving throws">
         <table class="data-table">
           <caption class="visually-hidden">Ability scores and saving throws</caption>

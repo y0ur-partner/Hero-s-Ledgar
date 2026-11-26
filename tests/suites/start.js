@@ -24,7 +24,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
       await click('#wizard-back');
       ok(heading() === 'Step 5 of 6: The bottom bar' && document.activeElement.id === 'wizard-heading', 'Back works, focus on the step heading');
       await click('#wizard-next'); await click('#wizard-next'); await tick(150);
-      ok($('#wizard-dialog').open && $('#wizard-kicker').textContent === 'New character' && heading() === 'Step 1 of 5: Name', 'finishing the tutorial starts New character');
+      ok($('#wizard-dialog').open && $('#wizard-kicker').textContent === 'New character' && heading() === 'Step 1 of 6: Name', 'finishing the tutorial starts New character');
       await click('#wizard-cancel'); await tick(150);
       ok(!$('#wizard-dialog').open && document.activeElement.id === 'start-new', 'cancel: focus on "Create a character"');
 
@@ -58,7 +58,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
       const set = (sel, v, ev) => { $(sel).value = v; $(sel).dispatchEvent(new Event(ev || 'input', { bubbles: true })); };
       set('#char-name-input', 'Rook'); await click('#wizard-next');
       await click('#className-Fighter'); await click('#wizard-next');
-      await click('#race-Human'); await click('#wizard-next');
+      await click('#race-Human'); await click('#wizard-next'); await click('#wizard-next'); // Skills: the Fighter's usual picks
       await click('#suggest-scores'); await click('#wizard-next'); await click('#wizard-next'); await tick(200);
       // Human Fighter: Con 14+1=15 (+2): HP 10+2=12. Chain mail 16.
       ok(WASD.hasCharacter() && WASD.raw.identity.name === 'Rook' && WASD.character.combat.hp.max === 12 && WASD.character.combat.armorClass === 16, 'created Rook: HP 12, AC 16');

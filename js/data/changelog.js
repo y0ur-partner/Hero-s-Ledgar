@@ -5,6 +5,20 @@
 WASD.changelog = [
   {
     date: '2026-11-26',
+    title: 'Advantage, Fighting Style, shields, choosing skills',
+    items: [
+      'Roll with advantage or disadvantage: pick it under "Next d20 roll" on the Combat, Abilities or Skills card. Two d20s are rolled, both are shown, and it goes back to Normal after one roll.',
+      'Press Initiative on the Combat card to roll it.',
+      'Fighters, Paladins and Rangers choose their Fighting Style on the Features card. Archery (+2 to hit with bows and crossbows) and Defense (+1 AC in armor) are added for you; the others are shown as a reminder. A level 10 Champion gets a second one.',
+      'Add a shield on the Equipment card (+2 AC while equipped). A Monk loses Unarmored Defense and Unarmored Movement while holding one.',
+      'Tieflings know the Thaumaturgy cantrip (Infernal Legacy), even if their class casts no spells.',
+      'Choose your class skills in New character (the class’s usual picks are checked for you). Rogues also pick their two Expertise skills.',
+      'Change skills on the Skills card: set any skill to Not proficient, Proficient or Expertise, for example your background’s skills.',
+      'Cards you open or close stay that way, so Combat no longer has to open first.',
+    ],
+  },
+  {
+    date: '2026-11-26',
     title: 'Resources, tidier conditions, offline use',
     items: [
       'Resources on the Combat card: Rage, Bardic Inspiration, Channel Divinity, Wild Shape, Second Wind, Action Surge, Ki points, Lay on Hands, Sorcery points, Breath Weapon and more, with uses left. Short and long rests refill the right ones.',

@@ -117,10 +117,11 @@
       let crit = false;
       let hit = true;
       if (r.attack) {
-        const d20 = WASD.dice.roll(1, 20)[0];
+        const dr = WASD.d20(); // Advantage / Disadvantage applies to the first attack only (then resets)
+        const d20 = dr.roll;
         crit = d20 === 20;
         const total = d20 + sc.attackBonus;
-        lines.push(`${tag}${r.attack} spell attack: d20 rolled ${d20}, ${signed(sc.attackBonus)} = ${total}${crit ? ' (natural 20: critical hit, damage dice doubled)' : d20 === 1 ? ' (natural 1: miss)' : ''}`);
+        lines.push(`${tag}${r.attack} spell attack: d20 rolled ${dr.text}, ${signed(sc.attackBonus)} = ${total}${crit ? ' (natural 20: critical hit, damage dice doubled)' : d20 === 1 ? ' (natural 1: miss)' : ''}`);
         said.push(`${tag}attack ${total}${crit ? ', critical hit' : d20 === 1 ? ', natural 1, miss' : ''}`);
         hit = d20 !== 1;
       }

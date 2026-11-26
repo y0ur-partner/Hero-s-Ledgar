@@ -93,8 +93,8 @@ async function levelUp() {
     await click('#new-character');
     const nm = $('#char-name-input'); nm.value = 'Lyra'; nm.dispatchEvent(new Event('input', { bubbles: true }));
     await click('#wizard-next'); await click('#className-Bard'); await click('#wizard-next');
-    await click('#race-Human'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
-    ok(heading() === 'Step 5 of 7: Cantrips' && /2 of 2 chosen/.test(body()) && $('#pickCantrips-vicious-mockery').checked, 'Bard: Cantrips step, 2 suggested');
+    await click('#race-Human'); await click('#wizard-next'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
+    ok(heading() === 'Step 6 of 8: Cantrips' && /2 of 2 chosen/.test(body()) && $('#pickCantrips-vicious-mockery').checked, 'Bard: Cantrips step, 2 suggested');
     await click('#pickCantrips-minor-illusion');
     ok(!$('#pickCantrips-minor-illusion').checked && /You can choose 2\. Remove one first/.test($('#wizard-live').textContent), 'cannot pick more than 2');
     await click('#pickCantrips-light'); await click('#pickCantrips-minor-illusion');
@@ -104,10 +104,10 @@ async function levelUp() {
     ok(visibleRows.join() === 'vicious mockery', 'Find a spell filters as you type: ' + visibleRows.join());
     ok(/About Vicious Mockery/.test(body()) && /1d4 psychic damage/.test($('#wizard-body').textContent), 'each spell has its SRD text in an About section');
     await click('#wizard-next');
-    ok(heading() === 'Step 6 of 7: Spells' && /4 of 4 chosen/.test(body()) && /Up to 1st level/.test(body()), 'Spells step: 4 known, up to 1st level');
+    ok(heading() === 'Step 7 of 8: Spells' && /4 of 4 chosen/.test(body()) && /Up to 1st level/.test(body()), 'Spells step: 4 known, up to 1st level');
     ok(!document.querySelector('#pickSpells-fireball'), 'no spells above your highest slot are offered');
     await click('#wizard-next');
-    ok(heading() === 'Step 7 of 7: Review' && /Minor Illusion/.test(body()) && /Healing Word/.test(body()), 'review lists the picked spells');
+    ok(heading() === 'Step 8 of 8: Review' && /Minor Illusion/.test(body()) && /Healing Word/.test(body()), 'review lists the picked spells');
     await click('#wizard-next'); await tick(150);
     ok(ch().identity.name === 'Lyra' && ch().spellcasting.spells.map((x) => x.name).includes('Minor Illusion') && ch().spellcasting.cantripsChosen === 2 && ch().spellcasting.spellsChosen === 4, 'Lyra created with her picks');
     location.hash = '#/card/spellcasting'; await tick(150);

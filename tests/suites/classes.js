@@ -197,7 +197,7 @@ async function levelUp(asi) {
     await click('#wizard-next'); await click('#className-Sorcerer'); await click('#wizard-next');
     ok(/Choose your dragon ancestor/.test($('#wizard-error').textContent) && document.activeElement.id === 'dragonAncestor', 'Sorcerer: dragon ancestor required');
     await pick('#dragonAncestor', 'red'); await click('#wizard-next');
-    await click('#race-Human'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
+    await click('#race-Human'); await click('#wizard-next'); await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
     for (let i = 0; i < 4 && !/Review/.test(heading()); i++) await click('#wizard-next');
     await click('#wizard-next'); await tick(150);
     // Human Sorcerer: Cha 16, Con 15 (+2), Dex 14 (+2). HP 6+2+1 (Draconic Resilience) = 9. AC 13+2 = 15.

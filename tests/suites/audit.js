@@ -37,6 +37,20 @@ function custom(state) {
   });
 }
 
+/**
+ * axe doesn't scroll, so at scroll position 0 a control can sit half under the sticky bottom bar and be
+ * reported as too small. That is a false positive (focusing it scrolls it clear: ACCESSIBILITY.md fix 3),
+ * so it is skipped only when the bar overlaps it AND the control itself is at least 24 px tall.
+ */
+function underStickyBar(selector) {
+  const el = document.querySelector(selector);
+  const bar = document.querySelector('.zone-action');
+  if (!el || !bar) return false;
+  const r = el.getBoundingClientRect();
+  const b = bar.getBoundingClientRect();
+  return r.height >= 24 && r.width >= 24 && r.bottom > b.top && r.top < b.bottom;
+}
+
 async function audit(state) {
   runs++;
   custom(state);
@@ -47,6 +61,7 @@ async function audit(state) {
   res.violations.forEach((v) => {
     v.nodes.forEach((n) => {
       const target = n.target.join(' ');
+      if (v.id === 'target-size' && underStickyBar(target)) return; // documented false positive, see ACCESSIBILITY.md
       const key = v.id + ' | ' + target;
       found[key] = found[key] || { impact: v.impact, help: v.help, states: new Set(), targets: new Set(), detail: (n.any[0] || n.all[0] || n.none[0] || {}).message };
       found[key].states.add(state);
@@ -159,6 +174,7 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#race-Dragonborn'); await click('#wizard-next'); await audit(S('build-3-dragonborn-error'));
       await click('#race-Half-Elf'); await audit(S('build-3-half-elf-choices'));
       await click('#race-Dwarf'); await audit(S('build-3-dwarf-subrace'));
+      await click('#wizard-next'); await audit(S('build-4-skills'));
       await click('#wizard-next'); await audit(S('build-4'));
       await click('#suggest-scores'); await audit(S('build-4-filled'));
       await click('#wizard-next'); await audit(S('build-5'));

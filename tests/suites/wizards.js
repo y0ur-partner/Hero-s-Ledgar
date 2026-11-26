@@ -94,24 +94,35 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
 
     // ---------------- New character ----------------
     $('#new-character').focus(); click('#new-character'); await tick(100);
-    ok(heading() === 'Step 1 of 5: Name', 'build step 1: ' + heading());
+    ok(heading() === 'Step 1 of 6: Name', 'build step 1: ' + heading());
     await next();
     ok(/Enter a name/.test($('#wizard-error').textContent) && document.activeElement.id === 'char-name-input', 'name required');
     setVal('#char-name-input', 'Mira');
     $('#char-name-input').form.requestSubmit(); await tick(100); // Enter in the field
-    ok(heading() === 'Step 2 of 5: Class', 'Enter in name field moves on');
+    ok(heading() === 'Step 2 of 6: Class', 'Enter in name field moves on');
     ok(document.querySelectorAll('input[name=className]').length === 12, '12 SRD classes');
     await next();
     ok(/Choose a class/.test($('#wizard-error').textContent), 'class required');
     click('#className-Wizard'); await tick(100); await next();
-    ok(heading() === 'Step 3 of 8: Race', 'race step (a Wizard adds three spell steps: 8 in all): ' + heading());
+    ok(heading() === 'Step 3 of 9: Race', 'race step (a Wizard adds three spell steps: 9 in all): ' + heading());
     ok(/Subrace: High Elf/.test($('label[for="race-Elf"]').textContent), 'Elf choice names its SRD subrace');
     click('#race-Elf'); await tick(100);
     // Race and subrace are separate choices; the SRD's only elf subrace is pre-selected.
     ok($('#subrace-High-Elf') && $('#subrace-High-Elf').checked && /Elf subrace/.test($('#subrace-High-Elf').closest('fieldset').querySelector('legend').textContent), 'separate Elf subrace choice, High Elf selected');
     ok(document.activeElement.id === 'race-Elf', 'focus stays on the race radio after the redraw');
     await next();
-    ok(heading() === 'Step 4 of 8: Ability scores', 'scores step');
+    // Skills: Wizard picks 2 from Arcana, History, Insight, Investigation, Medicine, Religion (SRD 5.1).
+    ok(heading() === 'Step 4 of 9: Skills' && document.querySelectorAll('input[data-pick="classSkills"]').length === 6 && /2 of 2 chosen/.test(body())
+      && $('#classSkills-Arcana').checked && $('#classSkills-Investigation').checked && $('label[for="classSkills-Arcana"]'), 'Skills step: the Wizard list, usual picks checked: ' + heading());
+    $('#classSkills-History').focus(); click('#classSkills-History'); await tick(100);
+    ok(!$('#classSkills-History').checked && /You can choose 2/.test($('#wizard-live').textContent) && document.activeElement.id === 'classSkills-History', 'cannot go over 2; told, focus kept');
+    click('#classSkills-Investigation'); await tick(100); click('#classSkills-History'); await tick(100);
+    ok($('#classSkills-History').checked && !$('#classSkills-Investigation').checked && /History chosen\. 2 of 2/.test($('#wizard-live').textContent), 'swap Investigation for History');
+    click('#classSkills-Arcana'); await tick(100); await next();
+    ok(/Choose 2 skills \(1 chosen\)/.test($('#wizard-error').textContent) && document.activeElement && document.activeElement.dataset.pick === 'classSkills', 'need exactly 2: ' + $('#wizard-error').textContent);
+    click('#classSkills-Arcana'); await tick(100);
+    await next();
+    ok(heading() === 'Step 5 of 9: Ability scores', 'scores step');
     await next();
     ok(/Choose a score for Strength/.test($('#wizard-error').textContent) && document.activeElement.id === 'score-str', 'scores required');
     click('#suggest-scores'); await tick(120);
@@ -126,13 +137,13 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     ok(/14 is used for both/.test($('#wizard-error').textContent), 'duplicate rejected: ' + $('#wizard-error').textContent);
     click('#suggest-scores'); await tick(100); await next();
     // Spell steps, filled with the Wizard's suggested spells (Human Int 16: prepare 3 + 1 = 4).
-    ok(heading() === 'Step 5 of 8: Cantrips' && /3 of 3 chosen/.test(body()) && $('#pickCantrips-fire-bolt').checked, 'Cantrips step: 3 suggested, Fire Bolt checked');
+    ok(heading() === 'Step 6 of 9: Cantrips' && /3 of 3 chosen/.test(body()) && $('#pickCantrips-fire-bolt').checked, 'Cantrips step: 3 suggested, Fire Bolt checked');
     await next();
-    ok(heading() === 'Step 6 of 8: Spells' && /6 of 6 chosen/.test(body()) && $('#pickSpells-magic-missile').checked, 'Spellbook step: 6 suggested, Magic Missile checked');
+    ok(heading() === 'Step 7 of 9: Spells' && /6 of 6 chosen/.test(body()) && $('#pickSpells-magic-missile').checked, 'Spellbook step: 6 suggested, Magic Missile checked');
     await next();
-    ok(heading() === 'Step 7 of 8: Prepared spells' && /4 of 4 chosen/.test(body()), 'Prepared step: 4 of 4');
+    ok(heading() === 'Step 8 of 9: Prepared spells' && /4 of 4 chosen/.test(body()), 'Prepared step: 4 of 4');
     await next();
-    ok(heading() === 'Step 8 of 8: Review' && $('#wizard-next').textContent === 'Create character', 'review step');
+    ok(heading() === 'Step 9 of 9: Review' && $('#wizard-next').textContent === 'Create character', 'review step');
     const r = body();
     ok(/Hit points 8/.test(r) && /Armor Class 12 \(No armor\)/.test(r) && /Speed 30 ft/.test(r), 'review numbers (HP 8, AC 12): ' + (r.match(/Hit points.*?Speed 30 ft/) || [''])[0]);
     // High Elf Int 15+1=16 (+3): Arcana +3 +2 = +5. Wis 12 (+1): Perception +1 +2 = +3.

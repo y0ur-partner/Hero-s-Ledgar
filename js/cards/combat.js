@@ -399,7 +399,8 @@
   WASD.actions['roll-hit'] = (el) => {
     const a = findAttack(el.dataset.attack);
     if (!a || a.toHit === null) return;
-    const r = WASD.dice.roll(1, 20)[0];
+    const dr = WASD.d20(); // honours Advantage / Disadvantage for this one roll
+    const r = dr.roll;
     const total = r + a.toHit;
     let note = '';
     // Each roll to hit sets the Critical hit toggle: on for a natural 20 (or 19 with the
@@ -411,12 +412,12 @@
     else if (r === 1) note = 'Natural 1: automatic miss.';
     WASD.lastRoll = {
       title: `${a.name}: roll to hit`,
-      lines: [`d20 rolled ${r}`, `Modifier ${signed(a.toHit)}`],
+      lines: [`d20 rolled ${dr.text}`, `Modifier ${signed(a.toHit)}`],
       total: `${total} to hit`,
       note,
     };
     WASD.refresh();
-    WASD.announce(`${a.name} to hit: rolled ${r}, ${signed(a.toHit)}, total ${total}.${note ? ' ' + note : ''}`);
+    WASD.announce(`${a.name} to hit: rolled ${dr.text}, ${signed(a.toHit)}, total ${total}.${note ? ' ' + note : ''}`);
   };
 
   WASD.actions['roll-damage'] = (el) => {
@@ -639,7 +640,7 @@
           <button type="button" class="btn btn--icon" id="hp-plus" data-action="hp-plus" aria-label="Heal 1 HP">${icon('plus')}</button>
         </div>
         <dl class="stat-list stat-list--three">
-          <div class="stat"><dt>Initiative</dt><dd>${signed(c.initiative)}</dd></div>
+          <div class="stat"><dt>Initiative</dt><dd>${WASD.rollButton('roll-initiative', 'Initiative', c.initiative)}</dd></div>
           <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>
@@ -674,6 +675,7 @@
 
         <div class="combat-col">
         <${h}>Attacks</${h}>
+        ${WASD.rollModeHTML('combat')}
         <div class="crit-toggle">
           <button type="button" class="btn btn--small btn--toggle" id="crit-toggle" data-action="crit-toggle"
                   aria-pressed="${ui.crit}" aria-describedby="crit-hint">Critical hit</button>

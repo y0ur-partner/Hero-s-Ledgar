@@ -85,7 +85,7 @@ WASD.registerCard({
       <${sub3} class="spell-group">${P.LEVEL_NAME[lvl]}</${sub3}>
       <ul class="spell-list">${groups[lvl].map((sp) => {
         const tags = [];
-        if (sp.always) tags.push('Always prepared');
+        if (sp.always) tags.push(sp.source ? `${sp.source}, always known` : 'Always prepared');
         else if (r && r.kind !== 'known' && sp.level > 0) tags.push(sp.prepared ? 'Prepared' : 'Not prepared');
         if (sp.data && sp.data.concentration) tags.push('Concentration');
         if (sp.data && sp.data.ritual) tags.push('Ritual');
@@ -96,7 +96,7 @@ WASD.registerCard({
         return `
         <li class="spell-row">
           <div class="spell-row__head">
-            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || t === 'Always prepared' ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${castBtn}
+            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${castBtn}
           </div>
           ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : ''}
         </li>`;
@@ -109,7 +109,8 @@ WASD.registerCard({
       if (r.kind === 'known') parts.push(`Spells known ${s.spellsChosen} of ${s.spellsKnown}`);
       if (r.kind === 'prepared') parts.push(`Prepared ${s.spellsChosen} of ${s.preparedMax}`);
       if (r.kind === 'spellbook') parts.push(`Spellbook ${s.spellsChosen} spells`, `Prepared ${s.preparedCount} of ${s.preparedMax}`);
-      if (r.always.length) parts.push(`${r.always.length} always prepared`);
+      const alwaysPrep = s.spells.filter((x) => x.always && !x.source).length;
+      if (alwaysPrep) parts.push(`${alwaysPrep} always prepared`);
       counts = `<p class="hint">${esc(parts.join(' · '))}</p>`;
     }
     const change = r ? `<div class="button-row"><button type="button" class="btn btn--small" id="change-spells" data-action="change-spells" aria-haspopup="dialog">Change spells</button></div>` : '';

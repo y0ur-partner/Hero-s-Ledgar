@@ -5,6 +5,36 @@
  *   Backstory  background, personality traits and backstory
  * OWNER: Person C
  */
+/*
+ * Fighting Style picker (Fighter, Paladin, Ranger): a select and a Set button for each style the
+ * character can have (two for a level 10 Champion). Saved in raw.choices.fightingStyles.
+ */
+(function () {
+  const picks = WASD.fightingStylePicks = {}; // select value per slot until Set is pressed (kept across redraws)
+  document.addEventListener('wasd:character-replaced', () => { Object.keys(picks).forEach((k) => delete picks[k]); });
+  WASD.inputs['fighting-style-pick'] = (el) => { picks[el.dataset.slot] = el.value; };
+  WASD.actions['fighting-style-set'] = (btn) => {
+    const slot = Number(btn.dataset.slot);
+    const fs = WASD.character.fightingStyle;
+    const el = document.getElementById(`fighting-style-${slot}`);
+    const name = el ? el.value : picks[slot];
+    if (!fs) return;
+    if (!name || !fs.options.includes(name)) { WASD.announce('Choose a Fighting Style first.'); if (el) el.focus(); return; }
+    const current = fs.chosen.map((x) => x.name);
+    if (current.some((n, i) => n === name && i !== slot)) { WASD.announce(`You already have ${name}. Choose a different style.`); if (el) el.focus(); return; }
+    WASD.updateCharacter((raw) => {
+      raw.choices = raw.choices || {};
+      const list = current.slice();
+      list[slot] = name;
+      raw.choices.fightingStyles = list.filter(Boolean);
+    });
+    delete picks[slot];
+    const c = WASD.character.combat;
+    const effect = name === 'Defense' ? ` AC is now ${c.armorClass}.` : name === 'Archery' ? ' Ranged weapon attacks get +2 to hit.' : ' Remember to use it at the table.';
+    WASD.announce(`Fighting Style: ${name}.${effect}`);
+  };
+})();
+
 WASD.registerCard({
   id: 'features',
   title: 'Features & Backstory',
@@ -29,7 +59,29 @@ WASD.registerCard({
       <${h}>${esc(ch.identity.className)} table, level ${ch.identity.level}</${h}>
       <dl class="pair-list">${track.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>
       <${h}>Features</${h}>` : '';
-    const features = `${table}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
+    const fs = ch.fightingStyle;
+    let styleHTML = '';
+    if (fs) {
+      const slots = Array.from({ length: fs.allowed }, (_, i) => {
+        const chosen = fs.chosen[i];
+        const shown = (WASD.fightingStylePicks || {})[i] != null ? WASD.fightingStylePicks[i] : (chosen ? chosen.name : '');
+        const label = i === 0 ? 'Fighting Style' : 'Second Fighting Style';
+        const opts = fs.options.map((n) => `<option value="${esc(n)}"${shown === n ? ' selected' : ''}>${esc(n)}</option>`).join('');
+        return `
+        <div class="field">
+          <label for="fighting-style-${i}">${label}</label>
+          <div class="condition-add">
+            <select class="input" id="fighting-style-${i}" data-input="fighting-style-pick" data-slot="${i}"><option value="">Choose</option>${opts}</select>
+            <button type="button" class="btn btn--small" id="fighting-style-set-${i}" data-action="fighting-style-set" data-slot="${i}">Set</button>
+          </div>
+        </div>`;
+      }).join('');
+      const chosen = fs.chosen.length
+        ? `<ul class="plain-list plain-list--spaced">${fs.chosen.map((x) => `<li><strong>${esc(x.name)}</strong> <span class="tag${x.applied ? ' tag--on' : ''}">${x.applied ? 'Added to your numbers' : 'Reminder: apply it yourself'}</span><br>${esc(x.summary)}</li>`).join('')}</ul>`
+        : '<p class="muted">No Fighting Style chosen yet.</p>';
+      styleHTML = `<${h}>Fighting Style</${h}>${chosen}${slots}`;
+    }
+    const features = `${styleHTML}${table}${styleHTML && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
 
     const feats = ch.feats.length
       ? `<ul class="plain-list plain-list--spaced">${ch.feats.map(li).join('')}</ul>`

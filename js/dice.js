@@ -45,4 +45,33 @@
   }
 
   WASD.dice = { roll, parse, sum, rollParts };
+
+  /*
+   * Advantage and disadvantage (2014 rules: roll two d20s, keep the higher or the lower).
+   * The choice applies to the NEXT d20 roll (attack, check, save, initiative, spell attack)
+   * and then goes back to Normal, so it is never left on by mistake.
+   */
+  WASD.rollMode = 'normal'; // 'normal' | 'advantage' | 'disadvantage'
+  /** Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode. */
+  WASD.d20 = function () {
+    const mode = WASD.rollMode;
+    WASD.rollMode = 'normal';
+    if (mode === 'normal') { const r = WASD.dice.roll(1, 20)[0]; return { roll: r, rolls: [r], mode, text: `${r}` }; }
+    const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
+    const kept = mode === 'advantage' ? Math.max(...rolls) : Math.min(...rolls);
+    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})` };
+  };
+  WASD.inputs['roll-mode'] = (el) => {
+    if (!el.checked) return;
+    WASD.rollMode = el.value;
+    if (WASD.refresh) WASD.refresh(); // keep the same choice shown on every card
+    WASD.announce(el.value === 'normal' ? 'Next d20 roll: normal.' : `Next d20 roll with ${el.value}.`);
+  };
+  /** The Normal / Advantage / Disadvantage choice. `key` keeps ids and radio groups unique per card. */
+  WASD.rollModeHTML = function (key) {
+    const opt = (v, label) => `<span class="mode-option"><input type="radio" name="roll-mode-${key}" id="roll-mode-${key}-${v}" value="${v}" data-input="roll-mode"${WASD.rollMode === v ? ' checked' : ''}><label for="roll-mode-${key}-${v}">${label}</label></span>`;
+    return `<fieldset class="roll-mode" aria-describedby="roll-mode-${key}-hint"><legend>Next d20 roll</legend>
+      ${opt('normal', 'Normal')}${opt('advantage', 'Advantage')}${opt('disadvantage', 'Disadvantage')}
+      <p class="hint" id="roll-mode-${key}-hint">Advantage rolls two d20s and keeps the higher, disadvantage the lower. It goes back to Normal after one roll.</p></fieldset>`;
+  };
 })(window.WASD);

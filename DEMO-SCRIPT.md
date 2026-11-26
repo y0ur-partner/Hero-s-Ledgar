@@ -65,13 +65,14 @@ Use **average**, not roll, so the numbers are predictable on stage.
 
 | Do | Expect |
 |---|---|
-| Hub → **New character**. Type `Mira`, press **Enter**. | Step 2 of 5: Class |
-| Choose **Wizard**, **Next**. Choose **Elf (High Elf)**, **Next**. | Step 4 of 8: Ability scores (a Wizard adds three spell steps) |
-| Press **Use suggested scores for Wizard**, **Next**. | Step 5 of 8: Cantrips, with three suggested cantrips checked |
+| Hub → **New character**. Type `Mira`, press **Enter**. | Step 2 of 6: Class |
+| Choose **Wizard**, **Next**. Choose **Elf (High Elf)**, **Next**. | Step 4 of 9: Skills, with Arcana and Investigation checked (a Wizard adds three spell steps) |
+| Press **Next**. | Step 5 of 9: Ability scores |
+| Press **Use suggested scores for Wizard**, **Next**. | Step 6 of 9: Cantrips, with three suggested cantrips checked |
 | Press **Next** three times (Cantrips, Spells, Prepared spells). | Review: **HP 8, AC 12**, spells listed |
 | Press **Create character**. | "Created Mira, a level 1 High Elf Wizard." Same cards, new character. |
 
-Say: "A new player builds a character in five short steps. Each dropdown says which ability already uses a number, so you can't get lost. Our rules data is the free SRD, which has one subrace per race, so choosing Elf makes a High Elf."
+Say: "A new player builds a character in six short steps. Each dropdown says which ability already uses a number, so you can't get lost. Our rules data is the free SRD, which has one subrace per race, so choosing Elf makes a High Elf."
 
 ## 6. Themes and accessibility (0:20)
 

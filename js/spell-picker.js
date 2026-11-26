@@ -122,7 +122,7 @@
   function rulesFor(ch, mode, spellbookBefore) {
     const sc = ch && ch.spellcasting;
     const c = ch && WASD.classData[ch.identity.className];
-    if (!sc || !c || !c.casting) return null;
+    if (!sc || !sc.classCasts || !c || !c.casting) return null;
     const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
     let spellMax;
     if (kind === 'known') spellMax = sc.spellsKnown;

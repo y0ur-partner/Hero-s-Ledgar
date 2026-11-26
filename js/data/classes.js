@@ -6,7 +6,9 @@
  *
  * CLASSES (levels 1 to 10, WASD.CLASS_MAX_LEVEL). Each class has:
  *   hitDie, saves, blurb, suggested    basics and the suggested standard-array order
- *   start                              level 1 gear, skills and spellcasting for the guided build
+ *   start                              level 1 gear, suggested skills and spellcasting for the guided build
+ *   skillChoice: { count, from, expertise }   SRD class skill proficiencies: choose `count` from `from`
+ *                                      (null = any skill); Rogue also picks 2 for Expertise
  *   features: { level: [ { name, summary } ] }   class features gained at each level
  *   asi: [4, 8, ...]                   levels with an Ability Score Improvement (a Level Up step)
  *   track: { label: [value at 1, at 2, ...] }    class table numbers that change by level
@@ -21,12 +23,27 @@
  */
 WASD.CLASS_MAX_LEVEL = 10;
 
+/*
+ * Fighting Style options (2014 rules, SRD 5.1; short paraphrases). `applied` says the app adds it to
+ * the numbers for you; the others are shown as a reminder because they depend on what you hold.
+ * A class lists the options it can choose with fightingStyle: { from, options }.
+ */
+WASD.FIGHTING_STYLES = {
+  Archery: { summary: '+2 bonus to attack rolls you make with ranged weapons.', applied: true },
+  Defense: { summary: 'While you are wearing armor, +1 bonus to AC.', applied: true },
+  Dueling: { summary: 'When you wield a melee weapon in one hand and no other weapons, +2 bonus to damage rolls with that weapon.' },
+  'Great Weapon Fighting': { summary: 'When you roll a 1 or 2 on a damage die for a melee weapon attack with a weapon you wield in two hands, reroll the die and use the new roll. The weapon must be two-handed or versatile.' },
+  Protection: { summary: 'When a creature you can see attacks a target other than you within 5 feet of you, use your reaction to impose disadvantage on the attack roll. You must be wielding a shield.' },
+  'Two-Weapon Fighting': { summary: 'When you fight with two weapons, you can add your ability modifier to the damage of the second attack.' },
+};
+
 WASD.classData = {
   Barbarian: {
     // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
     resources: [{ id: 'rage', name: 'Rage', table: [2, 2, 3, 3, 3, 4, 4, 4, 4, 4], recharge: 'long' }],
     hitDie: 12,
     saves: ['str', 'con'],
+    skillChoice: { count: 2, from: ['Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'] },
     blurb: 'A fierce warrior who fights in a rage. Huge hit points, tough without armor.',
     suggested: { str: 15, con: 14, dex: 13, wis: 12, cha: 10, int: 8 },
     start: {
@@ -77,6 +94,7 @@ WASD.classData = {
       suggested: { cantrips: ['Vicious Mockery', 'Light'], spells: ['Healing Word', 'Charm Person', 'Faerie Fire', 'Thunderwave'] } },
     hitDie: 8,
     saves: ['dex', 'cha'],
+    skillChoice: { count: 3, from: null }, // any skill
     blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
     suggested: { cha: 15, dex: 14, con: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -131,6 +149,7 @@ WASD.classData = {
       suggested: { cantrips: ['Sacred Flame', 'Guidance', 'Spare the Dying'], spells: ['Guiding Bolt', 'Healing Word', 'Shield of Faith', 'Command'] } },
     hitDie: 8,
     saves: ['wis', 'cha'],
+    skillChoice: { count: 2, from: ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'] },
     blurb: 'A divine spellcaster. Heals allies and wears armor. Life Domain.',
     suggested: { wis: 15, con: 14, str: 13, dex: 12, cha: 10, int: 8 },
     start: {
@@ -187,6 +206,7 @@ WASD.classData = {
       suggested: { cantrips: ['Produce Flame', 'Guidance'], spells: ['Cure Wounds', 'Entangle', 'Faerie Fire', 'Thunderwave'] } },
     hitDie: 8,
     saves: ['int', 'wis'],
+    skillChoice: { count: 2, from: ['Arcana', 'Animal Handling', 'Insight', 'Medicine', 'Nature', 'Perception', 'Religion', 'Survival'] },
     blurb: 'A priest of nature. Casts with Wisdom and can take the shape of beasts.',
     suggested: { wis: 15, con: 14, dex: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -232,6 +252,7 @@ WASD.classData = {
       { id: 'indomitable', name: 'Indomitable', from: 9, uses: 1, recharge: 'long' }],
     hitDie: 10,
     saves: ['str', 'con'],
+    skillChoice: { count: 2, from: ['Acrobatics', 'Animal Handling', 'Athletics', 'History', 'Insight', 'Intimidation', 'Perception', 'Survival'] },
     blurb: 'A trained warrior. Heavy armor, strong weapons, hard to take down.',
     suggested: { str: 15, con: 14, dex: 13, wis: 12, cha: 10, int: 8 },
     start: {
@@ -240,9 +261,10 @@ WASD.classData = {
       skills: { Athletics: 'proficient', Perception: 'proficient' },
     },
     asi: [4, 6, 8],
+    fightingStyle: { from: 1, options: ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'] },
     features: {
       1: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling, Great Weapon Fighting, Protection or Two-Weapon Fighting. Not applied automatically yet.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling, Great Weapon Fighting, Protection or Two-Weapon Fighting. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
         { name: 'Second Wind', summary: 'Use a bonus action to regain 1d10 + fighter level HP. Then you need a short or long rest to use it again.' },
       ],
       2: [{ name: 'Action Surge', summary: 'On your turn, take one additional action. Once per short or long rest.' }],
@@ -254,11 +276,12 @@ WASD.classData = {
       title: 'Martial Archetype',
       name: 'Champion',
       critOn: { level: 3, roll: 19 }, // Improved Critical: weapon attacks crit on 19 or 20
+      extraFightingStyle: 10,         // Additional Fighting Style
       halfProf: { level: 7, roundUp: true, abilities: ['str', 'dex', 'con'] }, // Remarkable Athlete
       features: {
         3: [{ name: 'Improved Critical', summary: 'Your weapon attacks score a critical hit on a roll of 19 or 20.' }],
         7: [{ name: 'Remarkable Athlete', summary: 'Add half your proficiency bonus (round up) to Strength, Dexterity and Constitution checks that don’t already use it. Running long jumps go farther by your Strength modifier in feet.' }],
-        10: [{ name: 'Additional Fighting Style', summary: 'Choose a second Fighting Style option.' }],
+        10: [{ name: 'Additional Fighting Style', summary: 'Choose a second Fighting Style option. Choose it on the Features card.' }],
       },
     },
   },
@@ -268,6 +291,7 @@ WASD.classData = {
     resources: [{ id: 'ki', name: 'Ki points', from: 2, levelPool: true, pool: true, recharge: 'short' }],
     hitDie: 8,
     saves: ['str', 'dex'],
+    skillChoice: { count: 2, from: ['Acrobatics', 'Athletics', 'History', 'Insight', 'Religion', 'Stealth'] },
     blurb: 'A martial artist. Fast, hard to hit without armor, strikes with fists and ki.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -282,7 +306,8 @@ WASD.classData = {
       'Ki points': [null, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       'Unarmored Movement': [null, '+10 ft', '+10 ft', '+10 ft', '+10 ft', '+15 ft', '+15 ft', '+15 ft', '+15 ft', '+20 ft'],
     },
-    speedBonus: { values: [0, 10, 10, 10, 10, 15, 15, 15, 15, 20], needs: 'noArmor', name: 'Unarmored Movement' },
+    speedBonus: { values: [0, 10, 10, 10, 10, 15, 15, 15, 15, 20], needs: 'noArmor', name: 'Unarmored Movement' }, // no armor and no shield
+    unarmoredNoShield: true, // Unarmored Defense and Unarmored Movement only work without a shield
     features: {
       1: [
         { name: 'Unarmored Defense', summary: 'Without armor or a shield, your AC is 10 + Dexterity modifier + Wisdom modifier.' },
@@ -327,6 +352,7 @@ WASD.classData = {
     casting: { ability: 'cha', type: 'half', from: 2, cantrips: null, prepared: 'halfLevel' },
     hitDie: 10,
     saves: ['wis', 'cha'],
+    skillChoice: { count: 2, from: ['Athletics', 'Insight', 'Intimidation', 'Medicine', 'Persuasion', 'Religion'] },
     blurb: 'A holy knight bound by an oath. Heavy armor, healing hands and smiting strikes.',
     suggested: { str: 15, cha: 14, con: 13, wis: 12, dex: 10, int: 8 },
     start: {
@@ -339,13 +365,14 @@ WASD.classData = {
     track: {
       'Lay on Hands pool (hit points)': [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
     },
+    fightingStyle: { from: 2, options: ['Defense', 'Dueling', 'Great Weapon Fighting', 'Protection'] },
     features: {
       1: [
         { name: 'Divine Sense', summary: 'Action: until the end of your next turn, sense celestials, fiends and undead within 60 feet that aren’t behind total cover, and consecrated or desecrated places. Uses: 1 + your Charisma modifier per long rest.' },
         { name: 'Lay on Hands', summary: 'Action: touch a creature to restore hit points from your pool (five times your paladin level, refilled on a long rest), or spend 5 to cure one disease or poison. Not on undead or constructs.' },
       ],
       2: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Not applied automatically yet.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
         { name: 'Spellcasting', summary: 'Cast paladin spells using Charisma; prepare them each day. (Spell slots and spells come in the spellcasting update.)' },
         { name: 'Divine Smite', summary: 'When you hit with a melee weapon attack, spend a spell slot for extra radiant damage: 2d8 for a 1st-level slot, +1d8 per slot level above 1st (up to 5d8), +1d8 against undead or fiends.' },
       ],
@@ -376,6 +403,7 @@ WASD.classData = {
     casting: { ability: 'wis', type: 'half', from: 2, cantrips: null, known: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6] },
     hitDie: 10,
     saves: ['str', 'dex'],
+    skillChoice: { count: 3, from: ['Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'] },
     blurb: 'A hunter and tracker of the wilds. Skilled with bows, later casts nature spells.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -384,13 +412,14 @@ WASD.classData = {
       skills: { Perception: 'proficient', Stealth: 'proficient', Survival: 'proficient' },
     },
     asi: [4, 8],
+    fightingStyle: { from: 2, options: ['Archery', 'Defense', 'Dueling', 'Two-Weapon Fighting'] },
     features: {
       1: [
         { name: 'Favored Enemy', summary: 'Choose a type of enemy (or two kinds of humanoid): advantage on Survival checks to track them and on Intelligence checks to recall information about them, and you learn one of their languages.' },
         { name: 'Natural Explorer', summary: 'Choose a favored terrain. There your proficiency bonus is doubled on Intelligence and Wisdom checks about it with a skill you’re proficient in. You aren’t slowed by difficult terrain, can’t get lost by nonmagical means, and travel, forage and track better.' },
       ],
       2: [
-        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Not applied automatically yet.' },
+        { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Choose it on the Features card. Archery and Defense are added to your numbers for you.' },
         { name: 'Spellcasting', summary: 'Cast ranger spells you know, using Wisdom. (Spell slots and spells come in the spellcasting update.)' },
       ],
       3: [{ name: 'Primeval Awareness', summary: 'Action and a ranger spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends or undead are within 1 mile (6 in favored terrain).' }],
@@ -416,6 +445,7 @@ WASD.classData = {
   Rogue: {
     hitDie: 8,
     saves: ['dex', 'int'],
+    skillChoice: { count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'], expertise: 2 },
     blurb: 'A sneaky expert. Skills, stealth and big hits with Sneak Attack.',
     suggested: { dex: 15, con: 14, wis: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -460,6 +490,7 @@ WASD.classData = {
       suggested: { cantrips: ['Fire Bolt', 'Ray of Frost', 'Light', 'Prestidigitation'], spells: ['Magic Missile', 'Shield'] } },
     hitDie: 6,
     saves: ['con', 'cha'],
+    skillChoice: { count: 2, from: ['Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'] },
     blurb: 'Born with magic in the blood. Casts with Charisma and bends spells with sorcery points.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -503,6 +534,7 @@ WASD.classData = {
       suggested: { cantrips: ['Eldritch Blast', 'Chill Touch'], spells: ['Hellish Rebuke', 'Charm Person'] } },
     hitDie: 8,
     saves: ['wis', 'cha'],
+    skillChoice: { count: 2, from: ['Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'] },
     blurb: 'Gained magic through a pact with a powerful patron. Few spell slots that come back on a short rest.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -546,6 +578,7 @@ WASD.classData = {
       suggested: { cantrips: ['Fire Bolt', 'Mage Hand', 'Minor Illusion'], spells: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Detect Magic'], prepared: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep'] } },
     hitDie: 6,
     saves: ['int', 'wis'],
+    skillChoice: { count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Medicine', 'Religion'] },
     blurb: 'A scholar of magic. Fragile, but casts powerful spells from a spellbook.',
     suggested: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 },
     start: {
@@ -768,6 +801,8 @@ WASD.raceData = {
     subraces: [],
   },
   Tiefling: {
+    // Infernal Legacy: the thaumaturgy cantrip is always known (Charisma), not counted against class cantrips.
+    cantrips: ['Thaumaturgy'], spellAbility: 'cha', spellSource: 'Infernal Legacy',
     resources: [{ id: 'rebuke', name: 'Hellish rebuke (Infernal Legacy)', from: 3, uses: 1, recharge: 'long' },
       { id: 'darkness', name: 'Darkness (Infernal Legacy)', from: 5, uses: 1, recharge: 'long' }],
     bonuses: { int: 1, cha: 2 },

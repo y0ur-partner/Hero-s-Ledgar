@@ -11,7 +11,7 @@
 (function (WASD) {
   'use strict';
 
-  const EQUIPPABLE = ['armor', 'weapon', 'accessory'];
+  const EQUIPPABLE = ['armor', 'shield', 'weapon', 'accessory'];
   const COINS = [
     { key: 'pp', name: 'Platinum' },
     { key: 'gp', name: 'Gold' },
@@ -63,6 +63,16 @@
     WASD.updateCharacter((raw) => { findItem(raw, id).qty -= 1; });
     WASD.announce(`${item.name}: used one. ${findItem(WASD.raw, id).qty} left.`);
   };
+  // A shield (2014 rules, SRD 5.1): +2 AC while you wield it, on top of armor. Added unequipped.
+  WASD.actions['shield-add'] = () => {
+    if (WASD.raw.equipment.items.some((i) => i.kind === 'shield')) return;
+    WASD.updateCharacter((raw) => {
+      raw.equipment.items.push({ id: 'shield', name: 'Shield', kind: 'shield', qty: 1, equipped: false, modifiers: [{ stat: 'ac', value: 2 }] });
+    });
+    WASD.announce('Shield added to your items. Press Equip to wield it for +2 AC.');
+    const btn = document.getElementById('equip-shield');
+    if (btn) btn.focus(); // the Add button is gone now
+  };
   WASD.actions['item-add'] = (el) => {
     const id = el.dataset.item;
     WASD.updateCharacter((raw) => { findItem(raw, id).qty += 1; });
@@ -108,6 +118,8 @@
       const items = `
         <p class="hint">Only equipped items count toward your stats.</p>
         ${group('Armor', e.items.filter((i) => i.kind === 'armor'))}
+        ${group('Shield', e.items.filter((i) => i.kind === 'shield'))}
+        ${e.items.some((i) => i.kind === 'shield') ? '' : `<div class="button-row"><button type="button" class="btn btn--small" id="shield-add" data-action="shield-add">Add a shield (+2 AC)</button></div>`}
         ${group('Weapons', e.items.filter((i) => i.kind === 'weapon'))}
         ${group('Accessories', e.items.filter((i) => i.kind === 'accessory'))}
         ${group('Gear', gear)}`;
