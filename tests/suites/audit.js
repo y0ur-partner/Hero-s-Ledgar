@@ -111,6 +111,7 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       // Identity with Level history, and the restore confirm
       WASD.saveSnapshot(); WASD.updateCharacter((r) => { r.identity.level = 5; });
       location.hash = '#/card/identity'; await tick(150); await audit(S('identity-history'));
+      await click('#edit-details'); await audit(S('edit-details')); await click('#wizard-cancel');
       await click('#restore-level-4'); await audit(S('confirm-restore')); await click('#confirm-no');
       location.hash = '#/'; await tick(150);
       // No character: start screen, then every tutorial step
@@ -135,6 +136,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await audit(S('levelup-asi'));
       await click('#wizard-cancel');
       WASD.addCharacter(mk('Barbarian')); location.hash = '#/card/features'; await tick(150); await audit(S('features-class-table'));
+      const monk = mk('Monk'); monk.identity.level = 5; monk.combat.conditions = ['prone']; WASD.addCharacter(monk);
+      location.hash = '#/card/combat'; await tick(150); $('#conditions-all').open = true; await tick(); await audit(S('combat-resources-conditions-open'));
       location.hash = '#/'; await tick(150);
       // Spells: a Wizard's card (concentration, last roll), Change spells, and the Cast dialog
       const wiz = mk('Wizard'); wiz.identity.level = 3; WASD.addCharacter(wiz); location.hash = '#/card/spellcasting'; await tick(150);

@@ -20,7 +20,7 @@ WASD tests using: /c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
   ok    combat                                     55 checks
   ok    wizards                                    72 checks
   ...
-ALL PASSED (590 checks)
+ALL PASSED (618 checks)
 ```
 
 When something breaks, you see the failing checks and where the full log is:
@@ -56,7 +56,7 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `extra` | Rules math against hand-worked examples (Fighter Hill Dwarf, Cleric Lightfoot Halfling, Rogue High Elf, Human Wizard, Hill Dwarf Level Up), SRD cantrips and Life Domain, Quick Page order, header stat choice, browser Back, a real page reload | quick |
 | `saved-data` | Old-format, corrupt and unknown saved data must never break the app; a character saved by the one-character version moves into the Characters list | quick |
 | `layout` | 320, 360 and 640px wide, with and without Large text: nothing may scroll sideways | quick |
-| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 348 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog and a spellcaster's card | all |
+| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 360 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog and a spellcaster's card | all |
 | `monkey` | Random testing: 1,200 random keyboard-user actions per run, checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
 
 Run one or a few suites by name: `bash tests/run.sh combat layout`.

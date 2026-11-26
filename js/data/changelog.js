@@ -4,6 +4,16 @@
  */
 WASD.changelog = [
   {
+    date: '2026-11-26',
+    title: 'Resources, tidier conditions, offline use',
+    items: [
+      'Resources on the Combat card: Rage, Bardic Inspiration, Channel Divinity, Wild Shape, Second Wind, Action Surge, Ki points, Lay on Hands, Sorcery points, Breath Weapon and more, with uses left. Short and long rests refill the right ones.',
+      'Conditions take less room: active ones are listed with Remove, add one from a list, and the full list is under "Show all conditions".',
+      'Edit your character’s name, background, alignment, experience, traits and backstory (Identity card).',
+      'Works offline after one visit, and can be added to a tablet or phone home screen (see Help).',
+    ],
+  },
+  {
     date: '2026-11-25',
     title: 'Spellcasting',
     items: [

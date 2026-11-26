@@ -10,6 +10,77 @@
 (function (WASD) {
   'use strict';
 
+  // ---------- Edit details: name, background, alignment, experience, traits, backstory ----------
+  const TEXT_FIELDS = [
+    { key: 'name', label: 'Name', max: 40, required: true },
+    { key: 'background', label: 'Background', max: 60 },
+    { key: 'alignment', label: 'Alignment', max: 40 },
+  ];
+  const TRAITS = [
+    { key: 'personality', label: 'Personality traits' },
+    { key: 'ideal', label: 'Ideals' },
+    { key: 'bond', label: 'Bonds' },
+    { key: 'flaw', label: 'Flaws' },
+  ];
+  const BAD = /[<>`]/; // the same rule as Import: these characters are never needed in a character
+  WASD.actions['edit-details'] = (el) => {
+    const raw = WASD.raw;
+    const t = raw.traits || {};
+    const initial = {
+      name: raw.identity.name, background: raw.identity.background, alignment: raw.identity.alignment,
+      experience: String(raw.identity.experience || 0), backstory: raw.backstory || '',
+      personality: t.personality || '', ideal: t.ideal || '', bond: t.bond || '', flaw: t.flaw || '',
+    };
+    const input = (f, x) => `
+      <div class="field">
+        <label for="detail-${x.key}">${x.label}</label>
+        <input class="input" type="text" id="detail-${x.key}" name="${x.key}" maxlength="${x.max}" autocomplete="off" value="${WASD.esc(f[x.key] || '')}">
+      </div>`;
+    const area = (f, key, label, rows, max) => `
+      <div class="field">
+        <label for="detail-${key}">${label}</label>
+        <textarea class="input" id="detail-${key}" name="${key}" rows="${rows}" maxlength="${max}">${WASD.esc(f[key] || '')}</textarea>
+      </div>`;
+    WASD.wizard.open({
+      title: `Edit details: ${raw.identity.name}`,
+      finishLabel: 'Save details',
+      opener: el,
+      initial,
+      steps: [{
+        title: 'Details',
+        render: ({ fields: f }) => `
+          ${TEXT_FIELDS.map((x) => input(f, x)).join('')}
+          <div class="field field--narrow">
+            <label for="detail-experience">Experience points</label>
+            <input class="input" type="number" inputmode="numeric" min="0" max="355000" step="1" id="detail-experience" name="experience" value="${WASD.esc(f.experience)}">
+          </div>
+          ${TRAITS.map((x) => area(f, x.key, x.label, 2, 500)).join('')}
+          ${area(f, 'backstory', 'Backstory', 6, 4000)}
+          <p class="hint">Level, class, race and ability scores change through Level Up and the rules, not here.</p>`,
+        validate({ fields: f }) {
+          if (!String(f.name || '').trim()) return { message: 'Enter a name.', field: 'detail-name' };
+          const xp = String(f.experience || '').trim();
+          if (!/^\d+$/.test(xp) || Number(xp) > 355000) return { message: 'Experience must be a whole number from 0 to 355,000.', field: 'detail-experience' };
+          const bad = ['name', 'background', 'alignment', 'personality', 'ideal', 'bond', 'flaw', 'backstory'].find((k) => BAD.test(f[k] || ''));
+          if (bad) return { message: 'Please leave out the characters < > and `.', field: `detail-${bad}` };
+          return null;
+        },
+      }],
+      onFinish({ fields: f }) {
+        WASD.updateCharacter((r) => {
+          r.identity.name = String(f.name).trim();
+          r.identity.background = String(f.background || '').trim() || 'Not chosen yet';
+          r.identity.alignment = String(f.alignment || '').trim() || 'Not chosen yet';
+          r.identity.experience = Number(f.experience);
+          r.traits = { personality: f.personality || '', ideal: f.ideal || '', bond: f.bond || '', flaw: f.flaw || '' };
+          r.backstory = f.backstory || '';
+        });
+        WASD.announce(`Details saved for ${WASD.raw.identity.name}.`);
+      },
+      onCancel() { WASD.announce('Details not changed.'); },
+    });
+  };
+
   WASD.actions['restore-level'] = async (el) => {
     const level = Number(el.dataset.level);
     const ch = WASD.character;
@@ -60,6 +131,9 @@
           <div><dt>Alignment</dt><dd>${esc(id.alignment)}</dd></div>
           <div><dt>Experience</dt><dd>${id.experience} XP</dd></div>
         </dl>
+        <div class="button-row">
+          <button type="button" class="btn btn--small" id="edit-details" data-action="edit-details" aria-haspopup="dialog">Edit details</button>
+        </div>
         <${h}>Level history</${h}>
         ${history.length
           ? `<p class="hint">Each Level Up saves the level before it. Restore one to go back; the level you leave is kept.</p><ul class="item-list">${rows}</ul>`

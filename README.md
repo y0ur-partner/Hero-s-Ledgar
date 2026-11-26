@@ -11,6 +11,8 @@ reorder cards. The visual order is also the screen-reader reading order.
 > Also: 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
 > Since 2026-11-25: no built-in character (start screen, tutorial on first visit, Help page with "What's new"),
 > a Characters page (several characters, export/import, backup) and Level history (restore an earlier level).
+> Works offline after one visit (service worker `sw.js`, `manifest.webmanifest`; https only, e.g. GitHub Pages) and can be installed on a phone or tablet.
+> Resources (Rage, Ki, Second Wind...), condensed conditions, Edit details.
 > Spellcasting: every SRD spell from cantrips to 5th level (SRD text), spell slots for every caster, choosing and preparing spells,
 > casting with attack, save, damage and healing rolls, and concentration.
 > Since 2026-11-25 also: all 12 SRD classes to level 10 with subclasses and Ability Score Improvements, click-to-roll checks, rolled or typed ability scores, Parchment recolor and a Volcanic theme.

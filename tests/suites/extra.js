@@ -114,6 +114,16 @@ const phase = sessionStorage.getItem('phase') || 'one';
       ok(tiles()[1].startsWith('Hit points') && $('#header-stat-1').value === 'hp', 'default button restores Level, HP, AC');
       await click('#theme-parchment'); await click('#close-settings');
 
+      // --- Offline: every file the service worker saves must exist (a missing one breaks the offline save) ---
+      const get = (path) => { try { const x = new XMLHttpRequest(); x.open('GET', '../../' + path, false); x.send(); return x.status === 0 || x.status === 200 ? x.responseText : null; } catch (e) { return null; } };
+      const sw = get('sw.js') || '';
+      const extraFiles = (sw.match(/const EXTRA = \[([\s\S]*?)\];/) || ['', ''])[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1)).filter((x) => x !== './');
+      const pageFiles = [...(get('index.html') || '').matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+      const missing = extraFiles.concat(pageFiles).filter((f) => !get(f));
+      ok(sw && extraFiles.length >= 8 && pageFiles.length > 20 && !missing.length, `offline files all exist (${extraFiles.length + pageFiles.length} checked): ${missing.join(', ')}`);
+      const manifest = JSON.parse(get('manifest.webmanifest') || '{}');
+      ok(manifest.name === "Hero's Ledger" && manifest.icons.every((i) => get(i.src)), 'manifest names the app and its icons exist');
+
       // --- Persistence: change things, then really reload the page ---
       WASD.updateCharacter((r) => { r.combat.hp.current = 9; });
       document.documentElement.setAttribute('data-theme', 'forest');

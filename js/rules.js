@@ -267,6 +267,22 @@
 
     // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
     const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
+    // Limited-use features (Rage, Ki points, Second Wind, Breath Weapon...): from the class,
+    // subclass and race data, with the maximum at this level and the uses left.
+    const raceDef = WASD.raceData && WASD.raceData[split.race];
+    const resDefs = [...((cd && cd.resources) || []), ...((sub && sub.resources) || []), ...((raceDef && raceDef.resources) || [])];
+    const usedMap = raw.combat.resourcesUsed || {};
+    const resources = resDefs.filter((d) => level >= (d.from || 1)).map((d) => {
+      let max;
+      if (d.table) max = d.table[Math.min(level, d.table.length) - 1] || 0;
+      else if (d.perLevel) max = d.perLevel * level;
+      else if (d.levelPool) max = level;
+      else if (d.ability) max = Math.max(d.min || 1, mods[d.ability] + (d.plus || 0));
+      else max = d.uses || 1;
+      const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
+      const recharge = d.recharge === 'short' || (d.shortFrom && level >= d.shortFrom) ? 'short' : 'long';
+      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, note: d.note || '' };
+    }).filter((x) => x.max > 0);
     const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
     const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
     // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor).
@@ -306,6 +322,7 @@
         conditions,
         exhaustion,
         critOn, // a d20 roll to hit of this or higher is a critical hit
+        resources, // [{ id, name, max, used, left, pool, unit, recharge: 'short'|'long', note }]
         attacks,
       },
       abilities,

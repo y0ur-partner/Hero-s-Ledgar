@@ -184,8 +184,8 @@
   /*
    * Checking a character file someone imports. The file is untrusted, so
    * before it is used:
-   *   - no text anywhere may contain < > " or ` (nothing in a character needs
-   *     them, and that rules out HTML injection wherever a value is drawn);
+   *   - no text anywhere may contain < > or ` (nothing in a character needs
+   *     them; with every value escaped when drawn, that rules out HTML injection);
    *   - the key numbers must be sensible whole numbers;
    *   - it must be our saved shape (schema) and work with the rules engine.
    * Accepts one character ({ character, history }), a backup of several
@@ -194,7 +194,7 @@
    */
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   function unsafeText(value) {
-    if (typeof value === 'string') return /[<>"`]/.test(value);
+    if (typeof value === 'string') return /[<>`]/.test(value);
     if (Array.isArray(value)) return value.some(unsafeText);
     if (value && typeof value === 'object') return Object.keys(value).some((k) => unsafeText(k) || unsafeText(value[k]));
     return false;
@@ -218,7 +218,7 @@
     let data;
     try { data = JSON.parse(text); } catch (e) { return { error: 'This file is not a character file (it is not valid JSON).' }; }
     if (!data || typeof data !== 'object') return { error: 'This file does not contain a character.' };
-    if (unsafeText(data)) return { error: 'This file contains characters that are not allowed (< > " or `).' };
+    if (unsafeText(data)) return { error: 'This file contains characters that are not allowed (< > or `).' };
     let list;
     if (Array.isArray(data.characters)) list = data.characters;
     else if (data.character) list = [data];

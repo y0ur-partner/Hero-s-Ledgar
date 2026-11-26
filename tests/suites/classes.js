@@ -218,6 +218,54 @@ async function levelUp(asi) {
     make('Bard'); await tick();
     ok(ch().spellcasting.cantripsChosen === 2 && ch().spellcasting.spellsChosen === 4 && /Vicious Mockery/.test($('#card-view-body').textContent), 'a new Bard starts with suggested spells (2 cantrips, 4 spells)');
     location.hash = '#/'; await tick(150);
+
+    // ---------- Resources (limited uses), worked out by hand ----------
+    const res = (id) => ch().combat.resources.find((x) => x.id === id);
+    const setLevel = async (n) => { WASD.updateCharacter((r) => { r.identity.level = n; }); await tick(); };
+    location.hash = '#/card/combat'; await tick(150);
+    make('Fighter'); await tick();
+    ok(ch().combat.resources.map((x) => `${x.name} ${x.left}/${x.max} ${x.recharge}`).join() === 'Second Wind 1/1 short', 'Fighter 1: Second Wind 1 of 1, short rest');
+    await click('#res-use-secondwind');
+    ok(res('secondwind').left === 0 && /Used Second Wind\. 0 of 1 left/.test(status()) && $('#res-use-secondwind').getAttribute('aria-disabled') === 'true', 'Use: 0 left, Use disabled');
+    await click('#short-rest');
+    ok(res('secondwind').left === 1 && /Back: Second Wind/.test(status()), 'Short rest brings it back: ' + status());
+    await setLevel(9);
+    ok(['secondwind', 'actionsurge', 'indomitable'].every((id) => res(id)) && res('indomitable').recharge === 'long', 'Fighter 9: Second Wind, Action Surge, Indomitable (long rest)');
+
+    // Barbarian 3: Rage 3 per long rest; a short rest doesn't bring it back.
+    make('Barbarian'); await tick(); await setLevel(3);
+    await click('#res-use-rage'); await click('#res-use-rage');
+    ok(res('rage').left === 1 && /1 of 3/.test($('#res-use-rage').closest('li').textContent), 'Rage: 1 of 3 left, shown in words');
+    await click('#short-rest');
+    ok(res('rage').left === 1, 'short rest: Rage stays at 1');
+    await click('#long-rest'); await click('#confirm-yes'); await tick(150);
+    ok(res('rage').left === 3, 'long rest: Rage back to 3');
+
+    // Monk 5: Ki pool of 5 (= level), short rest.
+    make('Monk'); await tick(); await setLevel(5);
+    const kiAmt = $('#res-amount-ki'); kiAmt.value = '3'; kiAmt.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#res-spend-ki');
+    ok(res('ki').left === 2 && /Spent 3 Ki points\. 2 of 5 left/.test(status()), 'spend 3 ki: ' + status());
+    await click('#res-spend-ki');
+    ok(res('ki').left === 2 && /Only 2 left for Ki points/.test(status()), 'can\'t spend more than is left');
+    const kiAmt2 = $('#res-amount-ki'); kiAmt2.value = '1'; kiAmt2.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#res-restore-ki');
+    ok(res('ki').left === 3, 'regain 1 ki');
+    await click('#short-rest');
+    ok(res('ki').left === 5 && /Back: Ki points/.test(status()), 'short rest: all ki back');
+
+    // Paladin 2: Lay on Hands 5 x 2 = 10 hit points; Divine Sense 1 + Cha 2 = 3.
+    make('Paladin'); await tick(); await setLevel(2);
+    ok(res('layonhands').max === 10 && res('layonhands').unit === 'hit points' && res('divinesense').max === 3 && !res('channel'), 'Paladin 2: Lay on Hands 10, Divine Sense 3, no Channel Divinity until 3');
+    // Bard: Bardic Inspiration = Cha 3 (Human Cha 16); long rest until 5th level, then short.
+    make('Bard'); await tick(); await setLevel(4);
+    ok(res('inspiration').max === 3 && res('inspiration').recharge === 'long', 'Bard 4: Bardic Inspiration 3, long rest');
+    await setLevel(5);
+    ok(res('inspiration').recharge === 'short', 'Bard 5: Font of Inspiration, short rest');
+    // Race resources.
+    WASD.addCharacter(WASD.newCharacter.build({ charName: 'Drake', className: 'Fighter', race: 'Dragonborn', ancestry: 'red', ...Object.fromEntries(Object.entries(WASD.classData.Fighter.suggested).map(([k, v]) => ['score-' + k, String(v)])) })); await tick();
+    ok(res('breath') && res('breath').recharge === 'short' && res('secondwind'), 'Dragonborn: Breath Weapon (short rest) next to Second Wind');
+    location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

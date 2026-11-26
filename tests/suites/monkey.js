@@ -11,12 +11,14 @@ const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return see
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const VALUES = ['', '0', '1', '1', '5', '8', '30', '999', '1000', '-3', 'abc', '2.5', ' 7 '];
 
-const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.closest('[hidden]') && !el.closest('dialog:not([open])');
+// Content inside a closed <details> still reports a size in Chrome, but a user can't reach it.
+const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.closest('[hidden]') && !el.closest('dialog:not([open])')
+  && !(el.tagName !== 'SUMMARY' && el.closest('details') && !el.closest('details').open);
 function candidates() {
   const dlg = document.querySelector('dialog[open]');
   const scope = dlg || document;
   // Export would save a real file on every click, and a file picker can't be driven here (import is tested in extra.js).
-  return [...scope.querySelectorAll('button, a[href^="#/"], input, select')].filter((el) => visible(el) && !(dlg === null && el.closest('dialog'))
+  return [...scope.querySelectorAll('button, a[href^="#/"], input, select, summary')].filter((el) => visible(el) && !(dlg === null && el.closest('dialog'))
     && !['export-character', 'char-export', 'export-all'].includes(el.dataset.action || el.id) && el.type !== 'file');
 }
 
@@ -80,7 +82,11 @@ function checkPage(lastEl) {
   const dlg = document.querySelector('dialog[open]');
   const a = document.activeElement;
   if (dlg && !dlg.contains(a)) fail('focus-outside-open-dialog', a && describe(a));
-  if (!dlg && (!a || a === document.body)) fail('focus-lost-to-body', 'after ' + (lastEl ? describe(lastEl) : '?'));
+  if (!dlg && (!a || a === document.body)) {
+    const again = lastEl && lastEl.id ? document.getElementById(lastEl.id) : null;
+    const det = again && again.closest('details');
+    fail('focus-lost-to-body', 'after ' + (lastEl ? describe(lastEl) : '?') + (lastEl && lastEl.id ? ` (now ${again ? 'present' : 'gone'}${det ? `, in details open=${det.open}` : ''}${again && again.closest('[hidden]') ? ', in hidden' : ''})` : ''));
+  }
   const d = document.documentElement;
   if (d.scrollWidth > d.clientWidth + 1) fail('horizontal-scroll', d.scrollWidth + '>' + d.clientWidth);
   if (document.querySelectorAll('dialog[open]').length > 1) fail('two-dialogs-open', '');

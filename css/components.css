@@ -292,3 +292,23 @@
 .spell-facts dd { margin: 0; }
 .spell-row__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .concentration { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* ---- Condensed conditions ---- */
+.condition-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.condition-item > span { flex: 1 1 14rem; }
+.condition-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); }
+.condition-controls .field { flex: 1 1 12rem; }
+.condition-add { display: flex; gap: var(--space-2); }
+.condition-add .input { flex: 1; min-width: 0; }
+.condition-all summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--color-accent); font-weight: 700; }
+
+/* ---- Resources (Rage, Ki points, Second Wind...) ---- */
+.resource-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); }
+.resource-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); }
+.resource-row__info { flex: 1 1 12rem; }
+.resource-row__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.input--narrow { width: 5rem; }
+
+/* Multi-line text (Edit details) */
+textarea.input { min-height: 0; height: auto; resize: vertical; font: inherit; line-height: 1.5; }

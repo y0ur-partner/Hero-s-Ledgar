@@ -164,7 +164,16 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     // ---------------- Conditions and exhaustion ----------------
     WASD.resetCharacter(); await tick();
     location.hash = '#/card/combat'; await tick(150);
+    // Condensed: nothing active = one line of controls; the full grid is behind "Show all conditions".
+    ok(!$('#conditions-all').open && /No conditions/.test($('#card-view-body').textContent), 'conditions start condensed');
+    const pickEl = $('#condition-pick'); pickEl.value = 'prone'; pickEl.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#condition-add');
+    ok(WASD.raw.combat.conditions.join() === 'prone' && $('#cond-remove-prone') && ![...$('#condition-pick').options].some((o) => o.value === 'prone'), 'Add a condition: Prone listed with Remove, gone from the dropdown');
+    await click('#cond-remove-prone');
+    ok(!WASD.raw.combat.conditions.length && /Prone off/.test(status()) && document.activeElement.id === 'condition-pick', 'Remove: focus moves to Add a condition');
+    $('#conditions-all').open = true; await tick();
     await click('#cond-poisoned');
+    ok($('#conditions-all').open, 'Show all conditions stays open after a change');
     ok(WASD.raw.combat.conditions.join() === 'poisoned' && /Poisoned on\. Disadvantage on attack rolls and ability checks/.test(status()), 'poisoned on: ' + status());
     ok($('#cond-poisoned').checked && /Poisoned:/.test($('.condition-active').textContent), 'listed as active with its reminder');
     ok(document.activeElement.id === 'cond-poisoned', 'focus stays on the checkbox');
@@ -178,6 +187,14 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     ok(/Poisoned, Exhaustion 2/.test($('#card-combat-toggle .card__summary').textContent), 'hub summary lists conditions');
     await click('#long-rest'); await click('#confirm-yes'); await tick(120);
     ok(WASD.raw.combat.exhaustion === 1 && WASD.character.combat.speed === 30, 'long rest lowers exhaustion by 1 (speed back to 30)');
+    // On the hub too (the monkey found focus lost here): focus + click a box inside the open disclosure.
+    location.hash = '#/'; await tick(150);
+    $('#conditions-all').open = true; await tick();
+    $('#cond-stunned').focus(); $('#cond-stunned').click(); await tick(120);
+    ok(document.activeElement && document.activeElement.id === 'cond-stunned', 'hub: focus stays on the checkbox (' + (document.activeElement && (document.activeElement.id || document.activeElement.tagName)) + ', open=' + $('#conditions-all').open + ')');
+    $('#cond-stunned').click(); await tick(120);
+    $('#conditions-all').open = false; await tick();
+
 
     // ---------------- Full width card ----------------
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
@@ -246,6 +263,25 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     await click('#char-delete-' + first.id); await click('#confirm-yes'); await tick(150);
     ok(count() === 3 && /Deleted Kira\. 3 characters left/.test(status()), 'delete: ' + status());
 
+    // ---------- Edit details ----------
+    WASD.resetCharacter(); await tick();
+    location.hash = '#/card/identity'; await tick(150);
+    await click('#edit-details');
+    ok($('#wizard-dialog').open && $('#detail-name').value === 'Kira' && $('label[for="detail-backstory"]'), 'Edit details opens with the current values, every field labelled');
+    const setField = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    setField('#detail-name', 'Kira Swift'); setField('#detail-experience', 'lots');
+    await click('#wizard-next');
+    ok(/whole number from 0 to 355,000/.test($('#wizard-error').textContent) && document.activeElement.id === 'detail-experience', 'experience must be a number');
+    setField('#detail-experience', '3000'); setField('#detail-backstory', 'Ran from <the guild>.');
+    await click('#wizard-next');
+    ok(/leave out the characters/.test($('#wizard-error').textContent) && document.activeElement.id === 'detail-backstory', '< > are refused');
+    setField('#detail-backstory', 'She said "never again" and left the guild.'); setField('#detail-flaw', 'Trusts no one.');
+    await click('#wizard-next'); await tick(150);
+    ok(WASD.raw.identity.name === 'Kira Swift' && WASD.raw.identity.experience === 3000 && WASD.raw.traits.flaw === 'Trusts no one.' && /"never again"/.test(WASD.raw.backstory), 'details saved');
+    ok($('#char-name').textContent === 'Kira Swift' && /Details saved for Kira Swift/.test(status()) && document.activeElement.id === 'edit-details', 'header updated, announced, focus back');
+    // A backstory with quotation marks still exports and imports.
+    const quoted = { app: "Hero's Ledger", format: 2, character: JSON.parse(JSON.stringify(WASD.raw)), history: [] };
+    ok(!WASD.checkImport(JSON.stringify(quoted)).error, 'quotation marks are allowed in an imported file');
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

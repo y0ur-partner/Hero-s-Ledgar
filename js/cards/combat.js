@@ -244,12 +244,66 @@
   };
 
   // Short rest: Warlock pact slots come back. Hit dice are spent with "Spend a hit die".
+  // ---------- Resources (Rage, Ki points, Second Wind...) ----------
+  // Uses: Use / Regain one. Pools (Ki, Sorcery points, Lay on Hands): spend or regain an amount.
+  const resUi = {}; // typed amounts per pool, kept across redraws
+  document.addEventListener('wasd:character-replaced', () => { Object.keys(resUi).forEach((k) => delete resUi[k]); });
+  const findRes = (id) => WASD.character.combat.resources.find((x) => x.id === id);
+  function changeResource(id, delta) {
+    const res = findRes(id);
+    if (!res) return;
+    if (delta > 0 && res.left < delta) {
+      WASD.announce(res.left ? `Only ${res.left} left for ${res.name}.` : `No ${res.name} left. ${res.recharge === 'short' ? 'A short or long rest' : 'A long rest'} brings it back.`);
+      return;
+    }
+    if (delta <= 0 && res.used <= 0) { WASD.announce(`${res.name} is already full.`); return; }
+    WASD.updateCharacter((raw) => {
+      raw.combat.resourcesUsed = raw.combat.resourcesUsed || {};
+      raw.combat.resourcesUsed[id] = res.used + delta;
+    });
+    const after = findRes(id);
+    const what = res.pool ? `${delta > 0 ? 'Spent' : 'Regained'} ${Math.abs(delta)} ${res.unit || ''} ${res.name}`.replace(/\s+/g, ' ')
+      : `${delta > 0 ? 'Used' : 'Regained'} ${res.name}`;
+    WASD.announce(`${what}. ${after.left} of ${after.max} left.`);
+  }
+  const amountOf = (id) => {
+    const el = document.getElementById(`res-amount-${id}`);
+    const v = whole(el ? el.value : resUi[id] || '1');
+    return v && v > 0 ? v : null;
+  };
+  WASD.inputs['res-amount'] = (el) => { resUi[el.dataset.res] = el.value; };
+  WASD.actions['res-use'] = (el) => changeResource(el.dataset.res, 1);
+  WASD.actions['res-regain'] = (el) => changeResource(el.dataset.res, -1);
+  WASD.actions['res-spend'] = (el) => {
+    const n = amountOf(el.dataset.res);
+    if (!n) { WASD.announce('Enter a whole number of 1 or more.'); return; }
+    changeResource(el.dataset.res, n);
+  };
+  WASD.actions['res-restore'] = (el) => {
+    const n = amountOf(el.dataset.res);
+    if (!n) { WASD.announce('Enter a whole number of 1 or more.'); return; }
+    changeResource(el.dataset.res, -Math.min(n, findRes(el.dataset.res).used));
+  };
+  /** Refill resources after a rest (inside updateCharacter); returns the names that came back. */
+  function refillResources(raw, kind) {
+    const list = WASD.character.combat.resources.filter((x) => kind === 'long' || x.recharge === 'short');
+    const back = list.filter((x) => x.used > 0).map((x) => x.name);
+    const used = raw.combat.resourcesUsed || {};
+    list.forEach((x) => { delete used[x.id]; });
+    raw.combat.resourcesUsed = used;
+    return back;
+  }
+
   WASD.actions['short-rest'] = () => {
     const sc = WASD.character.spellcasting;
     const pact = sc && sc.slots.find((x) => x.pact);
-    if (pact && pact.used) WASD.updateCharacter((raw) => { WASD.spellSlots.rawSlot(raw, pact.level).used = 0; });
+    let back = [];
+    WASD.updateCharacter((raw) => {
+      if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.level).used = 0;
+      back = refillResources(raw, 'short');
+    });
     const slots = pact ? (pact.used ? ' Pact Magic slots restored.' : ' Pact Magic slots were already full.') : '';
-    WASD.announce(`Short rest finished.${slots} Features that recharge on a short rest (such as Second Wind, Action Surge, Channel Divinity or Ki) are ready again.`);
+    WASD.announce(`Short rest finished.${slots}${back.length ? ` Back: ${back.join(', ')}.` : ''}`);
   };
 
   WASD.actions['long-rest'] = async (el) => {
@@ -276,6 +330,7 @@
       c.hitDiceUsed = Math.max(0, (c.hitDiceUsed || 0) - regain);
       resetSaves(raw);
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
+      refillResources(raw, 'long');
       if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; });
     });
     const c = WASD.character.combat;
@@ -296,6 +351,39 @@
     const c = WASD.character.combat;
     WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
   };
+  // Condensed conditions: active ones listed with Remove; add one from a dropdown + Add button
+  // (adding on change would fire while arrowing through the list); the full checkbox grid is in
+  // a "Show all conditions" disclosure that stays open across redraws.
+  const condUi = { pick: '', allOpen: false };
+  document.addEventListener('wasd:character-replaced', () => { condUi.pick = ''; });
+  WASD.inputs['condition-pick'] = (el) => { condUi.pick = el.value; };
+  document.addEventListener('toggle', (event) => {
+    if (event.target.id === 'conditions-all') condUi.allOpen = event.target.open;
+  }, true);
+  function setCondition(id, on) {
+    const cond = WASD.rules.CONDITIONS.find((x) => x.id === id);
+    WASD.updateCharacter((raw) => {
+      const list = (raw.combat.conditions || []).filter((x) => x !== id);
+      if (on) list.push(id);
+      raw.combat.conditions = list;
+    });
+    const c = WASD.character.combat;
+    WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
+  }
+  WASD.actions['condition-add'] = () => {
+    const el = document.getElementById('condition-pick');
+    const id = el ? el.value : condUi.pick;
+    if (!id) { WASD.announce('Choose a condition to add first.'); if (el) el.focus(); return; }
+    condUi.pick = '';
+    setCondition(id, true);
+  };
+  WASD.actions['condition-remove'] = (el) => {
+    setCondition(el.dataset.condition, false);
+    // The Remove button is gone now: put focus somewhere sensible.
+    const next = document.querySelector('[data-action="condition-remove"]') || document.getElementById('condition-pick');
+    if (next) next.focus();
+  };
+
   WASD.inputs.exhaustion = (el) => {
     const level = Number(el.value);
     WASD.updateCharacter((raw) => { raw.combat.exhaustion = level; });
@@ -460,6 +548,28 @@
 
       // Rests: spend hit dice (short rest) and long rest.
       const level = ch.identity.level;
+      // Resources: counts and recharge in words; the pips only repeat the count.
+      const resRows = c.resources.map((x) => {
+        const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : 'Long rest'}</span>`;
+        const count = `<strong>${x.left} of ${x.max}</strong>${x.unit ? ` ${esc(x.unit)}` : ''} left`;
+        const pips = !x.pool && x.max <= 10 ? ` <span class="pips" aria-hidden="true">${Array.from({ length: x.max }, (_, i) => (i < x.left ? '●' : '○')).join(' ')}</span>` : '';
+        const buttons = x.pool ? `
+            <label class="visually-hidden" for="res-amount-${x.id}">Amount of ${esc(x.name)}</label>
+            <input class="input input--narrow" type="number" inputmode="numeric" min="1" max="${x.max}" step="1" id="res-amount-${x.id}" data-input="res-amount" data-res="${x.id}" value="${esc(resUi[x.id] || '1')}">
+            <button type="button" class="btn btn--small" id="res-spend-${x.id}" data-action="res-spend" data-res="${x.id}" aria-label="Spend ${esc(x.name)}"${x.left ? '' : ' aria-disabled="true"'}>Spend</button>
+            <button type="button" class="btn btn--small" id="res-restore-${x.id}" data-action="res-restore" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>` : `
+            <button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}" aria-label="Use ${esc(x.name)}"${x.left ? '' : ' aria-disabled="true"'}>Use</button>
+            <button type="button" class="btn btn--small" id="res-regain-${x.id}" data-action="res-regain" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>`;
+        return `
+          <li class="resource-row">
+            <span class="resource-row__info"><strong>${esc(x.name)}</strong> ${tag}<br>${count}${pips}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ''}</span>
+            <span class="resource-row__buttons">${buttons}</span>
+          </li>`;
+      }).join('');
+      const resourcesHtml = resRows ? `
+        <${h}>Resources</${h}>
+        <ul class="resource-list">${resRows}</ul>` : '';
+
       const rests = `
         <${h}>Rest</${h}>
         <p>Hit dice: <strong>${c.hitDiceLeft} of ${level}</strong> left (d${c.hitDie})</p>
@@ -474,7 +584,8 @@
       const active = c.conditions.map((id) => rules.CONDITIONS.find((x) => x.id === id));
       const activeList = active.length || c.exhaustion ? `
         <ul class="plain-list plain-list--spaced condition-active">
-          ${active.map((x) => `<li><strong>${esc(x.name)}:</strong> ${esc(x.summary)}</li>`).join('')}
+          ${active.map((x) => `<li class="condition-item"><span><strong>${esc(x.name)}:</strong> ${esc(x.summary)}</span>
+            <button type="button" class="btn btn--small" id="cond-remove-${x.id}" data-action="condition-remove" data-condition="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button></li>`).join('')}
           ${c.exhaustion ? `<li><strong>Exhaustion ${c.exhaustion}:</strong> ${esc(rules.EXHAUSTION.slice(1, c.exhaustion + 1).join('; '))}.</li>` : ''}
         </ul>` : '<p class="muted">No conditions.</p>';
       const boxes = rules.CONDITIONS.map((x) => `
@@ -483,18 +594,32 @@
           <label for="cond-${x.id}">${esc(x.name)}</label>
         </div>`).join('');
       const exOpts = rules.EXHAUSTION.map((effect, i) => `<option value="${i}"${c.exhaustion === i ? ' selected' : ''}>${i === 0 ? 'None' : `Level ${i}: ${esc(effect)}`}</option>`).join('');
+      const inactive = rules.CONDITIONS.filter((x) => !c.conditions.includes(x.id));
+      const pickOpts = inactive.map((x) => `<option value="${x.id}"${condUi.pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
       const conditions = `
         <${h}>Conditions</${h}>
         ${activeList}
         ${c.speedNote ? `<p class="hint">${esc(c.speedNote)}. Speed shown as ${c.speed} ft.</p>` : ''}
-        <fieldset class="condition-grid">
-          <legend>Conditions on ${esc(ch.identity.name)}</legend>
-          ${boxes}
-        </fieldset>
-        <div class="field">
-          <label for="exhaustion">Exhaustion</label>
-          <select class="input" id="exhaustion" data-input="exhaustion">${exOpts}</select>
-        </div>`;
+        <div class="condition-controls">
+          <div class="field">
+            <label for="condition-pick">Add a condition</label>
+            <div class="condition-add">
+              <select class="input" id="condition-pick" data-input="condition-pick"><option value="">Choose</option>${pickOpts}</select>
+              <button type="button" class="btn btn--small" id="condition-add" data-action="condition-add">Add</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="exhaustion">Exhaustion</label>
+            <select class="input" id="exhaustion" data-input="exhaustion">${exOpts}</select>
+          </div>
+        </div>
+        <details class="condition-all" id="conditions-all"${condUi.allOpen ? ' open' : ''}>
+          <summary>Show all conditions</summary>
+          <fieldset class="condition-grid">
+            <legend>Conditions on ${esc(ch.identity.name)}</legend>
+            ${boxes}
+          </fieldset>
+        </details>`;
 
       return `
         <div class="combat-layout"><div class="combat-cols">
@@ -543,6 +668,7 @@
           </div>
         </div>
         ${ui.tempError ? `<p class="field-error" id="temp-error">${icon('warning')} ${esc(ui.tempError)}</p>` : ''}
+        ${resourcesHtml}
         ${rests}
         </div>
 

@@ -30,6 +30,11 @@
   WASD.renderHeader();
   WASD.router.start();
 
+  // Work offline: save the app's files in the browser (only over https, e.g. GitHub Pages).
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ });
+  }
+
   // First visit: show the tutorial once. It ends with "Create my first character".
   if (!WASD.help.seen()) WASD.help.openTutorial(document.getElementById('start-tour') || document.getElementById('help-link'));
 })(window.WASD);

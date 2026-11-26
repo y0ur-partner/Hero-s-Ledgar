@@ -23,6 +23,8 @@ WASD.CLASS_MAX_LEVEL = 10;
 
 WASD.classData = {
   Barbarian: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'rage', name: 'Rage', table: [2, 2, 3, 3, 3, 4, 4, 4, 4, 4], recharge: 'long' }],
     hitDie: 12,
     saves: ['str', 'con'],
     blurb: 'A fierce warrior who fights in a rage. Huge hit points, tough without armor.',
@@ -68,6 +70,8 @@ WASD.classData = {
   },
 
   Bard: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'inspiration', name: 'Bardic Inspiration', ability: 'cha', min: 1, recharge: 'long', shortFrom: 5 }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'cha', type: 'full', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14],
       suggested: { cantrips: ['Vicious Mockery', 'Light'], spells: ['Healing Word', 'Charm Person', 'Faerie Fire', 'Thunderwave'] } },
@@ -119,6 +123,9 @@ WASD.classData = {
   },
 
   Cleric: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'channel', name: 'Channel Divinity', table: [0, 1, 1, 1, 1, 2, 2, 2, 2, 2], recharge: 'short' },
+      { id: 'intervention', name: 'Divine Intervention', from: 10, uses: 1, recharge: 'long', note: 'If your deity answers, you can’t use it again for 7 days.' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'wis', type: 'full', from: 1, cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: 'level',
       suggested: { cantrips: ['Sacred Flame', 'Guidance', 'Spare the Dying'], spells: ['Guiding Bolt', 'Healing Word', 'Shield of Faith', 'Command'] } },
@@ -173,6 +180,8 @@ WASD.classData = {
   },
 
   Druid: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'wildshape', name: 'Wild Shape', from: 2, uses: 2, recharge: 'short' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'wis', type: 'full', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: 'level',
       suggested: { cantrips: ['Produce Flame', 'Guidance'], spells: ['Cure Wounds', 'Entangle', 'Faerie Fire', 'Thunderwave'] } },
@@ -203,6 +212,7 @@ WASD.classData = {
       level: 2,
       title: 'Druid Circle',
       name: 'Circle of the Land',
+      resources: [{ id: 'naturalrecovery', name: 'Natural Recovery', from: 2, uses: 1, recharge: 'long', note: 'Used during a short rest.' }],
       features: {
         2: [
           { name: 'Bonus Cantrip', summary: 'Learn one extra druid cantrip of your choice.' },
@@ -216,6 +226,10 @@ WASD.classData = {
   },
 
   Fighter: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'secondwind', name: 'Second Wind', uses: 1, recharge: 'short' },
+      { id: 'actionsurge', name: 'Action Surge', from: 2, uses: 1, recharge: 'short' },
+      { id: 'indomitable', name: 'Indomitable', from: 9, uses: 1, recharge: 'long' }],
     hitDie: 10,
     saves: ['str', 'con'],
     blurb: 'A trained warrior. Heavy armor, strong weapons, hard to take down.',
@@ -250,6 +264,8 @@ WASD.classData = {
   },
 
   Monk: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'ki', name: 'Ki points', from: 2, levelPool: true, pool: true, recharge: 'short' }],
     hitDie: 8,
     saves: ['str', 'dex'],
     blurb: 'A martial artist. Fast, hard to hit without armor, strikes with fists and ki.',
@@ -294,6 +310,7 @@ WASD.classData = {
       level: 3,
       title: 'Monastic Tradition',
       name: 'Way of the Open Hand',
+      resources: [{ id: 'wholeness', name: 'Wholeness of Body', from: 6, uses: 1, recharge: 'long' }],
       features: {
         3: [{ name: 'Open Hand Technique', summary: 'When a Flurry of Blows attack hits: the target makes a Dexterity save or falls prone, or a Strength save or is pushed 15 feet, or it can’t take reactions until the end of your next turn.' }],
         6: [{ name: 'Wholeness of Body', summary: 'Action: regain hit points equal to three times your monk level. Once per long rest.' }],
@@ -302,6 +319,10 @@ WASD.classData = {
   },
 
   Paladin: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'layonhands', name: 'Lay on Hands', perLevel: 5, pool: true, recharge: 'long', unit: 'hit points' },
+      { id: 'divinesense', name: 'Divine Sense', ability: 'cha', plus: 1, min: 1, recharge: 'long' },
+      { id: 'channel', name: 'Channel Divinity', from: 3, uses: 1, recharge: 'short' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'cha', type: 'half', from: 2, cantrips: null, prepared: 'halfLevel' },
     hitDie: 10,
@@ -432,6 +453,8 @@ WASD.classData = {
   },
 
   Sorcerer: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'sorcery', name: 'Sorcery points', from: 2, levelPool: true, pool: true, recharge: 'long' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'cha', type: 'full', from: 1, cantrips: [4, 4, 4, 5, 5, 5, 5, 5, 5, 6], known: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
       suggested: { cantrips: ['Fire Bolt', 'Ray of Frost', 'Light', 'Prestidigitation'], spells: ['Magic Missile', 'Shield'] } },
@@ -503,6 +526,7 @@ WASD.classData = {
       level: 1, // chosen at 1st level; the Fiend is the only otherworldly patron in the SRD
       title: 'Otherworldly Patron',
       name: 'The Fiend',
+      resources: [{ id: 'darkluck', name: 'Dark One’s Own Luck', from: 6, uses: 1, recharge: 'short' }],
       features: {
         1: [
           { name: 'Dark One’s Blessing', summary: 'When you bring a hostile creature to 0 hit points, gain temporary hit points equal to your Charisma modifier + warlock level (at least 1).' },
@@ -515,6 +539,8 @@ WASD.classData = {
   },
 
   Wizard: {
+    // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
+    resources: [{ id: 'arcanerecovery', name: 'Arcane Recovery', uses: 1, recharge: 'long', note: 'Once a day, when you finish a short rest.' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'int', type: 'full', from: 1, cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: 'level', spellbook: true,
       suggested: { cantrips: ['Fire Bolt', 'Mage Hand', 'Minor Illusion'], spells: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Detect Magic'], prepared: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep'] } },
@@ -677,6 +703,7 @@ WASD.raceData = {
     }],
   },
   Dragonborn: {
+    resources: [{ id: 'breath', name: 'Breath Weapon', uses: 1, recharge: 'short' }],
     bonuses: { str: 2, cha: 1 },
     speed: 30,
     blurb: '+2 Strength, +1 Charisma. Breath weapon and a damage resistance from your dragon ancestry.',
@@ -727,6 +754,7 @@ WASD.raceData = {
     skillPicks: 2,
   },
   'Half-Orc': {
+    resources: [{ id: 'relentless', name: 'Relentless Endurance', uses: 1, recharge: 'long' }],
     bonuses: { str: 2, con: 1 },
     speed: 30,
     blurb: '+2 Strength, +1 Constitution. Darkvision, menacing, hard to bring down.',
@@ -740,6 +768,8 @@ WASD.raceData = {
     subraces: [],
   },
   Tiefling: {
+    resources: [{ id: 'rebuke', name: 'Hellish rebuke (Infernal Legacy)', from: 3, uses: 1, recharge: 'long' },
+      { id: 'darkness', name: 'Darkness (Infernal Legacy)', from: 5, uses: 1, recharge: 'long' }],
     bonuses: { int: 1, cha: 2 },
     speed: 30,
     blurb: '+2 Charisma, +1 Intelligence. Darkvision, fire resistance, infernal magic.',
