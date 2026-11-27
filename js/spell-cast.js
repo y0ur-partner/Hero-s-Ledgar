@@ -45,9 +45,11 @@
   /** Ways to cast: [{ value: '3', label: '3rd-level slot (2 left)' }, { value: 'ritual', ... }]. */
   function castOptions(sp) {
     const sc = WASD.character.spellcasting;
+    // At-will invocations (Armor of Shadows...) never use a slot.
+    if (sp.atWill) return [{ value: 'atwill', label: 'At will: no spell slot' }];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
       .map((s) => ({ value: String(s.level), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
-    if (canRitual(sp)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
+    if (canRitual(sp) || (sp.ritual && sp.data && sp.data.ritual)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
     return opts;
   }
   /**
@@ -83,7 +85,7 @@
     const r = d.roll || {};
     const level = ch.identity.level;
     const mod = ch.abilities.find((a) => a.key === sc.abilityKey).mod;
-    const slot = typeof how === 'number' ? how : null;
+    const slot = typeof how === 'number' && how > 0 ? how : null;
     const above = slot ? slot - d.level : 0;
     const extra = r.upcast && above > 0 ? Math.floor(above / (r.upcastEvery || 1)) : 0;
     const times = r.cantripScale && d.level === 0 ? tier(level) : 1;
@@ -100,7 +102,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : slot ? ` with a ${ORD[slot]}-level slot` : '';
+    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? ' at will' : slot ? ` with a ${ORD[slot]}-level slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);
@@ -108,10 +110,12 @@
     if (r.multi === 'beams') count = tier(level);
     const baseParts = (r.damage || []).map((p, i) => ({
       dice: dice(p.dice, i === 0 ? extra * Number(/^(\d+)d/.exec(r.upcast || '1d1')[1]) : 0, times),
-      bonus: (p.bonus || 0) + (p.addMod ? mod : 0),
+      bonus: (p.bonus || 0) + (p.addMod ? mod : 0) + (i === 0 && sc.spellBonus && sc.spellBonus[name] ? sc.spellBonus[name].bonus : 0),
       type: p.type,
     }));
     let totals = [];
+    const extraFrom = sc.spellBonus && sc.spellBonus[name];
+    if (extraFrom && baseParts.length) lines.push(`${extraFrom.from}: ${signed(extraFrom.bonus)} damage on each hit (included).`);
     for (let i = 0; i < count; i++) {
       const tag = count > 1 ? `${r.multi === 'darts' ? 'Dart' : r.multi === 'rays' ? 'Ray' : 'Beam'} ${i + 1}: ` : '';
       let crit = false;
@@ -173,13 +177,14 @@
     WASD.announce(`Cast ${name}${how2}.${summary ? ` ${summary.charAt(0).toUpperCase()}${summary.slice(1)}.` : ''}${d.concentration ? ` Concentrating on ${name}.` : ''}${ended ? ` ${ended} ends.` : ''}${left}`);
   }
 
+  const howOf = (v) => (v === 'ritual' || v === 'atwill' ? v : Number(v));
   WASD.actions['cast-spell'] = (el) => {
     const sp = entry(el.dataset.spell);
     if (!sp || !sp.data) return;
     if (sp.level === 0) { cast(sp.name, null); return; }
     const opts = ways(sp);
     if (!opts.length) { WASD.announce(`No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`); return; }
-    if (opts.length === 1) { cast(sp.name, opts[0].value === 'ritual' ? 'ritual' : Number(opts[0].value)); return; }
+    if (opts.length === 1) { cast(sp.name, howOf(opts[0].value)); return; }
     // Several ways to cast: ask which, in the step-by-step dialog (one step).
     WASD.wizard.open({
       title: `Cast ${sp.name}`,
@@ -197,7 +202,7 @@
           </fieldset>`,
         validate: ({ fields: f }) => (f.castHow ? null : { message: 'Choose how to cast it.', field: `cast-how-${opts[0].value}` }),
       }],
-      onFinish({ fields: f }) { cast(sp.name, f.castHow === 'ritual' ? 'ritual' : Number(f.castHow)); },
+      onFinish({ fields: f }) { cast(sp.name, howOf(f.castHow)); },
       onCancel() { WASD.announce(`${sp.name} not cast.`); },
     });
   };

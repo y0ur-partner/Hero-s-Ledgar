@@ -125,7 +125,7 @@
     if (!sc || !sc.classCasts || !c || !c.casting) return null;
     const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
     let spellMax;
-    if (kind === 'known') spellMax = sc.spellsKnown;
+    if (kind === 'known') spellMax = sc.spellsKnown - (sc.countedGranted || 0); // Magical Secrets use some up
     else if (kind === 'prepared') spellMax = sc.preparedMax;
     else spellMax = mode === 'create' ? 6 : mode === 'levelup' ? (spellbookBefore || 0) + 2 : Infinity;
     return {
@@ -225,5 +225,5 @@
     return { pickCantrips: cantrips, pickSpells: spells, pickPrepared: prepared };
   }
 
-  WASD.spellPicker = { steps, apply, rulesFor, currentPicks, suggestedPicks, details, facts, listFor, LEVEL_NAME };
+  WASD.spellPicker = { steps, apply, rulesFor, currentPicks, suggestedPicks, details, facts, listFor, LEVEL_NAME, picker, toggle };
 })(window.WASD);

@@ -116,6 +116,7 @@
       if (gainsSubclass) r.identity.subclass = sub.name;
       const bonus = asiBonus(f);
       Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
+      WASD.choiceUI.applyAll(r, f); // class choices picked in this dialog
       return r;
     }
     const afterFor = (f) => WASD.rules.derive(nextRaw(f));
@@ -154,6 +155,13 @@
         prepared: r.kind === 'spellbook' && r.maxSpellLevel > 0,
       };
     }
+    // Class choices (invocations, Expertise, Metamagic...): a step when this level adds picks.
+    // It comes before the spell steps, because Magical Secrets use up spells known.
+    const choiceStep = WASD.choiceUI.levelUpStep(before, afterFor);
+    const choiceNames = (f) => choiceStep.gained(f).map((g) => `${g.name}: ${WASD.choiceUI.picksFrom(f, g).map((v) => {
+      const o = g.options && g.options.find((x) => x.id === v);
+      return o ? o.name : v;
+    }).join(', ')}`).join('; ');
     const spellSteps = P.steps(spellRules).map((stp, i) => ({ ...stp, when: (st) => stp.when(st) && !!spellGains(st)[['cantrips', 'spells', 'prepared'][i]] }));
     const gainsSpells = (st) => Object.values(spellGains(st)).some(Boolean);
     /** Spells picked on the spell steps that the character didn't have before. */
@@ -298,6 +306,7 @@
               `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${asiLine}`;
         },
       },
+      choiceStep,
       ...spellSteps,
       {
         title: 'Review',
@@ -318,6 +327,7 @@
               <div><dt>Proficiency bonus</dt><dd>${signed(before.proficiencyBonus)} → <strong>${signed(after.proficiencyBonus)}</strong></dd></div>
               ${asiHere ? `<div><dt>Ability Score Improvement</dt><dd>${WASD.esc(asiText)}</dd></div>` : ''}
               ${gainsSubclass ? `<div><dt>${WASD.esc(sub.title)}</dt><dd>${WASD.esc(sub.name)}</dd></div>` : ''}
+              ${choiceStep.gained(f).length ? `<div><dt>Choices</dt><dd>${WASD.esc(choiceNames(f))}</dd></div>` : ''}
               ${gainsSpells({ fields: f }) ? `<div><dt>New spells</dt><dd>${WASD.esc(newSpellNames(f).join(', ') || 'none chosen')}</dd></div>` : ''}
               <div><dt>Other values changed</dt><dd>${Math.max(0, changes.length - (before.proficiencyBonus === after.proficiencyBonus ? 0 : 1))}</dd></div>
               <div><dt>New features</dt><dd>${newFeatures ? WASD.esc(newFeatures.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
@@ -333,7 +343,7 @@
       finishLabel: 'Confirm level up',
       opener: btn,
       steps,
-      initial: P.currentPicks(before),
+      initial: { ...P.currentPicks(before), ...WASD.choiceUI.initialFields(before) },
       onFinish({ fields: f }) {
         const g = total(f);
         const bonus = asiBonus(f);
@@ -343,6 +353,7 @@
           r.identity.level = newLevel;
           if (gainsSubclass) r.identity.subclass = sub.name;
           Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
+          WASD.choiceUI.applyAll(r, f);
           r.combat.hp.max += g;
           if (gainsSpells({ fields: f })) {
             const kind = spellRules({ fields: f }).kind;

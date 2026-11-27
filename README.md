@@ -15,6 +15,7 @@ reorder cards. The visual order is also the screen-reader reading order.
 > Resources (Rage, Ki, Second Wind...), condensed conditions, Edit details.
 > Advantage/disadvantage on d20 rolls, initiative roll, Fighting Style picker, shields, Tiefling Thaumaturgy.
 > SRD weapons and armor (Add an item, Remove), weapon properties and proficiency, armor Strength and Stealth rules.
+> Class choices (invocations, Pact Boon, Expertise, Metamagic, favored enemy, Circle of the Land...) on the Features card and in Level Up.
 > Spellcasting: every SRD spell from cantrips to 5th level (SRD text), spell slots for every caster, choosing and preparing spells,
 > casting with attack, save, damage and healing rolls, and concentration.
 > Since 2026-11-25 also: all 12 SRD classes to level 10 with subclasses and Ability Score Improvements, click-to-roll checks, rolled or typed ability scores, Parchment recolor and a Volcanic theme.
@@ -56,6 +57,8 @@ js/
   wizard.js                  WASD.wizard.open(): step-by-step dialog used by Level Up and New character
   data/classes.js            2014 class/race data for Level Up and the guided build (paraphrased, checked against SRD 5.1)
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
+  data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
+  class-choices.js           Choice pickers: Features card section, Level Up step, New character
   data/changelog.js          "What's new" entries for the Help page (add one for every change that reaches the site)
   characters.js              Start screen, Characters page (#/characters), export and import
   help.js                    Help page (#/help) and the tutorial

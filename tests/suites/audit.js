@@ -120,6 +120,25 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#itemKind-gear'); await audit(S('add-item-gear'));
       await click('#wizard-cancel'); await tick(120);
       await click('#remove-shortsword'); await audit(S('remove-item-confirm')); await click('#confirm-no'); await tick(120);
+      // Class choices: the Level Up step, the Features card section and its dialog (a Warlock)
+      {
+        const f = { charName: 'Vel', className: 'Warlock', race: 'Human' };
+        Object.entries(WASD.classData.Warlock.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+        WASD.addCharacter(WASD.newCharacter.build(f)); await tick();
+        await click('#level-up-btn'); await click('#hp-method-average');
+        for (let i = 0; i < 4 && !/Class choices/.test($('#wizard-heading').textContent); i++) await click('#wizard-next');
+        await audit(S('levelup-class-choices'));
+        await click('#wizard-next'); await audit(S('levelup-class-choices-error'));
+        await click('#wizard-cancel'); await tick(120);
+        WASD.updateCharacter((r) => { r.identity.level = 3; r.choices = { invocations: ['agonizing-blast'], pactBoon: ['tome'] }; });
+        location.hash = '#/card/features'; await tick(150); await audit(S('features-choices'));
+        await click('#choose-invocations'); await audit(S('choice-dialog-options'));
+        await click('#wizard-cancel'); await tick(120);
+        await click('#choose-tomeCantrips'); await audit(S('choice-dialog-spells'));
+        await click('#wizard-cancel'); await tick(120);
+        WASD.resetCharacter(); await tick();
+        location.hash = '#/card/equipment'; await tick(120);
+      }
       location.hash = '#/'; await tick(150);
       // Dialogs
       $('#open-quick-page').focus(); await click('#open-quick-page'); await audit(S('quick-page'));

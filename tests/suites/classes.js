@@ -27,6 +27,18 @@ function make(className, race) {
  * step if there is one: { mode: 'plus2', a: 'str' } or { mode: 'split', a: 'str', b: 'con' }.
  * Returns the text of each step, keyed by its title.
  */
+/** Class choices step in Level Up: take the first open options until every group is full. */
+async function fillChoices() {
+  for (let guard = 0; guard < 40; guard++) {
+    const radios = [...document.querySelectorAll('#wizard-body input[type=radio][name^="one-"]')];
+    const empty = [...new Set(radios.map((r) => r.name))].find((n) => !document.querySelector(`#wizard-body input[name="${n}"]:checked`));
+    if (empty) { document.querySelector(`#wizard-body input[name="${empty}"]:not([disabled])`).click(); await tick(); continue; }
+    const fs = [...document.querySelectorAll('#wizard-body fieldset')].find((x) => { const m = /(\d+) of (\d+) chosen/.exec(x.textContent); return m && +m[1] < +m[2]; });
+    const box = fs && fs.querySelector('input[type=checkbox]:not(:checked):not([disabled])');
+    if (!box) return;
+    box.click(); await tick();
+  }
+}
 async function levelUp(asi) {
   const seen = {};
   await click('#level-up-btn');
@@ -38,6 +50,7 @@ async function levelUp(asi) {
       await pick('#asiA', asi.a);
       if (asi.b) await pick('#asiB', asi.b);
     }
+    if (title === 'Class choices') await fillChoices();
     seen[title] = body();
     await click('#wizard-next'); await tick(60);
   }

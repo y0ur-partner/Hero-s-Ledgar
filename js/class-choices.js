@@ -1,0 +1,237 @@
+/*
+ * class-choices.js: the pickers for class, subclass and race choices (js/data/choices.js).
+ * One set of pickers is used in three places:
+ *   - Features card: each choice with what is picked, "2 of 2 chosen" or "1 left to choose", and a
+ *     Choose button that opens a one-step dialog (WASD.wizard).
+ *   - Level Up: a "Class choices" step when the new level adds picks (all of them must be chosen).
+ *   - New character: level 1 choices (Ranger favored enemy and terrain, High Elf cantrip), optional.
+ *
+ * Picks live in the dialog's fields as `one-<group>` (a single radio choice) or `choice-<group>`
+ * (a list), and are saved to raw.choices[group].
+ */
+(function (WASD) {
+  'use strict';
+
+  const { esc } = WASD;
+  const P = () => WASD.spellPicker;
+
+  /** One pick (radios) for option and skill groups that allow exactly one; lists otherwise. */
+  const single = (g) => g.allowed === 1 && g.type !== 'spell';
+  const keyOf = (g) => (single(g) ? `one-${g.id}` : `choice-${g.id}`);
+
+  /** A group's picks in the fields as a list: the list field if there is one, else the single pick. */
+  function listOf(fields, id) {
+    if (Array.isArray(fields[`choice-${id}`])) return fields[`choice-${id}`];
+    return fields[`one-${id}`] ? [fields[`one-${id}`]] : [];
+  }
+  /** The picks for group g in a dialog's fields (an array). A group can grow from one pick to
+   *  several (Favored Enemy at Ranger 6), so each form falls back on the other. */
+  function picksFrom(fields, g) {
+    if (single(g)) {
+      if (`one-${g.id}` in fields) return fields[`one-${g.id}`] ? [fields[`one-${g.id}`]] : [];
+      return listOf(fields, g.id).slice(0, 1);
+    }
+    return listOf(fields, g.id);
+  }
+  /** Copy every pick in the fields (any `one-` or `choice-` field) into raw.choices. */
+  function applyAll(raw, fields) {
+    raw.choices = raw.choices || {};
+    const ids = new Set(Object.keys(fields).filter((k) => /^(one|choice)-/.test(k)).map((k) => k.replace(/^(one|choice)-/, '')));
+    ids.forEach((id) => {
+      const g = WASD.CHOICE_GROUPS[id];
+      if (!g) return;
+      raw.choices[id] = listOf(fields, id).filter((v) => typeof v === 'string' && v).slice();
+    });
+  }
+  /** Dialog fields that start from the saved picks of every group on a sheet. */
+  function initialFields(ch) {
+    const f = {};
+    (ch.choices || []).forEach((g) => {
+      const ids = g.picks.map((p) => p.id);
+      if (single(g)) f[`one-${g.id}`] = ids[0] || '';
+      else f[`choice-${g.id}`] = ids;
+    });
+    return f;
+  }
+  /** Copy the picks of these groups from the fields into raw.choices. */
+  function applyFields(raw, fields, groups) {
+    raw.choices = raw.choices || {};
+    groups.forEach((g) => { raw.choices[g.id] = picksFrom(fields, g).slice(0, g.allowed); });
+  }
+
+  /** Spells that group g (on sheet ch) can pick: fits the group, not already known otherwise. */
+  function spellList(ch, g) {
+    const sc = ch.spellcasting;
+    const own = g.picks.map((p) => p.id);
+    const known = ((sc && sc.spells) || []).map((s) => s.name).filter((n) => !own.includes(n));
+    const maxSlot = sc ? sc.maxSlotLevel || 0 : 0;
+    return WASD.spells.filter((s) => WASD.spellFitsChoice(g.def, s, maxSlot) && !known.includes(s.name));
+  }
+  function ruleHint(g, ch) {
+    const d = g.def;
+    if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
+    if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
+    if (g.type === 'spell') {
+      const from = d.anyClass ? 'any class’s list' : `the ${d.className.toLowerCase()} list`;
+      const lvl = d.maxLevel === 0 ? 'cantrips' : `cantrips or spells up to ${ordinal((ch.spellcasting && ch.spellcasting.maxSlotLevel) || 1)} level`;
+      return `${lvl[0].toUpperCase()}${lvl.slice(1)} from ${from}. ${d.counted ? 'They count against your spells known.' : 'They don’t count against your spells known.'}`;
+    }
+    return g.summary;
+  }
+  const ordinal = (n) => ['', '1st', '2nd', '3rd', '4th', '5th'][n] || `${n}th`;
+
+  /**
+   * The picker for group g (from sheet ch) in a dialog. opts.compact: a dropdown instead of
+   * radios for one pick (New character, where there is less room).
+   */
+  function picker(g, state, ch, opts) {
+    const f = state.fields;
+    const legend = g.allowed > 1 ? `${g.name}: choose ${g.allowed}` : `${g.name}: choose 1`;
+    if (g.type === 'spell' && g.allowed === 1 && opts && opts.compact) {
+      const id = `one-${g.id}`;
+      const cur = listOf(f, g.id)[0] || '';
+      return `<div class="field">
+        <label for="${id}">${esc(g.name)}</label>
+        <select class="input" id="${id}" name="${id}" aria-describedby="${id}-hint"><option value="">Choose later</option>
+          ${spellList(ch, g).map((s) => `<option value="${esc(s.name)}"${cur === s.name ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <p class="hint" id="${id}-hint">${esc(ruleHint(g, ch))} You can also choose it later on the Features card.</p></div>`;
+    }
+    if (g.type === 'spell') {
+      return P().picker(state, { key: `choice-${g.id}`, legend, list: spellList(ch, g), max: g.allowed, hint: ruleHint(g, ch) });
+    }
+    const hint = ruleHint(g, ch);
+    const opt = g.options;
+    if (single(g) && opts && opts.compact) {
+      const id = `one-${g.id}`;
+      return `<div class="field">
+        <label for="${id}">${esc(g.name)}</label>
+        <select class="input" id="${id}" name="${id}" aria-describedby="${id}-hint"><option value="">Choose later</option>
+          ${opt.map((o) => `<option value="${esc(o.id)}"${picksFrom(f, g)[0] === o.id ? ' selected' : ''}${o.why ? ' disabled' : ''}>${esc(o.name)}${o.why ? ` (${esc(o.why)})` : ''}</option>`).join('')}</select>
+        <p class="hint" id="${id}-hint">${hint ? `${esc(hint)} ` : ''}You can also choose later on the Features card.</p></div>`;
+    }
+    const chosen = picksFrom(f, g);
+    const rows = opt.map((o) => {
+      const id = `${keyOf(g)}-${o.id.replace(/[^A-Za-z0-9]+/g, '-')}`;
+      const desc = [o.why ? `${o.why}.` : '', o.summary].filter(Boolean).join(' ');
+      const input = single(g)
+        ? `<input type="radio" name="one-${g.id}" id="${id}" value="${esc(o.id)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`
+        : `<input type="checkbox" id="${id}" data-wiz-action="pickChoice" data-group="${g.id}" data-max="${g.allowed}" data-value="${esc(o.id)}" data-name="${esc(o.name)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`;
+      return `<div class="choice${desc ? '' : ' choice--inline'}">${input}<label for="${id}"><strong>${esc(o.name)}</strong>${desc ? `
+        <span class="choice__desc" id="${id}-desc">${esc(desc)}</span>` : ''}</label></div>`;
+    }).join('');
+    const count = single(g) ? '' : `<p class="hint" id="${keyOf(g)}-count"><strong>${chosen.length} of ${g.allowed} chosen</strong></p>`;
+    return `<fieldset class="choices class-choice">
+      <legend>${esc(legend)}</legend>
+      ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${count}${rows}</fieldset>`;
+  }
+
+  /** Check or uncheck one option of a list group; never more than the limit. */
+  function toggleChoice(state, el) {
+    const key = `choice-${el.dataset.group}`;
+    const max = Number(el.dataset.max);
+    const v = el.dataset.value;
+    const list = listOf(state.fields, el.dataset.group).slice();
+    const i = list.indexOf(v);
+    if (i >= 0) { list.splice(i, 1); state.fields[key] = list; return `${el.dataset.name} removed. ${list.length} of ${max} chosen.`; }
+    if (list.length >= max) return `You can choose ${max}. Remove one first.`;
+    list.push(v); state.fields[key] = list;
+    return `${el.dataset.name} chosen. ${list.length} of ${max} chosen.`;
+  }
+  const actions = { pickChoice: toggleChoice, pickSpell: (st, el) => P().toggle(st, el) };
+
+  /** null when every group has all its picks, else { message, field }. */
+  function checkFull(groups, fields) {
+    for (const g of groups) {
+      const n = picksFrom(fields, g).length;
+      if (n < g.allowed) {
+        const first = document.querySelector(`#wizard-body [name="one-${g.id}"]:not([disabled]), #wizard-body [data-group="${g.id}"]:not([disabled]):not(:checked), #wizard-body [data-pick="choice-${g.id}"]:not(:checked)`);
+        return { message: g.allowed === 1 ? `Choose your ${g.name}.` : `Choose ${g.allowed} for ${g.name} (${n} chosen).`, field: first ? first.id : null };
+      }
+    }
+    return null;
+  }
+
+  // ---------- Features card ----------
+
+  /** The "Choices" section of the Features card. */
+  function section(ch, h) {
+    const groups = ch.choices || [];
+    if (!groups.length) return '';
+    const items = groups.map((g) => {
+      const status = g.left ? `${g.left} left to choose` : `${g.picks.length} of ${g.allowed} chosen`;
+      const picks = g.picks.length
+        ? `<ul class="plain-list plain-list--spaced">${g.picks.map((p) => `<li><strong>${esc(p.name)}</strong>${p.summary ? `<br>${esc(p.summary)}` : ''}</li>`).join('')}</ul>`
+        : '<p class="muted">None chosen yet.</p>';
+      return `<li class="choice-group">
+        <p class="choice-group__head"><strong>${esc(g.name)}</strong> <span class="tag${g.left ? '' : ' tag--on'}">${esc(status)}</span></p>
+        ${g.summary ? `<p class="hint">${esc(g.summary)}</p>` : ''}
+        ${picks}
+        <button type="button" class="btn btn--small" id="choose-${g.id}" data-action="choice-open" data-group="${g.id}" aria-haspopup="dialog">Choose ${esc(g.name)}</button>
+      </li>`;
+    }).join('');
+    const left = groups.reduce((n, g) => n + g.left, 0);
+    return `<${h}>Choices</${h}>
+      ${left ? `<p class="callout">${WASD.icon('warning')} ${left} ${left === 1 ? 'choice is' : 'choices are'} still open. Press Choose to pick.</p>` : ''}
+      <ul class="plain-list choice-groups">${items}</ul>`;
+  }
+
+  WASD.actions['choice-open'] = (btn) => {
+    const id = btn.dataset.group;
+    const g0 = (WASD.character.choices || []).find((x) => x.id === id);
+    if (!g0) return;
+    /** The sheet with the picks in the dialog, so prerequisites (Pact Boon...) update while choosing. */
+    const sheetFor = (fields) => {
+      const r = JSON.parse(JSON.stringify(WASD.raw));
+      applyFields(r, fields, [g0]);
+      return WASD.rules.derive(r);
+    };
+    WASD.wizard.open({
+      title: 'Choices',
+      finishLabel: 'Save',
+      opener: btn,
+      initial: initialFields(WASD.character),
+      steps: [{
+        title: g0.name,
+        render: (state) => {
+          const ch = sheetFor(state.fields);
+          const g = (ch.choices || []).find((x) => x.id === id) || g0;
+          return picker({ ...g, picks: g0.picks }, state, WASD.character);
+        },
+        actions,
+      }],
+      onFinish({ fields }) {
+        WASD.updateCharacter((raw) => applyFields(raw, fields, [g0]));
+        const g = (WASD.character.choices || []).find((x) => x.id === id);
+        const names = g ? g.picks.map((p) => p.name) : [];
+        WASD.announce(`${g0.name}: ${names.length ? names.join(', ') : 'nothing chosen'}. ${g ? `${g.picks.length} of ${g.allowed} chosen.` : ''}`.trim());
+      },
+      onCancel() { WASD.announce(`${g0.name} not changed.`); },
+    });
+  };
+
+  // ---------- Level Up ----------
+
+  /**
+   * A Level Up step for the groups that gain picks. before: the sheet now; afterFor(fields): the sheet
+   * after leveling with these fields (it must apply the picks, see applyTo).
+   */
+  function levelUpStep(before, afterFor) {
+    const had = (id) => { const g = (before.choices || []).find((x) => x.id === id); return g ? g.allowed : 0; };
+    const gained = (fields) => (afterFor(fields).choices || []).filter((g) => g.allowed > had(g.id));
+    return {
+      title: 'Class choices',
+      rerenderOnChange: true, // a Pact Boon unlocks more options
+      when: (st) => gained(st.fields).length > 0,
+      render(state) {
+        const after = afterFor(state.fields);
+        return `<p>New choices at this level. Earlier picks are kept and checked.</p>
+          ${gained(state.fields).map((g) => picker(g, state, after)).join('')}`;
+      },
+      actions,
+      validate: (state) => checkFull(gained(state.fields), state.fields),
+      gained,
+    };
+  }
+
+  WASD.choiceUI = { picker, picksFrom, initialFields, applyFields, applyAll, section, levelUpStep, actions, checkFull, single };
+})(window.WASD);

@@ -101,6 +101,7 @@ WASD.classData = {
     skillChoice: { count: 3, from: null }, // any skill
     weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light'],
+    choices: [{ group: 'expertise', level: 3, count: 2 }, { group: 'expertise', level: 10, count: 2 }, { group: 'magicalSecrets', level: 10, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
     suggested: { cha: 15, dex: 14, con: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -124,24 +125,25 @@ WASD.classData = {
         { name: 'Jack of All Trades', summary: 'Add half your proficiency bonus (rounded down) to ability checks that don’t already use it (added to your skills and checks).' },
         { name: 'Song of Rest', summary: 'Friendly creatures who spend hit dice during a short rest while hearing you regain an extra Song of Rest die of hit points.' },
       ],
-      3: [{ name: 'Expertise', summary: 'Choose two of your skill proficiencies: your proficiency bonus is doubled for them. Not applied automatically yet.' }],
+      3: [{ name: 'Expertise', summary: 'Choose two of your skill proficiencies: your proficiency bonus is doubled for them. Choose on the Features card.' }],
       5: [{ name: 'Font of Inspiration', summary: 'You regain all Bardic Inspiration uses on a short or long rest.' }],
       6: [{ name: 'Countercharm', summary: 'Action: until the end of your next turn, you and friends within 30 feet have advantage on saves against being frightened or charmed.' }],
       10: [
-        { name: 'Expertise', summary: 'Choose two more skill proficiencies to double your proficiency bonus for. Not applied automatically yet.' },
-        { name: 'Magical Secrets', summary: 'Learn two spells from any class’s list (a level you can cast, or cantrips); they count as bard spells.' },
+        { name: 'Expertise', summary: 'Choose two more skill proficiencies to double your proficiency bonus for. Choose on the Features card.' },
+        { name: 'Magical Secrets', summary: 'Learn two spells from any class’s list (a level you can cast, or cantrips); they count as bard spells known. Choose on the Features card.' },
       ],
     },
     subclass: {
       level: 3,
       title: 'Bard College',
       name: 'College of Lore',
+      choices: [{ group: 'loreSkills', level: 3, count: 3 }, { group: 'loreSecrets', level: 6, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
       features: {
         3: [
-          { name: 'Bonus Proficiencies', summary: 'Proficiency with three skills of your choice. Not applied automatically yet.' },
+          { name: 'Bonus Proficiencies', summary: 'Proficiency with three skills of your choice. Choose on the Features card.' },
           { name: 'Cutting Words', summary: 'Reaction: when a creature within 60 feet makes an attack roll, ability check or damage roll, spend a Bardic Inspiration use to subtract the die from it.' },
         ],
-        6: [{ name: 'Additional Magical Secrets', summary: 'Learn two spells of your choice from any class (a level you can cast, or cantrips).' }],
+        6: [{ name: 'Additional Magical Secrets', summary: 'Learn two spells of your choice from any class (a level you can cast, or cantrips); they don’t count against your spells known. Choose on the Features card.' }],
       },
     },
   },
@@ -243,12 +245,13 @@ WASD.classData = {
       level: 2,
       title: 'Druid Circle',
       name: 'Circle of the Land',
+      choices: [{ group: 'landCircle', level: 2, count: 1 }, { group: 'druidCantrip', level: 2, count: 1 }], // picks on the Features card and in Level Up (js/data/choices.js)
       resources: [{ id: 'naturalrecovery', name: 'Natural Recovery', from: 2, uses: 1, recharge: 'long', note: 'Used during a short rest.' }],
       features: {
         2: [
-          { name: 'Bonus Cantrip', summary: 'Learn one extra druid cantrip of your choice.' },
+          { name: 'Bonus Cantrip', summary: 'Learn one extra druid cantrip of your choice. Choose on the Features card.' },
           { name: 'Natural Recovery', summary: 'Once per long rest, during a short rest, recover spent spell slots with a combined level up to half your druid level (rounded up), none of 6th level or higher.' },
-          { name: 'Circle Spells', summary: 'Choose a land (arctic, coast, desert, forest, grassland, mountain, swamp or Underdark). At 3rd, 5th, 7th and 9th level you gain its circle spells, always prepared.' },
+          { name: 'Circle Spells', summary: 'Choose a land (arctic, coast, desert, forest, grassland, mountain or swamp). At 3rd, 5th, 7th and 9th level you gain its circle spells, always prepared. Choose on the Features card.' },
         ],
         6: [{ name: 'Land’s Stride', summary: 'Nonmagical difficult terrain costs no extra movement; nonmagical plants don’t slow or hurt you; advantage on saves against magically created plants that impede movement.' }],
         10: [{ name: 'Nature’s Ward', summary: 'Elementals and fey can’t charm or frighten you, and you are immune to poison and disease.' }],
@@ -423,6 +426,7 @@ WASD.classData = {
     skillChoice: { count: 3, from: ['Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'] },
     weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light', 'medium', 'shield'],
+    choices: [{ group: 'favoredEnemy', level: 1, count: 1 }, { group: 'favoredEnemy', level: 6, count: 1 }, { group: 'favoredTerrain', level: 1, count: 1 }, { group: 'favoredTerrain', level: 6, count: 1 }, { group: 'favoredTerrain', level: 10, count: 1 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'A hunter and tracker of the wilds. Skilled with bows, later casts nature spells.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -434,8 +438,8 @@ WASD.classData = {
     fightingStyle: { from: 2, options: ['Archery', 'Defense', 'Dueling', 'Two-Weapon Fighting'] },
     features: {
       1: [
-        { name: 'Favored Enemy', summary: 'Choose a type of enemy (or two kinds of humanoid): advantage on Survival checks to track them and on Intelligence checks to recall information about them, and you learn one of their languages.' },
-        { name: 'Natural Explorer', summary: 'Choose a favored terrain. There your proficiency bonus is doubled on Intelligence and Wisdom checks about it with a skill you’re proficient in. You aren’t slowed by difficult terrain, can’t get lost by nonmagical means, and travel, forage and track better.' },
+        { name: 'Favored Enemy', summary: 'Choose a type of enemy (or two kinds of humanoid): advantage on Survival checks to track them and on Intelligence checks to recall information about them, and you learn one of their languages. Choose on the Features card.' },
+        { name: 'Natural Explorer', summary: 'Choose a favored terrain. There your proficiency bonus is doubled on Intelligence and Wisdom checks about it with a skill you’re proficient in. You aren’t slowed by difficult terrain, can’t get lost by nonmagical means, and travel, forage and track better. Choose on the Features card.' },
       ],
       2: [
         { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
@@ -443,10 +447,10 @@ WASD.classData = {
       ],
       3: [{ name: 'Primeval Awareness', summary: 'Action and a ranger spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends or undead are within 1 mile (6 in favored terrain).' }],
       5: [{ name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' }],
-      6: [{ name: 'Favored Enemy and Natural Explorer improvements', summary: 'Choose one more favored enemy (and its language) and one more favored terrain.' }],
+      6: [{ name: 'Favored Enemy and Natural Explorer improvements', summary: 'Choose one more favored enemy (and its language) and one more favored terrain. Choose on the Features card.' }],
       8: [{ name: 'Land’s Stride', summary: 'Nonmagical difficult terrain costs no extra movement; nonmagical plants don’t slow or hurt you; advantage on saves against magically created plants that impede movement.' }],
       10: [
-        { name: 'Natural Explorer improvement', summary: 'Choose one more favored terrain.' },
+        { name: 'Natural Explorer improvement', summary: 'Choose one more favored terrain. Choose on the Features card.' },
         { name: 'Hide in Plain Sight', summary: 'Spend 1 minute making camouflage. While you stay still against a solid surface, you add +10 to Stealth checks; moving or acting ends it.' },
       ],
     },
@@ -454,9 +458,10 @@ WASD.classData = {
       level: 3,
       title: 'Ranger Archetype',
       name: 'Hunter',
+      choices: [{ group: 'huntersPrey', level: 3, count: 1 }, { group: 'defensiveTactics', level: 7, count: 1 }], // picks on the Features card and in Level Up (js/data/choices.js)
       features: {
-        3: [{ name: 'Hunter’s Prey', summary: 'Choose one: Colossus Slayer (once per turn, +1d8 damage to a creature below its hit point maximum), Giant Killer (reaction attack when a Large or larger creature within 5 feet attacks you) or Horde Breaker (once per turn, an extra attack on another creature within 5 feet of your target).' }],
-        7: [{ name: 'Defensive Tactics', summary: 'Choose one: Escape the Horde (opportunity attacks against you have disadvantage), Multiattack Defense (+4 AC against a creature’s later attacks after it hits you this turn) or Steel Will (advantage on saves against being frightened).' }],
+        3: [{ name: 'Hunter’s Prey', summary: 'Choose one: Colossus Slayer (once per turn, +1d8 damage to a creature below its hit point maximum), Giant Killer (reaction attack when a Large or larger creature within 5 feet attacks you) or Horde Breaker (once per turn, an extra attack on another creature within 5 feet of your target). Choose on the Features card.' }],
+        7: [{ name: 'Defensive Tactics', summary: 'Choose one: Escape the Horde (opportunity attacks against you have disadvantage), Multiattack Defense (+4 AC against a creature’s later attacks after it hits you this turn) or Steel Will (advantage on saves against being frightened). Choose on the Features card.' }],
       },
     },
   },
@@ -467,6 +472,7 @@ WASD.classData = {
     skillChoice: { count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'], expertise: 2 },
     weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light'],
+    choices: [{ group: 'expertise', level: 6, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'A sneaky expert. Skills, stealth and big hits with Sneak Attack.',
     suggested: { dex: 15, con: 14, wis: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -486,7 +492,7 @@ WASD.classData = {
       5: [
         { name: 'Uncanny Dodge', summary: 'When an attacker you can see hits you, use your reaction to halve that attack’s damage.' },
       ],
-      6: [{ name: 'Expertise', summary: 'Choose two more skill proficiencies (or one and thieves’ tools): your proficiency bonus is doubled for them. Not applied automatically yet.' }],
+      6: [{ name: 'Expertise', summary: 'Choose two more skill proficiencies (or one and thieves’ tools): your proficiency bonus is doubled for them. Choose on the Features card.' }],
       7: [{ name: 'Evasion', summary: 'When an effect lets you make a Dexterity save for half damage, you take no damage on a success and half on a failure.' }],
     },
     subclass: {
@@ -514,6 +520,7 @@ WASD.classData = {
     skillChoice: { count: 2, from: ['Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'] },
     weaponProf: ['dagger', 'dart', 'sling', 'quarterstaff', 'light-crossbow'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: [],
+    choices: [{ group: 'metamagic', level: 3, count: 2 }, { group: 'metamagic', level: 10, count: 1 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'Born with magic in the blood. Casts with Charisma and bends spells with sorcery points.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -531,8 +538,8 @@ WASD.classData = {
     features: {
       1: [{ name: 'Spellcasting', summary: 'Cast sorcerer spells you know, using Charisma. (Choosing spells comes in the spellcasting update.)' }],
       2: [{ name: 'Font of Magic', summary: 'Sorcery points (class table), regained on a long rest. Flexible Casting: turn a spell slot into sorcery points equal to its level, or create a slot (2 points for 1st level, 3 for 2nd, 5 for 3rd, 6 for 4th, 7 for 5th).' }],
-      3: [{ name: 'Metamagic', summary: 'Learn two Metamagic options to change spells with sorcery points: Careful, Distant, Empowered, Extended, Heightened, Quickened, Subtle or Twinned Spell. One per spell (Empowered can combine).' }],
-      10: [{ name: 'Metamagic', summary: 'Learn one more Metamagic option.' }],
+      3: [{ name: 'Metamagic', summary: 'Learn two Metamagic options to change spells with sorcery points: Careful, Distant, Empowered, Extended, Heightened, Quickened, Subtle or Twinned Spell. One per spell (Empowered can combine). Choose on the Features card.' }],
+      10: [{ name: 'Metamagic', summary: 'Learn one more Metamagic option. Choose on the Features card.' }],
     },
     subclass: {
       level: 1, // chosen at 1st level; Draconic Bloodline is the only sorcerous origin in the SRD
@@ -560,6 +567,7 @@ WASD.classData = {
     skillChoice: { count: 2, from: ['Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'] },
     weaponProf: ['simple'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light'],
+    choices: [{ group: 'invocations', level: 2, count: 2 }, { group: 'invocations', level: 5, count: 1 }, { group: 'invocations', level: 7, count: 1 }, { group: 'invocations', level: 9, count: 1 }, { group: 'pactBoon', level: 3, count: 1 }, { group: 'tomeCantrips', level: 3, count: 3 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'Gained magic through a pact with a powerful patron. Few spell slots that come back on a short rest.',
     suggested: { cha: 15, con: 14, dex: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -576,8 +584,8 @@ WASD.classData = {
     },
     features: {
       1: [{ name: 'Pact Magic', summary: 'Cast warlock spells you know, using Charisma. All your spell slots are the same level (class table) and come back on a short or long rest. (Choosing spells comes in the spellcasting update.)' }],
-      2: [{ name: 'Eldritch Invocations', summary: 'Learn magical abilities from your patron (number known in the class table). Some need a certain level or Pact Boon. Not chosen in the app yet.' }],
-      3: [{ name: 'Pact Boon', summary: 'Choose one: Pact of the Chain (find familiar, with special forms), Pact of the Blade (summon a magic pact weapon) or Pact of the Tome (a Book of Shadows with three cantrips from any class).' }],
+      2: [{ name: 'Eldritch Invocations', summary: 'Learn magical abilities from your patron (number known in the class table). Some need a certain level or Pact Boon. Choose on the Features card.' }],
+      3: [{ name: 'Pact Boon', summary: 'Choose one: Pact of the Chain (find familiar, with special forms), Pact of the Blade (summon a magic pact weapon) or Pact of the Tome (a Book of Shadows with three cantrips from any class). Choose on the Features card.' }],
     },
     subclass: {
       level: 1, // chosen at 1st level; the Fiend is the only otherworldly patron in the SRD
@@ -715,12 +723,13 @@ WASD.raceData = {
     ],
     subraces: [{
       name: 'High Elf',
+      choices: [{ group: 'highElfCantrip', level: 1, count: 1 }], spellAbility: 'int', // Cantrip: one wizard cantrip, Intelligence
       weaponProf: ['longsword', 'shortsword', 'shortbow', 'longbow'], // Elf Weapon Training
       bonuses: { int: 1 },
       blurb: '+1 Intelligence, elf weapon training, one wizard cantrip.',
       features: [
         { name: 'Elf Weapon Training', summary: 'Proficient with the longsword, shortsword, shortbow and longbow.' },
-        { name: 'Cantrip', summary: 'You know one wizard cantrip of your choice, cast with Intelligence. This prototype doesn’t pick it for you.' },
+        { name: 'Cantrip', summary: 'You know one wizard cantrip of your choice, cast with Intelligence. Choose on the Features card.' },
       ],
     }],
   },

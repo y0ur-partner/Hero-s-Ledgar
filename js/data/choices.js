@@ -1,0 +1,227 @@
+/*
+ * choices.js: class, subclass and race CHOICES (2014 rules, checked against the SRD 5.1 text).
+ * Summaries are short paraphrases.
+ *
+ * A class, subclass, race or subrace grants picks in a group with
+ *   choices: [{ group: 'invocations', level: 2, count: 2 }, { group: 'invocations', level: 5, count: 1 }]
+ * The counts of every grant at or below the character's level add up. Picks are saved in
+ * raw.choices[group] (an array of option ids, skill names or spell names).
+ *
+ * Group types:
+ *   option     pick from `options` (some have a level, a known cantrip or a Pact Boon as prerequisite)
+ *   skill      any skill you aren't proficient in becomes proficient (College of Lore)
+ *   expertise  a skill you are proficient in gets double proficiency (Rogue 6, Bard 3 and 10)
+ *   spell      a spell or cantrip from a class list (or any list) that you always know
+ *
+ * What the app applies: skills and expertise, spells (always known; at-will invocations cast
+ * without a slot), Circle of the Land spells (always prepared), Agonizing Blast (+Charisma to
+ * eldritch blast damage) and Beguiling Influence (Deception, Persuasion). The rest is listed
+ * on the Features card as a reminder.
+ */
+(function () {
+  const inv = (id, name, summary, extra) => ({ id, name, summary, ...(extra || {}) });
+  const INVOCATIONS = [
+    inv('agonizing-blast', 'Agonizing Blast', 'When you cast eldritch blast, add your Charisma modifier to the damage it deals on a hit (added for you).', { needsSpell: 'Eldritch Blast' }),
+    inv('armor-of-shadows', 'Armor of Shadows', 'Cast mage armor on yourself at will, without a spell slot or material components.', { spell: 'Mage Armor', atWill: true }),
+    inv('ascendant-step', 'Ascendant Step', 'Cast levitate on yourself at will, without a spell slot or material components.', { level: 9, spell: 'Levitate', atWill: true }),
+    inv('beast-speech', 'Beast Speech', 'Cast speak with animals at will, without a spell slot.', { spell: 'Speak with Animals', atWill: true }),
+    inv('beguiling-influence', 'Beguiling Influence', 'Proficiency in the Deception and Persuasion skills (added for you).', { skills: ['Deception', 'Persuasion'] }),
+    inv('bewitching-whispers', 'Bewitching Whispers', 'Cast compulsion once using a warlock spell slot; again after a long rest.', { level: 7, spell: 'Compulsion', once: true }),
+    inv('book-of-ancient-secrets', 'Book of Ancient Secrets', 'Inscribe rituals in your Book of Shadows: two 1st-level ritual spells from any class, cast only as rituals, and add more as you find them. (Write the rituals in your notes for now.)', { pact: 'tome' }),
+    inv('devils-sight', 'Devil’s Sight', 'See normally in darkness, both magical and nonmagical, to 120 feet.'),
+    inv('dreadful-word', 'Dreadful Word', 'Cast confusion once using a warlock spell slot; again after a long rest.', { level: 7, spell: 'Confusion', once: true }),
+    inv('eldritch-sight', 'Eldritch Sight', 'Cast detect magic at will, without a spell slot.', { spell: 'Detect Magic', atWill: true }),
+    inv('eldritch-spear', 'Eldritch Spear', 'Your eldritch blast has a range of 300 feet.', { needsSpell: 'Eldritch Blast' }),
+    inv('eyes-of-the-rune-keeper', 'Eyes of the Rune Keeper', 'You can read all writing.'),
+    inv('fiendish-vigor', 'Fiendish Vigor', 'Cast false life on yourself at will as a 1st-level spell, without a spell slot or material components.', { spell: 'False Life', atWill: true }),
+    inv('gaze-of-two-minds', 'Gaze of Two Minds', 'Action: touch a willing humanoid and perceive through its senses until the end of your next turn (keep it up with your action). You are blinded and deafened to your own surroundings meanwhile.'),
+    inv('mask-of-many-faces', 'Mask of Many Faces', 'Cast disguise self at will, without a spell slot.', { spell: 'Disguise Self', atWill: true }),
+    inv('minions-of-chaos', 'Minions of Chaos', 'Cast conjure elemental once using a warlock spell slot; again after a long rest.', { level: 9, spell: 'Conjure Elemental', once: true }),
+    inv('mire-the-mind', 'Mire the Mind', 'Cast slow once using a warlock spell slot; again after a long rest.', { level: 5, spell: 'Slow', once: true }),
+    inv('misty-visions', 'Misty Visions', 'Cast silent image at will, without a spell slot or material components.', { spell: 'Silent Image', atWill: true }),
+    inv('one-with-shadows', 'One with Shadows', 'In dim light or darkness, use your action to become invisible until you move or take an action or a reaction.', { level: 5 }),
+    inv('otherworldly-leap', 'Otherworldly Leap', 'Cast jump on yourself at will, without a spell slot or material components.', { level: 9, spell: 'Jump', atWill: true }),
+    inv('repelling-blast', 'Repelling Blast', 'When you hit a creature with eldritch blast, you can push it up to 10 feet away from you in a straight line.', { needsSpell: 'Eldritch Blast' }),
+    inv('sculptor-of-flesh', 'Sculptor of Flesh', 'Cast polymorph once using a warlock spell slot; again after a long rest.', { level: 7, spell: 'Polymorph', once: true }),
+    inv('sign-of-ill-omen', 'Sign of Ill Omen', 'Cast bestow curse once using a warlock spell slot; again after a long rest.', { level: 5, spell: 'Bestow Curse', once: true }),
+    inv('thief-of-five-fates', 'Thief of Five Fates', 'Cast bane once using a warlock spell slot; again after a long rest.', { spell: 'Bane', once: true }),
+    inv('thirsting-blade', 'Thirsting Blade', 'Attack with your pact weapon twice, instead of once, when you take the Attack action.', { level: 5, pact: 'blade' }),
+    inv('voice-of-the-chain-master', 'Voice of the Chain Master', 'Talk telepathically with your familiar, perceive through its senses, and speak through it in your own voice (same plane).', { pact: 'chain' }),
+    inv('whispers-of-the-grave', 'Whispers of the Grave', 'Cast speak with dead at will, without a spell slot.', { level: 9, spell: 'Speak with Dead', atWill: true }),
+    // Level 12 and 15 invocations (Chains of Carceri, Lifedrinker, Master of Myriad Forms, Visions of
+    // Distant Realms, Witch Sight) are above the app's level 10 and are left out.
+  ];
+
+  const opt = (id, name, summary, extra) => ({ id, name, summary, ...(extra || {}) });
+  WASD.CHOICE_GROUPS = {
+    pactBoon: {
+      name: 'Pact Boon', type: 'option',
+      options: [
+        opt('chain', 'Pact of the Chain', 'You learn find familiar and can cast it as a ritual. Your familiar can be an imp, pseudodragon, quasit or sprite, and can attack with its reaction when you give up one of your attacks.', { spell: 'Find Familiar', ritual: true }),
+        opt('blade', 'Pact of the Blade', 'Action: create a pact weapon in your hand (any melee weapon form). You are proficient with it, and it counts as magical. You can also bond with a magic weapon by a 1-hour ritual.'),
+        opt('tome', 'Pact of the Tome', 'A Book of Shadows: choose three cantrips from any class’s list. While you have the book you cast them at will, and they don’t count against your cantrips known.'),
+      ],
+    },
+    invocations: { name: 'Eldritch Invocations', type: 'option', options: INVOCATIONS },
+    tomeCantrips: { name: 'Book of Shadows cantrips', type: 'spell', anyClass: true, maxLevel: 0, requires: { group: 'pactBoon', pick: 'tome' }, source: 'Pact of the Tome' },
+    loreSkills: { name: 'Bonus Proficiencies (College of Lore)', type: 'skill' },
+    expertise: { name: 'Expertise', type: 'expertise' },
+    metamagic: {
+      name: 'Metamagic', type: 'option',
+      options: [
+        opt('careful', 'Careful Spell', '1 sorcery point: when a spell forces saves, up to your Charisma modifier creatures (minimum 1) automatically succeed.'),
+        opt('distant', 'Distant Spell', '1 sorcery point: double a spell’s range (5 feet or more), or make a touch spell’s range 30 feet.'),
+        opt('empowered', 'Empowered Spell', '1 sorcery point: reroll up to your Charisma modifier damage dice (minimum 1) and use the new rolls. Can be combined with another option.'),
+        opt('extended', 'Extended Spell', '1 sorcery point: double a duration of 1 minute or longer, up to 24 hours.'),
+        opt('heightened', 'Heightened Spell', '3 sorcery points: one target has disadvantage on its first save against the spell.'),
+        opt('quickened', 'Quickened Spell', '2 sorcery points: a spell with a casting time of 1 action takes a bonus action instead.'),
+        opt('subtle', 'Subtle Spell', '1 sorcery point: cast without somatic or verbal components.'),
+        opt('twinned', 'Twinned Spell', 'Sorcery points equal to the spell’s level (1 for a cantrip): a spell that can target only one creature (not self) targets a second one.'),
+      ],
+    },
+    favoredEnemy: {
+      name: 'Favored Enemy', type: 'option',
+      summary: 'Advantage on Wisdom (Survival) checks to track them and on Intelligence checks to recall information about them. You also learn one language they speak.',
+      options: ['Aberrations', 'Beasts', 'Celestials', 'Constructs', 'Dragons', 'Elementals', 'Fey', 'Fiends', 'Giants', 'Monstrosities', 'Oozes', 'Plants', 'Undead']
+        .map((n) => opt(n.toLowerCase(), n, ''))
+        .concat([opt('humanoids', 'Two humanoid races', 'Two races of humanoid, such as gnolls and orcs. Write which ones in your notes.')]),
+    },
+    favoredTerrain: {
+      name: 'Favored terrain (Natural Explorer)', type: 'option',
+      summary: 'Double proficiency bonus on Intelligence and Wisdom checks about it with a skill you’re proficient in; while traveling there your group isn’t slowed by difficult terrain or lost, you stay alert, forage twice as much and learn more when tracking.',
+      options: ['Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'].map((n) => opt(n.toLowerCase(), n, '')),
+    },
+    huntersPrey: {
+      name: 'Hunter’s Prey', type: 'option',
+      options: [
+        opt('colossus-slayer', 'Colossus Slayer', 'Once per turn, a weapon hit deals 1d8 extra damage to a creature below its hit point maximum.'),
+        opt('giant-killer', 'Giant Killer', 'Reaction: when a Large or larger creature within 5 feet hits or misses you, attack it right after (if you can see it).'),
+        opt('horde-breaker', 'Horde Breaker', 'Once on each of your turns, after a weapon attack, attack a different creature within 5 feet of the first target with the same weapon.'),
+      ],
+    },
+    defensiveTactics: {
+      name: 'Defensive Tactics', type: 'option',
+      options: [
+        opt('escape-the-horde', 'Escape the Horde', 'Opportunity attacks against you have disadvantage.'),
+        opt('multiattack-defense', 'Multiattack Defense', 'When a creature hits you, you get +4 AC against its later attacks this turn.'),
+        opt('steel-will', 'Steel Will', 'Advantage on saving throws against being frightened.'),
+      ],
+    },
+    landCircle: {
+      name: 'Land (Circle of the Land)', type: 'option',
+      summary: 'Your circle spells: always prepared, not counted against the spells you prepare (added for you at 3rd, 5th, 7th and 9th level).',
+      options: ['Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'].map((n) => opt(n.toLowerCase(), n, '')),
+    },
+    druidCantrip: { name: 'Bonus Cantrip (Circle of the Land)', type: 'spell', className: 'Druid', maxLevel: 0, source: 'Bonus Cantrip' },
+    highElfCantrip: { name: 'High Elf cantrip', type: 'spell', className: 'Wizard', maxLevel: 0, source: 'High Elf', ability: 'int' },
+    magicalSecrets: { name: 'Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, counted: true, source: 'Magical Secrets' },
+    loreSecrets: { name: 'Additional Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, source: 'Additional Magical Secrets' },
+  };
+  // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
+  // Influence come before Expertise so they can be picked for it.
+  WASD.CHOICE_ORDER = ['pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
+    'huntersPrey', 'defensiveTactics', 'landCircle', 'druidCantrip', 'highElfCantrip', 'magicalSecrets', 'loreSecrets'];
+
+  /* Circle of the Land spells by druid level (SRD 5.1). */
+  WASD.LAND_SPELLS = {
+    arctic: { 3: ['Hold Person', 'Spike Growth'], 5: ['Sleet Storm', 'Slow'], 7: ['Freedom of Movement', 'Ice Storm'], 9: ['Commune with Nature', 'Cone of Cold'] },
+    coast: { 3: ['Mirror Image', 'Misty Step'], 5: ['Water Breathing', 'Water Walk'], 7: ['Control Water', 'Freedom of Movement'], 9: ['Conjure Elemental', 'Scrying'] },
+    desert: { 3: ['Blur', 'Silence'], 5: ['Create Food and Water', 'Protection from Energy'], 7: ['Blight', 'Hallucinatory Terrain'], 9: ['Insect Plague', 'Wall of Stone'] },
+    forest: { 3: ['Barkskin', 'Spider Climb'], 5: ['Call Lightning', 'Plant Growth'], 7: ['Divination', 'Freedom of Movement'], 9: ['Commune with Nature', 'Tree Stride'] },
+    grassland: { 3: ['Invisibility', 'Pass without Trace'], 5: ['Daylight', 'Haste'], 7: ['Divination', 'Freedom of Movement'], 9: ['Dream', 'Insect Plague'] },
+    mountain: { 3: ['Spider Climb', 'Spike Growth'], 5: ['Lightning Bolt', 'Meld into Stone'], 7: ['Stone Shape', 'Stoneskin'], 9: ['Passwall', 'Wall of Stone'] },
+    swamp: { 3: ['Acid Arrow', 'Darkness'], 5: ['Water Walk', 'Stinking Cloud'], 7: ['Freedom of Movement', 'Locate Creature'], 9: ['Insect Plague', 'Scrying'] },
+  };
+
+  const SKILL_NAMES = () => WASD.rules.SKILLS.map((s) => s.name);
+
+  /** Can this spell be picked for a spell group? (maxSpell = highest slot level, for Magical Secrets) */
+  function spellFits(def, s, maxSpell) {
+    if (!s) return false;
+    if (def.className && !s.classes.includes(def.className)) return false;
+    if (def.maxLevel != null && s.level > def.maxLevel) return false;
+    if (def.upToSlots && s.level > maxSpell) return false;
+    return true;
+  }
+
+  /**
+   * Work out every choice this character has at its level, from the raw save.
+   *   ctx: { level, cd, sub, raceDef, raceSub, maxSpell }
+   * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options }],
+   *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
+   *      spells: [{ name, source, atWill, once, ritual, counted }], agonizing: bool, landSpells: [] }
+   * Picks that no longer fit (prerequisite gone, unknown name) are ignored, never deleted.
+   */
+  WASD.resolveChoices = function (raw, ctx) {
+    const { level, cd, sub, raceDef, raceSub } = ctx;
+    const saved = raw.choices || {};
+    const grants = [
+      ...((cd && cd.choices) || []), ...((sub && sub.choices) || []),
+      ...((raceDef && raceDef.choices) || []), ...((raceSub && raceSub.choices) || []),
+    ].filter((g) => level >= g.level);
+    const allowedOf = {};
+    grants.forEach((g) => { allowedOf[g.group] = (allowedOf[g.group] || 0) + g.count; });
+
+    const known = ((raw.spellcasting && raw.spellcasting.spells) || []).map((s) => s.name);
+    const baseSkills = { ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
+    const out = { groups: [], skills: {}, spells: [], agonizing: false, landSpells: [], picked: {} };
+    const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
+
+    WASD.CHOICE_ORDER.forEach((id) => {
+      const allowed = allowedOf[id] || 0;
+      const def = WASD.CHOICE_GROUPS[id];
+      if (!allowed || !def) return;
+      if (def.requires && !(out.picked[def.requires.group] || []).includes(def.requires.pick)) return;
+      const already = (n) => out.groups.some((g) => g.type === 'spell' && g.picks.some((p) => p.name === n));
+      let options;
+      if (def.type === 'option') {
+        options = def.options.map((o) => {
+          let why = '';
+          if (o.level && level < o.level) why = `Needs warlock level ${o.level}`;
+          else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} cantrip`;
+          else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
+          return { id: o.id, name: o.name, summary: o.summary || '', why };
+        });
+      } else if (def.type === 'skill') {
+        options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] ? 'Already proficient' : '' }));
+      } else if (def.type === 'expertise') {
+        options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] === 'expertise' ? 'Already has expertise' : proficient(n) ? '' : 'Not proficient yet' }));
+      } else {
+        options = null; // spells: the dialog lists them from WASD.spells
+      }
+      const seen = new Set();
+      const picks = (Array.isArray(saved[id]) ? saved[id] : []).filter((v) => {
+        if (typeof v !== 'string' || seen.has(v)) return false;
+        seen.add(v);
+        if (options) { const o = options.find((x) => x.id === v); return !!o && !o.why; }
+        const s = WASD.spells.find((x) => x.name === v);
+        return spellFits(def, s, ctx.maxSpell) && !known.includes(v) && !already(v);
+      }).slice(0, allowed);
+      out.picked[id] = picks;
+      const named = picks.map((v) => {
+        if (options) { const o = options.find((x) => x.id === v); return { id: v, name: o.name, summary: o.summary }; }
+        return { id: v, name: v, summary: '' };
+      });
+      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: allowed - picks.length, options, def });
+
+      // Effects
+      if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
+      if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
+      if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability }));
+      if (def.type === 'option') {
+        picks.forEach((v) => {
+          const o = def.options.find((x) => x.id === v);
+          if (o.skills) o.skills.forEach((n) => { if (!baseSkills[n]) out.skills[n] = 'proficient'; });
+          if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual });
+          if (o.id === 'agonizing-blast') out.agonizing = true;
+        });
+      }
+      if (id === 'landCircle' && picks[0]) {
+        const table = WASD.LAND_SPELLS[picks[0]];
+        [3, 5, 7, 9].filter((l) => level >= l).forEach((l) => out.landSpells.push(...table[l]));
+      }
+    });
+    return out;
+  };
+  WASD.spellFitsChoice = spellFits;
+})();

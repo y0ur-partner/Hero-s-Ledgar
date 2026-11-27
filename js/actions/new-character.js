@@ -143,7 +143,20 @@
 
   /** Turn the wizard's answers into a raw character (same shape as tests/fixtures/kira.js). */
   function build(f) {
-    return withSpells(buildBase(f), f);
+    const raw = withSpells(buildBase(f), f);
+    WASD.choiceUI.applyAll(raw, f); // level 1 choices: Ranger favored enemy and terrain, High Elf cantrip
+    return raw;
+  }
+  /** Level 1 choices from the class (where: 'class') or race (where: 'race'), as pickers. */
+  function levelOneChoices(f, where) {
+    if (!f.className || !f.race || !WASD.classData[f.className] || !WASD.raceData[f.race]) return '';
+    let sheet;
+    try { sheet = WASD.rules.derive(build({ charName: 'x', ...f, ...ABILITIES.reduce((o, a) => ({ ...o, [`score-${a.key}`]: f[`score-${a.key}`] || '10' }), {}) })); } catch (e) { return ''; }
+    const cls = WASD.classData[f.className];
+    const ids = ((where === 'class' ? cls.choices : [...(WASD.raceData[f.race].choices || []), ...((WASD.raceData[f.race].subraces.find((s) => s.name === f.subrace) || {}).choices || [])]) || [])
+      .filter((g) => g.level === 1).map((g) => g.group);
+    const groups = (sheet.choices || []).filter((g) => ids.includes(g.id) && g.id !== 'expertise');
+    return groups.map((g) => WASD.choiceUI.picker(g, { fields: f }, sheet, { compact: true })).join('');
   }
 
   /** Everything but the spells. */
@@ -297,6 +310,7 @@
       html += picker('raceSkill1', 'First skill (Skill Versatility)', skills, f.raceSkill1);
       html += picker('raceSkill2', 'Second skill (Skill Versatility)', skills, f.raceSkill2);
     }
+    html += levelOneChoices(f, 'race');
     return `<div class="race-options">${html}</div>`;
   }
 
@@ -377,6 +391,8 @@
           html += skillBoxes('expertise', WASD.rules.SKILLS.map((x) => x.name).filter((n) => have.includes(n)), f.expertise, r.expertise,
             `Expertise: choose ${r.expertise} of your skills`, 'Your proficiency bonus is doubled for them. (The rules also allow thieves’ tools, which this sheet does not track.)');
         }
+        const more = levelOneChoices(f, 'class');
+        if (more) html += `<div class="race-options">${more}</div>`;
         return html;
       },
       actions: { pickSkill: toggleSkill },

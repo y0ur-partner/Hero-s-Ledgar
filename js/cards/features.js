@@ -83,7 +83,9 @@ WASD.registerCard({
         : '<p class="muted">No Fighting Style chosen yet.</p>';
       styleHTML = `<${h}>Fighting Style</${h}>${chosen}${slots}`;
     }
-    const features = `${styleHTML}${table}${styleHTML && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
+    const choicesHTML = WASD.choiceUI ? WASD.choiceUI.section(ch, h) : '';
+    const before = styleHTML + choicesHTML;
+    const features = `${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
 
     const feats = ch.feats.length
       ? `<ul class="plain-list plain-list--spaced">${ch.feats.map(li).join('')}</ul>`

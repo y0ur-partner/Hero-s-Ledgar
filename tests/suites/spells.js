@@ -19,12 +19,25 @@ function make(className) {
   Object.entries(WASD.classData[className].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
   WASD.addCharacter(WASD.newCharacter.build(f));
 }
+/** Class choices step in Level Up: take the first open options until every group is full. */
+async function fillChoices() {
+  for (let guard = 0; guard < 40; guard++) {
+    const radios = [...document.querySelectorAll('#wizard-body input[type=radio][name^="one-"]')];
+    const empty = [...new Set(radios.map((r) => r.name))].find((n) => !document.querySelector(`#wizard-body input[name="${n}"]:checked`));
+    if (empty) { document.querySelector(`#wizard-body input[name="${empty}"]:not([disabled])`).click(); await tick(); continue; }
+    const fs = [...document.querySelectorAll('#wizard-body fieldset')].find((x) => { const m = /(\d+) of (\d+) chosen/.exec(x.textContent); return m && +m[1] < +m[2]; });
+    const box = fs && fs.querySelector('input[type=checkbox]:not(:checked):not([disabled])');
+    if (!box) return;
+    box.click(); await tick();
+  }
+}
 async function levelUp() {
   const seen = {};
   await click('#level-up-btn'); await click('#hp-method-average');
   for (let guard = 0; guard < 8 && $('#wizard-dialog').open; guard++) {
     const title = heading().replace(/^Step \d+ of \d+: /, '');
     if (title === 'Ability Score Improvement') { await click('#asi-plus2'); const a = $('#asiA'); a.value = a.options[1].value; a.dispatchEvent(new Event('change', { bubbles: true })); await tick(); }
+    if (title === 'Class choices') await fillChoices();
     seen[title] = body();
     await click('#wizard-next'); await tick(60);
   }

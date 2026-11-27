@@ -86,6 +86,8 @@ WASD.registerCard({
       <ul class="spell-list">${groups[lvl].map((sp) => {
         const tags = [];
         if (sp.always) tags.push(sp.source ? `${sp.source}, always known` : 'Always prepared');
+        if (sp.atWill) tags.push('At will, no slot');
+        if (sp.once) tags.push('Once per long rest, uses a slot');
         else if (r && r.kind !== 'known' && sp.level > 0) tags.push(sp.prepared ? 'Prepared' : 'Not prepared');
         if (sp.data && sp.data.concentration) tags.push('Concentration');
         if (sp.data && sp.data.ritual) tags.push('Ritual');

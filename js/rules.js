@@ -161,7 +161,19 @@
       };
     });
 
-    const skillProfs = raw.proficiencies.skills || {};
+    // Class, subclass and race choices (js/data/choices.js): Expertise, Lore skills, invocations,
+    // Pact Boon, Metamagic, favored enemy and terrain, land, bonus cantrips, Magical Secrets...
+    const ctEarly = cd && cd.casting;
+    const maxSpell = ctEarly && level >= ctEarly.from && WASD.slotTotals
+      ? WASD.slotTotals(raw.identity.className, level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0;
+    const choices = WASD.resolveChoices
+      ? WASD.resolveChoices(raw, { level, cd, sub, raceDef, raceSub, maxSpell })
+      : { groups: [], skills: {}, spells: [], agonizing: false, landSpells: [] };
+    // Saved skills, then what choices add (a choice never lowers expertise to proficient).
+    const skillProfs = { ...(raw.proficiencies.skills || {}) };
+    Object.keys(choices.skills).forEach((n) => {
+      if (choices.skills[n] === 'expertise' || !skillProfs[n]) skillProfs[n] = choices.skills[n];
+    });
     const skills = SKILLS.map((s) => {
       const proficiency = skillProfs[s.name] || 'none';
       return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0),
@@ -318,10 +330,11 @@
     const castsNow = !!ct && level >= ct.from;
     // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
     const raceCantrips = (raceDef && raceDef.cantrips) || [];
-    if (raw.spellcasting || castsNow || raceCantrips.length) {
+    if (raw.spellcasting || castsNow || raceCantrips.length || choices.spells.length) {
       const sc = raw.spellcasting || {};
       const classCasts = castsNow || !!raw.spellcasting;
-      const ability = castsNow ? ct.ability : (sc.ability || (raceDef && raceDef.spellAbility) || 'cha');
+      const ability = castsNow ? ct.ability
+        : (sc.ability || (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || 'cha');
       const mod = mods[ability];
       const usedAt = (n) => ((sc.slots || []).find((x) => x.level === n) || {}).used || 0;
       const totals = castsNow ? WASD.slotTotals(raw.identity.className, level) : null;
@@ -333,8 +346,12 @@
       // (Life Domain, Oath of Devotion) are added and don't count against the limits.
       const always = [];
       if (sub && sub.alwaysPrepared) Object.keys(sub.alwaysPrepared).forEach((l) => { if (level >= Number(l)) always.push(...sub.alwaysPrepared[l]); });
+      choices.landSpells.forEach((n) => { if (!always.includes(n)) always.push(n); }); // Circle of the Land
       const racial = raceCantrips.filter((n) => !always.includes(n));
-      const own = (sc.spells || []).filter((x) => !always.includes(x.name) && !racial.includes(x.name));
+      // Spells from choices (bonus cantrips, Magical Secrets, invocations, Pact of the Chain).
+      const granted = choices.spells.filter((g, k, all) => !always.includes(g.name) && !racial.includes(g.name) && all.findIndex((x) => x.name === g.name) === k);
+      const grantedNames = granted.map((g) => g.name);
+      const own = (sc.spells || []).filter((x) => !always.includes(x.name) && !racial.includes(x.name) && !grantedNames.includes(x.name));
       // Old Wizard saves have no "prepared" marks: treat every spell as prepared.
       const marks = own.some((x) => 'prepared' in x);
       const prepares = !!(ct && ct.spellbook);
@@ -344,6 +361,10 @@
         return { name: x.name, level: lvl, prepared: lvl === 0 || !prepares || !marks || !!x.prepared, always: false, data: d };
       }).concat(always.map((n) => { const d = spellData(n); return { name: n, level: d ? d.level : 1, prepared: true, always: true, data: d }; }))
         .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: raceDef.spellSource || split.race, data: spellData(n) })))
+        .concat(granted.map((g) => {
+          const d = spellData(g.name);
+          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, data: d };
+        }))
         .sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
       spellcasting = {
         classCasts,  // false: only racial spells (a Tiefling Fighter), so there is nothing to choose
@@ -354,7 +375,11 @@
         slots,
         spells,
         cantripsChosen: spells.filter((x) => !x.always && x.level === 0).length,
-        spellsChosen: spells.filter((x) => !x.always && x.level > 0).length,
+        // Magical Secrets spells count as bard spells known (Additional Magical Secrets don't).
+        spellsChosen: spells.filter((x) => (!x.always || x.counted) && x.level > 0).length,
+        countedGranted: spells.filter((x) => x.counted && x.level > 0).length,
+        // Agonizing Blast: + Charisma modifier to each eldritch blast beam's damage.
+        spellBonus: choices.agonizing ? { 'Eldritch Blast': { bonus: mods.cha, from: 'Agonizing Blast' } } : {},
         preparedCount: spells.filter((x) => !x.always && x.level > 0 && x.prepared).length,
         maxSpellLevel: slots.reduce((m, x) => (x.total > 0 ? Math.max(m, x.level) : m), 0),
         type: ct ? ct.type : null,                                    // 'full' | 'half' | 'pact'
@@ -363,6 +388,7 @@
         preparedMax: ct && ct.prepared                                // Cleric, Druid, Paladin, Wizard
           ? Math.max(1, mod + (ct.prepared === 'halfLevel' ? Math.floor(level / 2) : level)) : null,
         spellbook: !!(ct && ct.spellbook),
+        maxSlotLevel: maxSpell,
         concentrating: sc.concentrating || null,  // name of the spell being concentrated on
       };
     }
@@ -438,6 +464,8 @@
       },
       features: raw.features,
       // { allowed, options, chosen: [{ name, summary, applied }] } or null for classes without one (yet).
+      // [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options, summary }]
+      choices: choices.groups,
       fightingStyle: fsAllowed ? {
         allowed: fsAllowed,
         options: fsDef.options,

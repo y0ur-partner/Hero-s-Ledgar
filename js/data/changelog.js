@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-11-26',
+    title: 'Class choices',
+    items: [
+      'A new Choices section on the Features card shows every choice your class, subclass and race give you, what you picked, and how many are left. Press Choose to pick or change.',
+      'Level Up asks for new choices when a level gives them: Eldritch Invocations, Pact Boon, Expertise, Metamagic, College of Lore skills, favored enemy and terrain, Hunter options, your Circle of the Land, and more.',
+      'Choices count: Expertise and Lore skills raise your skill bonuses, Agonizing Blast adds Charisma to eldritch blast, at-will invocations cast without a slot, and Circle of the Land spells are always prepared.',
+      'New spells you choose: the High Elf cantrip, the Circle of the Land bonus cantrip, Book of Shadows cantrips (Pact of the Tome) and Magical Secrets.',
+      'New character asks for a Ranger’s favored enemy and terrain and a High Elf’s cantrip (or choose them later).',
+    ],
+  },
+  {
+    date: '2026-11-26',
     title: 'Weapons and armor from the rules',
     items: [
       'Add an item on the Equipment card: any weapon or armor from the free rules, a shield, or any other item (gear, or things you use up like arrows). Remove takes an item off (it asks first).',
