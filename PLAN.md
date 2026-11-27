@@ -47,12 +47,13 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-26: class skill choices in New character (SRD lists, Rogue Expertise), Change skills on the Skills card, open cards remembered |
 | ✅ | 2026-11-26: SRD weapons and armor (Add an item, Remove), weapon properties and proficiency, Dueling / Great Weapon Fighting / Two-Weapon Fighting, armor Strength, Stealth and proficiency |
 | ✅ | 2026-11-26: class choices system: Features card Choices section, Level Up step, New character level 1 choices; invocations, Pact Boon, Expertise, Lore skills, Metamagic, favored enemy/terrain, Hunter options, Circle of the Land, bonus cantrips, Magical Secrets |
+| ✅ | 2026-11-26: guided practice tutorial (practice character, never saved; seven checked tasks; Show me, Skip, End) |
 | ⬜ | Later: backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
 | ⬜ | Later: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
 | ✅ | 2026-11-25: spellcasting: SRD spells 0-5 (text word for word), slots for every caster by level (pact slots on a short rest), choosing and preparing spells (New character, Level Up, Change spells), casting with rolls, rituals, concentration |
 | ✅ | 2026-11-26: offline use (service worker + manifest), condensed conditions, class resource counters, Edit details |
 | ✅ | 2026-11-26: advantage/disadvantage, initiative roll, Tiefling Thaumaturgy, Fighting Style picker (Archery, Defense applied), shield (+2 AC) |
-| ⬜ | Next: adventuring gear list, ammunition counting, Flexible Casting with sorcery points, guided practice tutorial |
+| ⬜ | Next: adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
 | ⬜ | Later spell work: Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
 | ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
 

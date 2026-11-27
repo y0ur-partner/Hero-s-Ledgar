@@ -114,7 +114,9 @@
         <p>A six-step tour of the sheet: characters, cards, combat, the bottom bar and settings.</p>
         <div class="button-row">
           <button type="button" class="btn btn--primary" id="help-tutorial" data-action="help-tutorial" aria-haspopup="dialog">Start the tutorial</button>
+          <button type="button" class="btn" id="help-practice" data-action="practice-start">Start guided practice</button>
         </div>
+        <p class="hint">Guided practice: do seven real tasks (take damage, heal, attack, a saving throw, level up) with a practice character. Nothing is saved.</p>
         <h2>Keyboard</h2>
         <ul class="plain-list plain-list--spaced">
           <li><strong>Tab</strong> and <strong>Shift+Tab</strong>: move between controls.</li>

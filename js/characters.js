@@ -115,6 +115,7 @@
       <div class="button-row">
         <button type="button" class="btn btn--primary" id="start-new" data-action="start-new" aria-haspopup="dialog">Create a character</button>
         <button type="button" class="btn" id="start-tour" data-action="start-tour" aria-haspopup="dialog">Take the tutorial</button>
+        <button type="button" class="btn" id="start-practice" data-action="practice-start">Practice with a sample hero</button>
       </div>
       ${importField('start-import', 'Or import a character file (.json)')}
       <p><a href="#/help">Help, keyboard keys and what's new</a></p>`;

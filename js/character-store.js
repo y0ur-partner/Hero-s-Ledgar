@@ -37,7 +37,10 @@
   }
 
   let roster = { active: null, characters: [] };
-  const activeEntry = () => roster.characters.find((c) => c.id === roster.active) || null;
+  // Guided practice: a character kept in memory only. While it is set, it is the active
+  // character, and nothing about it is saved (the saved roster stays exactly as it was).
+  let practice = null;
+  const activeEntry = () => practice || roster.characters.find((c) => c.id === roster.active) || null;
 
   /** Read the saved list. Anything that can't be used is skipped, never allowed to break the app. */
   function load() {
@@ -92,6 +95,20 @@
 
   WASD.hasCharacter = () => !!WASD.raw;
 
+  /** Start guided practice with this character (never saved). */
+  WASD.startPractice = function (raw) {
+    practice = { id: 'practice', raw: clone(raw), history: [] };
+    practice.raw.schema = SCHEMA;
+    changed(true);
+  };
+  /** End practice: back to the player's own active character (or the start screen). */
+  WASD.endPractice = function () {
+    if (!practice) return;
+    practice = null;
+    changed(true);
+  };
+  WASD.inPractice = () => !!practice;
+
   /** Change the active character. `change` receives the raw object and edits it in place. */
   WASD.updateCharacter = function (change) {
     if (!WASD.raw) return;
@@ -101,6 +118,7 @@
 
   /** Add a character (from the guided build or an import) and make it active. Returns its id. */
   WASD.addCharacter = function (raw, history) {
+    practice = null; // a real character ends practice
     const entry = { id: newId(), raw: clone(raw), history: clone(history || []).slice(-MAX_HISTORY) };
     entry.raw.schema = SCHEMA;
     roster.characters.push(entry);
@@ -111,7 +129,8 @@
   WASD.setCharacter = WASD.addCharacter; // older name, kept for the tests
 
   WASD.switchCharacter = function (id) {
-    if (!roster.characters.some((c) => c.id === id) || roster.active === id) return;
+    if (!roster.characters.some((c) => c.id === id) || (roster.active === id && !practice)) return;
+    practice = null;
     roster.active = id;
     changed(true);
   };
@@ -241,6 +260,7 @@
 
   /** Add every checked entry from an import; the first one becomes active. Returns the names. */
   WASD.importCharacters = function (entries) {
+    practice = null;
     const added = entries.map((e) => {
       const entry = { id: newId(), raw: clone(e.raw), history: clone(e.history).slice(-MAX_HISTORY) };
       roster.characters.push(entry);

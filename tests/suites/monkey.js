@@ -63,7 +63,8 @@ function checkInvariants(lastEl) {
   try {
     const roster = JSON.parse(localStorage.getItem('wasd.roster.v1'));
     const saved = roster.characters.find((x) => x.id === roster.active);
-    if (!saved || JSON.stringify(saved.raw) !== JSON.stringify(r)) fail('not-saved', 'saved list differs from the open character');
+    // Guided practice is never saved, on purpose (the saved list must stay as it was).
+    if (!WASD.inPractice() && (!saved || JSON.stringify(saved.raw) !== JSON.stringify(r))) fail('not-saved', 'saved list differs from the open character');
   } catch (e) { fail('not-saved', 'no saved list: ' + e.message); }
   const head = document.getElementById('header-stats').textContent.replace(/\s+/g, ' ');
   // The header shows whichever three stats the player chose in Settings; each must match the character right now.

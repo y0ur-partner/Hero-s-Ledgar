@@ -332,3 +332,13 @@ textarea.input { min-height: 0; height: auto; resize: vertical; font: inherit; l
 .choice-groups > li:first-child { border-top: 0; }
 .choice-group__head { margin: 0 0 var(--space-1); }
 .class-choice { margin-bottom: var(--space-3); }
+
+/* ---- Guided practice panel ---- */
+.practice-panel { margin: 0 0 var(--space-4); padding: var(--space-3); border: 0.1875rem solid var(--color-accent);
+  border-radius: var(--radius); background: var(--color-surface); }
+.practice-panel__title { margin: 0 0 var(--space-2); font-size: 1.125rem; }
+.practice-panel p { margin: 0 0 var(--space-2); }
+.practice-panel__list { margin-top: var(--space-2); }
+.practice-panel__list li { margin: var(--space-1) 0; }
+/* "Show me": a thick outline that doesn't rely on color alone (it is also focused and announced). */
+.practice-target { outline: 0.25rem dashed var(--color-accent) !important; outline-offset: 0.25rem; }

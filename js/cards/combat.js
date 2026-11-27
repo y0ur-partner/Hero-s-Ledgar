@@ -361,6 +361,9 @@
     if (event.target.id === 'conditions-all') condUi.allOpen = event.target.open;
   }, true);
   function setCondition(id, on) {
+    // Read the disclosure's state now: its toggle event may not have arrived yet.
+    const all = document.getElementById('conditions-all');
+    if (all) condUi.allOpen = all.open;
     const cond = WASD.rules.CONDITIONS.find((x) => x.id === id);
     WASD.updateCharacter((raw) => {
       const list = (raw.combat.conditions || []).filter((x) => x !== id);

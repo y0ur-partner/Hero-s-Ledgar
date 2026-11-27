@@ -15,7 +15,7 @@
   WASD.renderHeader = function () {
     const ch = WASD.character;
     const stats = document.getElementById('header-stats');
-    document.getElementById('char-name').textContent = ch ? ch.identity.name : 'No character yet';
+    document.getElementById('char-name').textContent = ch ? `${ch.identity.name}${WASD.inPractice && WASD.inPractice() ? ' (practice, not saved)' : ''}` : 'No character yet';
     stats.hidden = !ch;
     stats.innerHTML = ch ? WASD.settings.headerTiles(ch)
       .map((t) => `<div class="header-stat"><dt>${WASD.esc(t.label)}</dt><dd>${t.value}</dd></div>`).join('') : '';
@@ -25,6 +25,7 @@
   WASD.refresh = function () {
     WASD.renderHeader();
     WASD.router.refresh();
+    document.dispatchEvent(new Event('wasd:refreshed')); // e.g. the guided practice checks its task
   };
 
   WASD.renderHeader();

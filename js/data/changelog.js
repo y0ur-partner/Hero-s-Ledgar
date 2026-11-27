@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-11-26',
+    title: 'Guided practice',
+    items: [
+      'Practice with a sample hero: seven real tasks (open the Combat page, take damage, heal, roll to hit and damage, a saving throw with advantage, level up), each checked off when you do it.',
+      'A guide panel says what to do and why. “Show me” jumps to the right control, and you can skip any step.',
+      'Nothing from practice is saved: your own characters stay exactly as they were. Start it from Help or the start screen.',
+    ],
+  },
+  {
+    date: '2026-11-26',
     title: 'Class choices',
     items: [
       'A new Choices section on the Features card shows every choice your class, subclass and race give you, what you picked, and how many are left. Press Choose to pick or change.',

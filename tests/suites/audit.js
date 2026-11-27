@@ -139,6 +139,13 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
         WASD.resetCharacter(); await tick();
         location.hash = '#/card/equipment'; await tick(120);
       }
+      // Guided practice: the panel on the hub and on a card page, and when finished
+      WASD.practice.start(); await tick(300); await audit(S('practice-hub'));
+      location.hash = '#/card/combat'; await tick(250); await audit(S('practice-card'));
+      for (let i = 0; i < 7 && $('#practice-skip'); i++) await click('#practice-skip');
+      $('.practice-panel__list').open = true; await tick(); await audit(S('practice-finished'));
+      await click('#practice-end'); await tick(250);
+      location.hash = '#/card/equipment'; await tick(120);
       location.hash = '#/'; await tick(150);
       // Dialogs
       $('#open-quick-page').focus(); await click('#open-quick-page'); await audit(S('quick-page'));
