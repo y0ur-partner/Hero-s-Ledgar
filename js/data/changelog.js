@@ -10,6 +10,7 @@ WASD.changelog = [
       'Practice with a sample hero: seven real tasks (open the Combat page, take damage, heal, roll to hit and damage, a saving throw with advantage, level up), each checked off when you do it.',
       'A guide panel says what to do and why. “Show me” jumps to the right control, and you can skip any step.',
       'Nothing from practice is saved: your own characters stay exactly as they were. Start it from Help or the start screen.',
+      'Tables have a bar between columns, so Check and Save (and the other tables) are easier to tell apart.',
     ],
   },
   {

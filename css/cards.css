@@ -122,6 +122,10 @@
   text-align: left;
 }
 .data-table thead th { font-size: 0.875rem; color: var(--color-muted); }
+/* A bar between columns (e.g. Check | Save), not before the first one. */
+.data-table th + th, .data-table th + td, .data-table td + td, .data-table td + th {
+  border-left: 0.125rem solid var(--color-border);
+}
 
 /* Very narrow screens (320px wide / 400% zoom): tighten the table so it never scrolls sideways */
 @media (max-width: 24rem) {
