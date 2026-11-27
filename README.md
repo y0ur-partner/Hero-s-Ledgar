@@ -6,77 +6,106 @@ A modular, responsive, accessible redesign of the D&D 5e character sheet. The sh
 **cards**, ordered by how often players use them at the table. Players can collapse, open and
 reorder cards. The visual order is also the screen-reader reading order.
 
-> Status: **demo build**. Combat card (HP, attack rolls), dice roller, all 7 cards, style guide applied (Reset demo was removed on 2026-11-25).
-> Also: Level Up wizard (2014 rules) and guided first-time build.
-> Also: 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) + Large text, accessibility pass (see `ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`).
-> Since 2026-11-25: no built-in character (start screen, tutorial on first visit, Help page with "What's new"),
-> a Characters page (several characters, export/import, backup) and Level history (restore an earlier level).
-> Works offline after one visit (service worker `sw.js`, `manifest.webmanifest`; https only, e.g. GitHub Pages) and can be installed on a phone or tablet.
-> Resources (Rage, Ki, Second Wind...), condensed conditions, Edit details.
-> Advantage/disadvantage on d20 rolls, initiative roll, Fighting Style picker, shields, Tiefling Thaumaturgy.
-> SRD weapons and armor (Add an item, Remove), weapon properties and proficiency, armor Strength and Stealth rules.
-> Class choices (invocations, Pact Boon, Expertise, Metamagic, favored enemy, Circle of the Land...) on the Features card and in Level Up.
-> Guided practice: seven real tasks with a practice character that is never saved (Help or the start screen).
-> Spellcasting: every SRD spell from cantrips to 5th level (SRD text), spell slots for every caster, choosing and preparing spells,
-> casting with attack, save, damage and healing rolls, and concentration.
-> Since 2026-11-25 also: all 12 SRD classes to level 10 with subclasses and Ability Score Improvements, click-to-roll checks, rolled or typed ability scores, Parchment recolor and a Volcanic theme.
-> Also since the demo: HP undo, death saves, short and long rests (hit dice), spell slots, conditions and exhaustion,
-> export and import of a character file, all 9 SRD races with race and subrace kept separate, and a
-> "Full width" option for open cards (Combat then shows two columns).
+- **Live site:** https://y0ur-partner.github.io/Hero-s-Ledgar/
+- **Rules:** D&D 5th edition, **2014 rules only** (System Reference Document 5.1). See [Rules source and attribution](#rules-source-and-attribution).
+- **Built with** plain HTML, CSS and JavaScript. No framework, no build step, no dependencies.
+
+## What it does
+
+**Characters**
+- No built-in character: a first visit shows a start screen and a short tutorial.
+- **New character** (guided build): name, class, race and subrace, class skills, ability scores
+  (standard array, 4d6 drop lowest, 3d6, or typed), and spells for 1st-level casters.
+- **Characters** page: several characters, switch, delete, export one or all to a file, import.
+- **Level Up** to level 10: hit points, Ability Score Improvements, every number that changes,
+  new features, class choices and new spells, with a review before anything is saved.
+  **Level history** on the Identity card restores an earlier level.
+- **Guided practice**: seven real tasks with a practice character that is never saved.
+
+**At the table**
+- **Combat:** AC, hit points (damage, heal, temporary HP, undo), death saves, short and long rests,
+  initiative roll, attacks (roll to hit and damage, split by damage type, critical hits),
+  limited-use resources (Rage, Ki, Second Wind...), conditions and exhaustion.
+- **Click to roll** every check, save and skill. Advantage and disadvantage for the next d20 roll.
+- **Spellcasting:** every SRD spell from cantrips to 5th level (full SRD text), spell slots,
+  choosing and preparing spells, casting with attack, save, damage and healing rolls, rituals, concentration.
+- **Equipment:** SRD weapons and armor with their properties and proficiency, shields, other gear
+  and consumables, currency, and item modifiers.
+- **Features:** class, subclass and race features, Fighting Style, and every class choice
+  (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
+
+**For every player**
+- Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `ACCESSIBILITY.md`).
+- 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) and Large text.
+- Works offline after one visit, and can be installed on a phone or tablet.
+- Everything is saved in the browser. Nothing is sent anywhere.
+
+All 12 SRD classes (each with its one SRD subclass) and all 9 SRD races are included, up to level 10.
+"What's new" on the Help page lists every change in plain words.
 
 ## How to run
 
 No install, no build step.
 
-- **Easiest:** double-click `index.html` to open it in a browser.
+- **Easiest:** open the live site, or double-click `index.html` to open it in a browser.
 - **While editing:** open the folder in VS Code and use the **Live Server** extension
   (right-click `index.html` → *Open with Live Server*). The page reloads on save.
+- **Offline:** the service worker only runs over https (e.g. the live site). Opened from disk, the
+  app still works but isn't saved for offline use.
+- **Demo character:** import `demo/kira.json` (Characters → Import) to get Kira, the level 4 Rogue
+  used in `DEMO-SCRIPT.md`.
 
 ## Folder structure
 
 ```
-index.html                   Page shell: header / content / action zones, Quick Page dialog, script tags
+index.html                   Page shell: header / content / action zones, dialogs, script tags
+sw.js, manifest.webmanifest  Offline use and "add to home screen" (icons/ has the app icons)
 README.md                    This file
-AI-DISCLOSURE.md             Record of AI-generated work (course requirement)
 PLAN.md                      Build plan and status
-DEMO-SCRIPT.md               5-minute live demo, click by click
+AI-DISCLOSURE.md             Record of AI-generated work (course requirement)
 ACCESSIBILITY.md             How accessibility was tested, what was fixed, known limits
+DEMO-SCRIPT.md               5-minute live demo, click by click
+CLAUDE.md                    Standing rules for AI coding sessions
+demo/kira.json               Demo character to import
 tests/                       Automated tests + how to test: see tests/README.md
 fonts/                       Atkinson Hyperlegible (bundled, so the page works offline)
 css/
-  base.css                   Tokens (colors from the style guide, spacing in rem), font, focus ring, buttons, helpers
+  base.css                   Tokens (colors, spacing in rem), font, focus ring, buttons, helpers
   layout.css                 Header / content / action zones and the responsive card grid
   cards.css                  Card shell + shared content patterns (stat tiles, tables, lists)
-  components.css             Combat HP/attacks, tabs, equipment rows, modal dialogs, dice roller
+  components.css             Combat, tabs, equipment, dialogs, dice, spells, choices, practice panel
   quick-page.css             Quick Page overlay
-  themes.css                 Dark, High contrast, Forest, Arcane themes + Large text
+  themes.css                 Volcanic, Dark, High contrast, Forest and Arcane themes + Large text
 js/
-  registry.js                window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action click handling
+  registry.js                window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
   dialog.js                  WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
   tabs.js                    WASD.tabs.render(): one accessible tab component (Equipment, Features)
-  dice.js                    Dice rolling (no DOM)
-  wizard.js                  WASD.wizard.open(): step-by-step dialog used by Level Up and New character
-  data/classes.js            2014 class/race data for Level Up and the guided build (paraphrased, checked against SRD 5.1)
+  dice.js                    Dice rolling, advantage and disadvantage (no DOM)
+  wizard.js                  WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
+  data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
-  class-choices.js           Choice pickers: Features card section, Level Up step, New character
-  practice.js                Guided practice: practice character (never saved), guide panel, checked tasks
-  data/changelog.js          "What's new" entries for the Help page (add one for every change that reaches the site)
+  data/spells.js             Every SRD 5.1 spell of level 0 to 5 (SRD text, CC BY 4.0)
+  data/changelog.js          "What's new" entries for the Help page
+  rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
+  character-store.js         Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
   characters.js              Start screen, Characters page (#/characters), export and import
   help.js                    Help page (#/help) and the tutorial
-  rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
-  character-store.js         Load/save (localStorage), WASD.updateCharacter(), WASD.resetCharacter()
+  spell-picker.js            Choosing spells (New character, Level Up, Change spells)
+  spell-cast.js              Casting a spell, concentration
+  class-choices.js           Choice pickers: Features card section, Level Up step, New character
+  practice.js                Guided practice: practice character (never saved), guide panel, checked tasks
   cards/                     One file per card module
     combat.js  abilities.js  skills.js  spellcasting.js
     equipment.js  features.js  identity.js
-  hub.js                     Hub screen: renders cards, collapse/expand, Edit layout (Up/Down)
-  router.js                  #/ = Hub, #/card/<id> = Card view; moves focus on navigation
+  hub.js                     Hub screen: renders cards, collapse/expand, Edit layout (Up/Down), Full width
+  router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/help; moves focus on navigation
   quick-page.js              Quick Page overlay: open/close, keys 1–7, focus in/out, Escape
-  settings.js                Settings dialog (sliders button in the header): theme, Large text, header stats
+  settings.js                Settings dialog: theme, Large text, header stats
   actions/roll.js            Roll button: dice roller dialog
-  actions/level-up.js        Level Up wizard: HP, proficiency changes, new features, review
-  actions/new-character.js   New character wizard: name, class, race, ability scores, review
-  app.js                     Bootstrap: loads the character, fills the header, starts the router
+  actions/level-up.js        Level Up wizard
+  actions/new-character.js   New character wizard
+  app.js                     Bootstrap: loads the characters, fills the header, starts the router
 ```
 
 Script load order in `index.html` matters: registry → data → rules/store → cards → hub/router/quick-page → actions → app.
@@ -90,9 +119,9 @@ WASD.updateCharacter((raw) => { raw.combat.hp.current -= 5; });   // saves, reca
 ```
 
 The redraw keeps keyboard focus on the element with the same `id`, so give buttons inside cards stable ids.
-The player's character is saved in `localStorage`; `WASD.resetCharacter()` restores Kira.
-If you change the **shape** of the saved character (rename or move fields), bump `SCHEMA` in
-`js/character-store.js` (and in the test fixture `tests/fixtures/kira.js`). Old saved data is then ignored instead of breaking the page.
+Characters are saved in `localStorage` (`wasd.roster.v1`). If you change the **shape** of the saved
+character (rename or move fields), bump `SCHEMA` in `js/character-store.js` (and in the test fixture
+`tests/fixtures/kira.js`). Old saved data is then ignored instead of breaking the page.
 We use plain `<script>` tags (not ES modules) so the page works when opened straight from disk.
 
 ## Screens and zones
@@ -102,13 +131,15 @@ Quick Page · Roll · Level Up).
 
 | Screen     | Route            | What it shows |
 |------------|------------------|---------------|
-| Hub        | `#/`             | All 7 cards, each collapsible, with an *Open … page* link. *Edit layout* shows Up/Down buttons. |
+| Hub        | `#/`             | All 7 cards, each collapsible, with an *Open … page* link. *Edit layout* shows Up/Down buttons. With no character: the start screen. |
 | Card view  | `#/card/combat`  | One card full width, with *Back to hub* and the card title as the page `<h1>`. |
+| Characters | `#/characters`   | Every character: open, delete, export, import, back up. |
+| Help       | `#/help`         | Tutorial, guided practice, keyboard keys, offline use, What's new. |
 | Quick Page | overlay          | Numbered list of all cards. Click, or press 1–7 on a keyboard. Escape closes. |
 
 ## How a card module works
 
-Each file in `js/cards/` registers one card. Copy an existing one to start:
+Each file in `js/cards/` registers one card:
 
 ```js
 WASD.registerCard({
@@ -131,41 +162,36 @@ Rules:
 - **Sub-headings use `ctx.sub`**, never a fixed `<h3>`, so the heading outline is right on both screens.
 - Don't put `<h1>`/`<h2>` in a card body. The shell already provides the card heading.
 
-## Suggested split of work
+## Code areas
 
-The split follows the three usability-test tasks, so each person owns one task end to end.
-Search the code for `TODO(Person A)`, `TODO(Person B)` and `TODO(Person C)`.
+The work was planned around the three usability-test tasks. The `OWNER:` line at the top of a file
+names its area.
 
-| Person | Owns | Files | Later features |
-|---|---|---|---|
-| **A: Shell & navigation** | Hub, Quick Page, routing, zones, Edit layout | `index.html`, `css/base.css`, `css/layout.css`, `css/quick-page.css`, `js/registry.js`, `js/hub.js`, `js/router.js`, `js/quick-page.js`, `js/app.js`, `js/actions/level-up.js` | **Level Up flow** (task 2), dark theme, drag-and-drop as an extra |
-| **B: Combat lookup** | The cards used mid-fight | `js/cards/combat.js`, `js/cards/abilities.js`, `js/cards/skills.js`, `js/actions/roll.js` | **Combat lookup** polish (task 1), HP +/- controls, dice roller |
-| **C: Character content & creation** | Data model and the "story" cards | `js/characters.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js` | **Guided first-time build** (task 3), Add Spell, save/load character |
-
-`css/cards.css` is shared. If your card needs a lot of custom CSS, create `css/cards/<card-id>.css`
-and add one `<link>` to `index.html` instead of growing the shared file.
-
-Suggested Git habit: one branch per person/feature, small PRs, and pull `main` before starting work.
-The files most likely to conflict are `index.html` (script/link tags) and `css/cards.css`.
+| Area | Covers | Main files |
+|---|---|---|
+| **A: Shell & navigation** | Hub, Quick Page, routing, zones, Edit layout, settings, Level Up (task 2) | `index.html`, `css/base.css`, `css/layout.css`, `js/registry.js`, `js/hub.js`, `js/router.js`, `js/quick-page.js`, `js/settings.js`, `js/app.js`, `js/actions/level-up.js` |
+| **B: Combat lookup** | The cards used mid-fight (task 1) and the dice roller | `js/cards/combat.js`, `js/cards/abilities.js`, `js/cards/skills.js`, `js/actions/roll.js` |
+| **C: Character content & creation** | Data model, the "story" cards, the guided build (task 3), spells | `js/characters.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js`, `js/actions/new-character.js` |
 
 ## Naming
 
 - It's **Quick Page** everywhere (UI text, code, docs). Never "Quick Jump".
 - Card ids: `combat`, `abilities`, `skills`, `spellcasting`, `equipment`, `features`, `identity`.
+- 2014 terms: **race**, not "species".
 
 ## Testing
 
-Before every push, run the automated tests from the project folder (Git Bash on Windows):
+Run the automated tests from the project folder (Git Bash on Windows):
 
 ```bash
-bash tests/run.sh          # about 1 minute
-bash tests/run.sh all      # + accessibility audit and random testing
+bash tests/run.sh          # quick suites, a few minutes
+bash tests/run.sh all      # + accessibility audit (axe, 6 themes) and random testing
 ```
 
 You need Edge or Chrome installed; nothing else. **[tests/README.md](tests/README.md)** explains what each
 suite checks, how to read the results, the 10-minute manual keyboard and screen-reader check, and how to add a test.
 
-## Accessibility checklist (check before every PR)
+## Accessibility checklist (check before every change)
 
 - [ ] Works with **keyboard only**: Tab to everything, Enter/Space activates, no traps.
 - [ ] **Focus is always visible**. Don't remove `:focus-visible` outlines.
@@ -175,14 +201,15 @@ suite checks, how to read the results, the 10-minute manual keyboard and screen-
 - [ ] No information by color or icon alone (e.g. "proficient" is a text tag).
 - [ ] Visual order == DOM order (no CSS `order`, no dense grid placement).
 - [ ] Status changes (rolls, moves) are announced with `WASD.announce()`.
-- [ ] Tested once with a screen reader: NVDA (Windows, free), VoiceOver (Mac/iPhone), or TalkBack (Android).
 - [ ] `bash tests/run.sh` passes (use `all` if you touched styles, dialogs or anything announced).
 
 ## Rules source and attribution
 
 The rules data in `js/data/` follows D&D 5th edition **2014** rules and was checked against the
-System Reference Document 5.1. Class, race and feature descriptions are our own short paraphrases. Spell descriptions
-(`js/data/spells.js`, levels 0 to 5) are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows.
+System Reference Document 5.1. Class, race, feature, choice and equipment descriptions are our own short
+paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, levels 0 to 5)
+are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
+Player's Handbook (other subclasses, backgrounds, feats, spells such as *hex*) is not included.
 
 This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC
 and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the
@@ -190,8 +217,10 @@ Creative Commons Attribution 4.0 International License available at https://crea
 
 Hero's Ledger is a student project. It is not affiliated with or endorsed by Wizards of the Coast.
 
-## Open team decisions
+## Design decisions
 
-- Quick Page numbering currently follows the player's **hub order**. The alternative is fixed numbers
-  (1 is always Combat) for muscle memory. Worth testing.
-- Card order is saved per browser in `localStorage`. Use *Edit layout → Reset order* between usability-test participants.
+- Quick Page numbering follows the player's **hub order**, so the numbers match what they see.
+  The alternative was fixed numbers (1 is always Combat) for muscle memory.
+- Card order, open cards, theme and settings are saved per browser in `localStorage`.
+  *Edit layout → Reset order* restores the default order (useful between usability-test participants).
+- The app stops at level 10; above that, Level Up says there is no data instead of inventing rules.

@@ -206,7 +206,6 @@
     WASD.announce('Card order reset to default.');
   });
 
-  // TODO(Person A): drag-and-drop reordering as an EXTRA (buttons must stay).
 
   WASD.hub = {
     render,

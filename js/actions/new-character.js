@@ -2,10 +2,12 @@
  * NEW CHARACTER (Hub, "New character" button): the guided first-time build (test task 3).
  * OWNER: Person C
  *
- * A short 5-step wizard: Name, Class, Race, Ability scores (standard array, rolled or typed), Review.
- * It builds a level 1 character from js/data/classes.js and loads it into the
- * same cards. It is a demo of the flow, not a full rules engine: background,
- * alignment, skill choices and spells use simple defaults. The new character
+ * Steps: Name, Class, Race, Skills, Ability scores (standard array, 4d6, 3d6 or typed),
+ * then Cantrips / Spells / Prepared spells for classes that cast at 1st level, and Review.
+ * It builds a level 1 character from js/data/classes.js and loads it into the same cards.
+ * Skills are the class's SRD list (Rogues also pick Expertise); level 1 choices such as a
+ * Ranger's favored enemy or a High Elf's cantrip can be picked here or later. Background and
+ * alignment start as "Not chosen yet" (Edit details on the Identity card). The new character
  * is ADDED to the player's characters (see the Characters page); nothing is replaced.
  *
  * Race and subrace are separate choices on the Race step. The SRD has one
@@ -163,7 +165,7 @@
   function buildBase(f) {
     const cls = WASD.classData[f.className];
     const race = WASD.raceInfo(f.race, raceOpts(f));
-    // Clerics (and in later batches Sorcerers and Warlocks) take their subclass at 1st level.
+    // Clerics, Sorcerers and Warlocks take their subclass at 1st level.
     const sub = cls.subclass && cls.subclass.level === 1 ? cls.subclass : null;
     const base = baseScores(f);
     const abilityScores = {};

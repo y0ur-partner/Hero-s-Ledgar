@@ -16,7 +16,8 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
 - If a stat, rule or feature isn't in the repo's data (`js/data/`), **ask instead of inventing it**.
 - Spells (`js/data/spells.js`) are every SRD 5.1 spell of level 0 to 5, with the SRD text word for word (CC BY 4.0). They were generated once from the SRD PDF and the rolling data (`roll`) was checked by hand. If a spell is wrong, fix that entry, keeping its text identical to the SRD.
 - Class data (`js/data/classes.js`) covers all 12 SRD classes to **level 10**, each with its one SRD subclass (taken automatically at its level). Above level 10, Level Up says there is no data instead of inventing it.
-- The app has **no built-in character** (since 2026-11-25). Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (to import for the demo script).
+- Weapons and armor (`js/data/equipment.js`) are the SRD 5.1 tables. Class, subclass and race choices (`js/data/choices.js`: invocations, Expertise, Metamagic, favored enemy, Circle of the Land...) are SRD 5.1, up to level 10. Content only in the Player's Handbook (e.g. *hex*) is not included; ask before adding any.
+- The app has **no built-in character** (since 2026-11-25). Guided practice builds a temporary practice character that is never saved. Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (to import for the demo script).
   If you aren't sure whether something is 2014 or 2024, say so rather than guessing.
 
 ## Other standing rules (details in PLAN.md)

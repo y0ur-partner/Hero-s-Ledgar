@@ -1,21 +1,26 @@
 /*
  * classes.js: class and race data for Level Up and the guided first-time build.
  * D&D 5e, 2014 rules, checked against the System Reference Document 5.1
- * (SRD 5.1). Summaries are short paraphrases written for this prototype,
+ * (SRD 5.1). Summaries are short paraphrases written for this app,
  * not rulebook text.
  *
  * CLASSES (levels 1 to 10, WASD.CLASS_MAX_LEVEL). Each class has:
  *   hitDie, saves, blurb, suggested    basics and the suggested standard-array order
- *   start                              level 1 gear, suggested skills and spellcasting for the guided build
- *   weaponProf, armorProf               SRD proficiencies (weapon categories or ids; light/medium/heavy/shield)
+ *   start                              level 1 gear, suggested skills and spells for the guided build
+ *   weaponProf, armorProf              SRD proficiencies (weapon categories or ids; light/medium/heavy/shield)
  *   skillChoice: { count, from, expertise }   SRD class skill proficiencies: choose `count` from `from`
  *                                      (null = any skill); Rogue also picks 2 for Expertise
+ *   choices: [{ group, level, count }] picks such as invocations or Expertise (js/data/choices.js)
+ *   fightingStyle: { from, options }   Fighting Style options (Fighter, Paladin, Ranger)
+ *   casting                            spellcasting: ability, type (full, half, pact), cantrips and spells by level
+ *   resources                          limited uses shown on the Combat card (Rage, Ki points...)
  *   features: { level: [ { name, summary } ] }   class features gained at each level
  *   asi: [4, 8, ...]                   levels with an Ability Score Improvement (a Level Up step)
  *   track: { label: [value at 1, at 2, ...] }    class table numbers that change by level
- *   subclass: { level, title, name, features, critOn }   the SRD's one subclass for the class,
- *                                      taken automatically at `level` (e.g. Fighter 3: Champion)
- * Spell slots for every caster, and choosing spells, come in the spellcasting update.
+ *   speedBonus, unarmored, saveAura, halfProf   class rules applied in js/rules.js
+ *   subclass: { level, title, name, features, critOn, choices, ... }   the SRD's one subclass for
+ *                                      the class, taken automatically at `level` (e.g. Fighter 3: Champion)
+ * RACES:
  *   - Every SRD race: Human, Elf, Dwarf, Halfling, Dragonborn, Gnome,
  *     Half-Elf, Half-Orc, Tiefling. Race and subrace are separate; the SRD
  *     has one subrace for Elf, Dwarf, Gnome and Halfling (see RACES below).
@@ -118,7 +123,7 @@ WASD.classData = {
     },
     features: {
       1: [
-        { name: 'Spellcasting', summary: 'Cast bard spells you know, using Charisma. (Choosing spells comes in the spellcasting update.)' },
+        { name: 'Spellcasting', summary: 'Cast bard spells you know, using Charisma. Choose them on the Spellcasting card.' },
         { name: 'Bardic Inspiration', summary: 'Bonus action: give a creature within 60 feet that can hear you an inspiration die to add to one check, attack or save in the next 10 minutes. Uses equal your Charisma modifier (at least 1) per long rest.' },
       ],
       2: [
@@ -235,7 +240,7 @@ WASD.classData = {
     features: {
       1: [
         { name: 'Druidic', summary: 'You know Druidic, the secret language of druids, and can leave hidden messages in it.' },
-        { name: 'Spellcasting', summary: 'Cast druid spells using Wisdom; prepare them each day. (Choosing spells comes in the spellcasting update.)' },
+        { name: 'Spellcasting', summary: 'Cast druid spells using Wisdom; prepare them each day. Choose them on the Spellcasting card.' },
       ],
       2: [{ name: 'Wild Shape', summary: 'Action: turn into a beast you have seen, up to the challenge rating in the class table, for up to half your druid level in hours. Twice per short or long rest.' }],
       4: [{ name: 'Wild Shape improvement', summary: 'Beasts up to challenge rating 1/2, without a flying speed.' }],
@@ -393,7 +398,7 @@ WASD.classData = {
       ],
       2: [
         { name: 'Fighting Style', summary: 'Pick a combat specialty: Defense (+1 AC in armor), Dueling, Great Weapon Fighting or Protection. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
-        { name: 'Spellcasting', summary: 'Cast paladin spells using Charisma; prepare them each day. (Spell slots and spells come in the spellcasting update.)' },
+        { name: 'Spellcasting', summary: 'Cast paladin spells using Charisma; prepare them each day. Choose them on the Spellcasting card.' },
         { name: 'Divine Smite', summary: 'When you hit with a melee weapon attack, spend a spell slot for extra radiant damage: 2d8 for a 1st-level slot, +1d8 per slot level above 1st (up to 5d8), +1d8 against undead or fiends.' },
       ],
       3: [{ name: 'Divine Health', summary: 'You are immune to disease.' }],
@@ -443,7 +448,7 @@ WASD.classData = {
       ],
       2: [
         { name: 'Fighting Style', summary: 'Pick a combat specialty: Archery (+2 to hit with ranged weapons), Defense (+1 AC in armor), Dueling or Two-Weapon Fighting. Choose it on the Features card. Everything but Protection is added to your attacks and AC for you.' },
-        { name: 'Spellcasting', summary: 'Cast ranger spells you know, using Wisdom. (Spell slots and spells come in the spellcasting update.)' },
+        { name: 'Spellcasting', summary: 'Cast ranger spells you know, using Wisdom. Choose them on the Spellcasting card.' },
       ],
       3: [{ name: 'Primeval Awareness', summary: 'Action and a ranger spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends or undead are within 1 mile (6 in favored terrain).' }],
       5: [{ name: 'Extra Attack', summary: 'Attack twice, instead of once, when you take the Attack action.' }],
@@ -536,7 +541,7 @@ WASD.classData = {
       'Metamagic options known': [null, null, 2, 2, 2, 2, 2, 2, 2, 3],
     },
     features: {
-      1: [{ name: 'Spellcasting', summary: 'Cast sorcerer spells you know, using Charisma. (Choosing spells comes in the spellcasting update.)' }],
+      1: [{ name: 'Spellcasting', summary: 'Cast sorcerer spells you know, using Charisma. Choose them on the Spellcasting card.' }],
       2: [{ name: 'Font of Magic', summary: 'Sorcery points (class table), regained on a long rest. Flexible Casting: turn a spell slot into sorcery points equal to its level, or create a slot (2 points for 1st level, 3 for 2nd, 5 for 3rd, 6 for 4th, 7 for 5th).' }],
       3: [{ name: 'Metamagic', summary: 'Learn two Metamagic options to change spells with sorcery points: Careful, Distant, Empowered, Extended, Heightened, Quickened, Subtle or Twinned Spell. One per spell (Empowered can combine). Choose on the Features card.' }],
       10: [{ name: 'Metamagic', summary: 'Learn one more Metamagic option. Choose on the Features card.' }],
@@ -583,7 +588,7 @@ WASD.classData = {
       'Eldritch invocations known': [null, 2, 2, 2, 3, 3, 4, 4, 5, 5],
     },
     features: {
-      1: [{ name: 'Pact Magic', summary: 'Cast warlock spells you know, using Charisma. All your spell slots are the same level (class table) and come back on a short or long rest. (Choosing spells comes in the spellcasting update.)' }],
+      1: [{ name: 'Pact Magic', summary: 'Cast warlock spells you know, using Charisma. All your spell slots are the same level (class table) and come back on a short or long rest. Choose them on the Spellcasting card.' }],
       2: [{ name: 'Eldritch Invocations', summary: 'Learn magical abilities from your patron (number known in the class table). Some need a certain level or Pact Boon. Choose on the Features card.' }],
       3: [{ name: 'Pact Boon', summary: 'Choose one: Pact of the Chain (find familiar, with special forms), Pact of the Blade (summon a magic pact weapon) or Pact of the Tome (a Book of Shadows with three cantrips from any class). Choose on the Features card.' }],
     },

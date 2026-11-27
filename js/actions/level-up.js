@@ -10,12 +10,16 @@
  *   4. New features    from js/data/classes.js (class + subclass). The SRD has one subclass per
  *                      class, so it is taken automatically at its level. Missing data is shown
  *                      as missing, never invented.
- *   5. Review          nothing changes until "Confirm level up"
+ *   5. Class choices   only when the level adds picks (invocations, Expertise, Metamagic...),
+ *                      see js/class-choices.js. It comes before the spell steps.
+ *   6. Spells          Cantrips / Spells / Prepared spells, only when the class table gives new ones
+ *                      (js/spell-picker.js)
+ *   7. Review          nothing changes until "Confirm level up"
  *
  * Confirming first saves the current level in the character's Level history
  * (WASD.saveSnapshot), so the player can go back from the Identity card.
  *
- * Step 2 is calculated, not hand-written: it runs rules.derive() on the
+ * The Proficiency step is calculated, not hand-written: it runs rules.derive() on the
  * character at the current level and at the next level and lists every
  * difference (saves, skills, attacks, Sneak Attack dice, passive Perception...).
  */

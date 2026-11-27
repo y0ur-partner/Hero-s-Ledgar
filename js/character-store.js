@@ -14,6 +14,8 @@
  *   WASD.saveSnapshot()               keep a copy of the active character at its level (Level Up calls this)
  *   WASD.getHistory()                 saved earlier levels of the active character, lowest first
  *   WASD.restoreLevel(level)          go back to a saved level; the current sheet is saved too
+ *   WASD.startPractice(raw) / endPractice() / inPractice()
+ *                                     guided practice: a character kept in memory only, never saved
  *
  * Everything is saved in this browser (localStorage). Nothing is sent anywhere.
  * Level history keeps ONE copy per level (the newest), so restoring level 4

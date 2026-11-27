@@ -5,8 +5,9 @@
  * The tutorial is a short step-by-step dialog (the same wizard as Level Up),
  * so it has headings like "Step 2 of 6", Back / Next, and Escape to close.
  * It opens by itself once, on a player's first visit (see app.js), and can be
- * reopened any time from the Help page. The Help page also lists the keyboard
- * keys and "What's new" (js/data/changelog.js).
+ * reopened any time from the Help page. The Help page also starts guided practice
+ * (js/practice.js), lists the keyboard keys, explains offline use and shows
+ * "What's new" (js/data/changelog.js).
  */
 (function (WASD) {
   'use strict';

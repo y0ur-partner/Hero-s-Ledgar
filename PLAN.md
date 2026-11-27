@@ -1,7 +1,7 @@
 # Hero's Ledger: Build Plan
 
-Team WASD, HCI course, TAMU-CC. Final submission **Dec 2, 2026**. Live demo **Sunday (Monday at the latest)**.
-Goal for the demo: a working walkthrough of Combat, Level Up, guided build and Reset. It is a prototype, not a full rules engine.
+Team WASD, HCI course, TAMU-CC. Final submission **Dec 2, 2026**. The live demo is done (Nov 2026).
+**Current goal (since 2026-11-26): get the app ready for final submission.** No new features unless asked; fix, polish and keep the docs accurate.
 
 ## Project context
 
@@ -33,10 +33,10 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | Done | Item |
 |---|---|
 | ✅ | Starter scaffold: Hub, Card view, Quick Page, action bar (committed) |
-| ✅ | Data model: raw inputs in `sample-character.js`, math in `js/rules.js`, save/load/redraw in `js/character-store.js` |
+| ✅ | Data model: raw inputs (first in `sample-character.js`, now saved characters), math in `js/rules.js`, save/load/redraw in `js/character-store.js` |
 | ✅ | Task 1: Combat card, HP controls, attack rolls (hit and damage separate), dice roller |
 | ✅ | Testing feedback #1 to #7 (see table below) |
-| ✅ | Remaining cards, style guide applied, Reset demo |
+| ✅ | Remaining cards, style guide applied, Reset demo (removed on 2026-11-25 with the built-in Kira) |
 | ✅ | Task 2 Level Up (2014 rules) and Task 3 guided build, on a shared wizard dialog |
 | ✅ | Themes (5) + Large text, accessibility pass (`ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`) |
 | ✅ | `js/data/classes.js` checked against SRD 5.1 (2026-11-21): third cantrip, Life Domain, Dwarf traits, SRD subraces, 2014 critical hits |
@@ -44,27 +44,31 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-25: Kira removed; start screen and tutorial (reopen from Help); "What's new" change log; Characters page (several characters, export/import, backup); Level history with restore |
 | ✅ | 2026-11-25 QoL batch 1: Parchment recolored, Volcanic theme, bigger Back to hub, click to roll checks/saves/skills, ability score methods (array, 4d6 drop lowest, 3d6, reroll 1s, typed) |
 | ✅ | 2026-11-25: all 12 SRD classes and their SRD subclasses to level 10 (Level Up with Ability Score Improvements, subclass levels, class table values) |
+| ✅ | 2026-11-25: spellcasting: SRD spells 0-5 (text word for word), slots for every caster by level (pact slots on a short rest), choosing and preparing spells (New character, Level Up, Change spells), casting with rolls, rituals, concentration |
+| ✅ | 2026-11-26: offline use (service worker + manifest), condensed conditions, class resource counters, Edit details |
+| ✅ | 2026-11-26: advantage/disadvantage, initiative roll, Tiefling Thaumaturgy, Fighting Style picker (Archery, Defense applied), shield (+2 AC) |
 | ✅ | 2026-11-26: class skill choices in New character (SRD lists, Rogue Expertise), Change skills on the Skills card, open cards remembered |
 | ✅ | 2026-11-26: SRD weapons and armor (Add an item, Remove), weapon properties and proficiency, Dueling / Great Weapon Fighting / Two-Weapon Fighting, armor Strength, Stealth and proficiency |
 | ✅ | 2026-11-26: class choices system: Features card Choices section, Level Up step, New character level 1 choices; invocations, Pact Boon, Expertise, Lore skills, Metamagic, favored enemy/terrain, Hunter options, Circle of the Land, bonus cantrips, Magical Secrets |
 | ✅ | 2026-11-26: guided practice tutorial (practice character, never saved; seven checked tasks; Show me, Skip, End) |
-| ⬜ | Later: backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
-| ⬜ | Later: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
-| ✅ | 2026-11-25: spellcasting: SRD spells 0-5 (text word for word), slots for every caster by level (pact slots on a short rest), choosing and preparing spells (New character, Level Up, Change spells), casting with rolls, rituals, concentration |
-| ✅ | 2026-11-26: offline use (service worker + manifest), condensed conditions, class resource counters, Edit details |
-| ✅ | 2026-11-26: advantage/disadvantage, initiative roll, Tiefling Thaumaturgy, Fighting Style picker (Archery, Defense applied), shield (+2 AC) |
-| ⬜ | Next: adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
-| ⬜ | Later spell work: Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
-| ⬜ | Team: one real screen-reader run; rehearse `DEMO-SCRIPT.md`; retake screenshot 04 (it still shows "Elf Wizard") |
+| ✅ | 2026-11-26: bar between table columns; final docs pass and code clean-up (README, ACCESSIBILITY, tests README, DEMO-SCRIPT, code comments) |
+| ⬜ | After submission (not planned): backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
+| ⬜ | After submission (not planned): **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
+| ⬜ | After submission (not planned): adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
+| ⬜ | After submission (not planned): Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
 
-## Model plan
+## Original build plan (November 2026, kept for the record)
+
+The sections below are the plan the app was built from. They are history: the Status table above is current.
+
+### Model plan
 
 | Model | Use for |
 |---|---|
 | **Sonnet, medium** | Combat card, HP buttons, dice roller, remaining cards, styling, themes, Reset button. Simple work, so High only adds waiting. |
 | **Opus, high** | Level Up flow (Saturday) and the accessibility pass (Sunday). Many connected pieces, so extra reasoning means fewer missed stat updates and better focus and ARIA handling. |
 
-## Task 1: Combat card (today, Sonnet)
+### Task 1: Combat card (today, Sonnet)
 
 1. **Layout:** current HP / max HP, temp HP, AC, initiative, speed, attacks. AC and HP come first, as in the mockup. Use the existing card pattern.
 2. **HP +/−:** Damage and Heal buttons with a number input for the amount (default 1).
@@ -79,7 +83,7 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 
 Use `WASD.updateCharacter()` for HP changes. Give every control in a card a stable `id` so focus survives the redraw.
 
-## Task 2: Level Up, Kira 4 → 5 (Saturday, Opus high)
+### Task 2: Level Up, Kira 4 → 5 (Saturday, Opus high)
 
 A step-by-step dialog. Focus moves in, Esc closes, focus returns to the Level Up button. Each step has a heading like "Step 2 of 4".
 
@@ -91,12 +95,12 @@ A step-by-step dialog. Focus moves in, Esc closes, focus returns to the Level Up
 
 Check with Kira: PB +3, Stealth +9, Shortsword to-hit +6, passive Perception 14, hit dice 5d8.
 
-## Task 3: Short guided build (Saturday)
+### Task 3: Short guided build (Saturday)
 
 A brief wizard: name, class, race, ability scores, review. It creates a basic character in the same card layout.
 Keep it minimal. Reuse the Level Up dialog and its accessibility rules.
 
-## Usability testing feedback (added)
+### Usability testing feedback (added)
 
 | # | Suggestion | Where it lands | Data / rules impact |
 |---|---|---|---|
@@ -113,7 +117,7 @@ Notes:
 - Tabs (#3, #4, #5) are one shared tab component. Build it once, with proper tab keyboard behavior, and reuse it.
 - Equipment, Features and Identity tabs are Person C's area in the README split, but you are doing all three.
 
-## Sunday tasks, in order
+### Sunday tasks, in order
 
 1. **Remaining cards** (Spellcasting, Equipment, Features, Identity, Abilities, Skills) using the same card pattern, including the testing feedback #2 to #6 above.
 2. **Styling** to match the screenshots (see Style guide below). Keep WCAG AA. Flag any screenshot color that fails and suggest the closest passing one.
@@ -122,7 +126,7 @@ Notes:
 5. **Reset demo button:** restores Kira to her original level 4. Confirm before resetting.
 6. **Demo script:** about 5 minutes covering Combat, Level Up, guided build and Reset.
 
-## Style guide (from the team slides)
+### Style guide (from the team slides)
 
 | Role | Color | Contrast on #FAF7F2 |
 |---|---|---|
@@ -144,7 +148,7 @@ Notes:
 - **Components:** module card, primary and secondary buttons, HP stepper, number input, dice result sheet, toast, confirm dialog, header/content/action zones on every screen.
 - **Font loading:** the page must still work from `file://`. Bundle the font files in the repo or use a system fallback.
 
-## Themes (added)
+### Themes (added)
 
 A **Settings** panel opens from the gear icon in the header. It holds a theme picker and the Large text toggle.
 Implementation: CSS custom properties on `:root`, overridden by `[data-theme="..."]` on `<html>`. The choice is saved in `localStorage`.
@@ -167,7 +171,7 @@ Rules for all themes:
 - Respect `prefers-reduced-motion`. No theme adds animation.
 - Demo: cutting the picker to Parchment, Dark and High contrast is fine if time is short. The structure stays the same.
 
-## Slide features beyond the task list (decide before building)
+### Slide features beyond the task list (decide before building)
 
 These appear in the slides but not in the task prompts. Cut them or build them on purpose:
 
@@ -177,7 +181,7 @@ These appear in the slides but not in the task prompts. Cut them or build them o
 - **Toast** messages and a **confirm dialog** (style guide). The confirm dialog is needed for Reset anyway.
 - **Hub header stat tiles** (Level, HP, AC) and a **Tap to roll** section on the Combat card (slide 3).
 
-## Open questions
+### Open questions (answered)
 
-- Which of the "beyond the task list" features, if any, are in the demo?
+- Beyond-the-task-list features: built were **Undo** for HP, the **confirm dialog**, the **header stat tiles** and click-to-roll. Not built: Favorites / "Most used" stars and drag handles (the Up/Down buttons stay, and work for keyboard and switch users).
 - ~~Is there a `CLAUDE.md` for this repo?~~ Yes, since 2026-11-21. It holds the 2014-rules rule and a short summary of the standing rules. This file still has the details.

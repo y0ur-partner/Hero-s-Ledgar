@@ -1,6 +1,8 @@
 /*
  * EQUIPMENT CARD: three tabs.
- *   Items                  what you carry, with an Equipped button on armor, weapons and accessories
+ *   Items                  what you carry, with an Equipped button on armor, shields, weapons and
+ *                          accessories, Remove on every item, and "Add an item" (an SRD weapon or
+ *                          armor from js/data/equipment.js, a shield, or any other item)
  *   Modifiers              what equipped items add (+1 AC, +5 Speed, +3 Strength ...)
  *   Currency & consumables coins, and things you use up (arrows, potions)
  * OWNER: Person C

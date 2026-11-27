@@ -11,6 +11,7 @@ WASD.changelog = [
       'A guide panel says what to do and why. “Show me” jumps to the right control, and you can skip any step.',
       'Nothing from practice is saved: your own characters stay exactly as they were. Start it from Help or the start screen.',
       'Tables have a bar between columns, so Check and Save (and the other tables) are easier to tell apart.',
+      'Feature descriptions for new characters no longer say spells “come in an update”: they point to the Spellcasting card.',
     ],
   },
   {

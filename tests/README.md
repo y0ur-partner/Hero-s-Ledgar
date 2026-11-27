@@ -1,15 +1,15 @@
 # Testing Hero's Ledger
 
 How to check that the app still works before you push, open a pull request or present.
-There are two halves: **automated tests** (one command, about a minute) and a short **manual check** that only a person can do.
+There are two halves: **automated tests** (one command, a few minutes) and a short **manual check** that only a person can do.
 
 ## Quick start
 
 Open a terminal in the project folder (on Windows use **Git Bash**, which comes with Git), then:
 
 ```bash
-bash tests/run.sh          # quick suites, about 1 minute
-bash tests/run.sh all      # everything, including the accessibility audit and random testing (2 to 5 minutes)
+bash tests/run.sh          # quick suites, a few minutes
+bash tests/run.sh all      # everything, including the accessibility audit and random testing (5 to 10 minutes)
 ```
 
 You need **Microsoft Edge or Google Chrome** installed. Nothing else: no Node, no install step.
@@ -17,8 +17,8 @@ The script opens the real app in a hidden browser window, clicks through it, and
 
 ```
 WASD tests using: /c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
-  ok    combat                                     55 checks
-  ok    wizards                                    72 checks
+  ok    combat                                     79 checks
+  ok    wizards                                    94 checks
   ...
 ALL PASSED (781 checks)
 ```
@@ -39,7 +39,7 @@ The exit code is `0` only when everything passed, so the command can also be use
 |---|---|
 | Before every push or pull request | `bash tests/run.sh` (quick) |
 | After changing styles, colors, themes, dialogs or anything a screen reader hears | `bash tests/run.sh all` |
-| The day before the demo | `bash tests/run.sh all`, then the **manual check** below, then rehearse `DEMO-SCRIPT.md` |
+| Before handing in or presenting | `bash tests/run.sh all`, then the **manual check** below |
 
 ## What each suite checks
 
@@ -59,14 +59,15 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `extra` | Rules math against hand-worked examples (Fighter Hill Dwarf, Cleric Lightfoot Halfling, Rogue High Elf, Human Wizard, Hill Dwarf Level Up), SRD cantrips and Life Domain, Quick Page order, header stat choice, browser Back, a real page reload | quick |
 | `saved-data` | Old-format, corrupt and unknown saved data must never break the app; a character saved by the one-character version moves into the Characters list | quick |
 | `layout` | 320, 360 and 640px wide, with and without Large text: nothing may scroll sideways | quick |
-| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 444 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog and a spellcaster's card | all |
+| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 444 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog, a spellcaster's card, Add an item, class choices and the guided practice panel | all |
 | `monkey` | Random testing: 1,200 random keyboard-user actions per run, checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
 
 Run one or a few suites by name: `bash tests/run.sh combat layout`.
 
 ## Manual check (about 10 minutes, a person has to do this)
 
-Automated tests can't hear a screen reader or feel a keyboard. Do this once before the demo and after big changes.
+Automated tests can't hear a screen reader or feel a keyboard. Do this after big changes.
+The steps use Kira: import `demo/kira.json` first (Characters → Import).
 
 **Keyboard only.** Unplug or ignore the mouse.
 1. Press Tab from the top. You should see a clear blue focus ring on every stop, in a sensible order, and never get stuck.
