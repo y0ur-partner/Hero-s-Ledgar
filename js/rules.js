@@ -234,7 +234,36 @@
     const armorInfo = armorItem && WASD.armorData ? WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
     const armorNotes = [];
     let armorSpeed = 0;
-    if (armorInfo && armorInfo.str && scores.str < armorInfo.str) {
+    // Optional rule: weight. 'capacity' shows carrying capacity (Strength x 15); 'variant' is the SRD's
+    // Variant: Encumbrance (over 5 x Strength: speed -10; over 10 x Strength: speed -20 and disadvantage
+    // on Strength, Dexterity and Constitution checks, attacks and saves; it replaces armor's Strength column).
+    const loadMode = (raw.options && raw.options.encumbrance) || 'off';
+    const weightOf = (i) => {
+      if (typeof i.weight === 'number') return i.weight;
+      const w = (i.kind === 'weapon' && WASD.weaponData && WASD.weaponData(i.srd, i.id, i.name))
+        || ((i.armor || i.kind === 'shield') && WASD.armorData && WASD.armorData(i.srd, i.id, i.name));
+      return w && typeof w.weight === 'number' ? w.weight : null;
+    };
+    const coinCount = Object.values(raw.equipment.coins || {}).reduce((t, n) => t + (Number(n) || 0), 0);
+    const carried = items.reduce((t, i) => t + (weightOf(i) || 0) * (i.qty || 1), 0) + coinCount / 50;
+    const unweighed = items.filter((i) => weightOf(i) === null).map((i) => i.name);
+    const capacity = scores.str * 15;
+    let loadState = 'none';
+    let loadSpeed = 0;
+    if (loadMode !== 'off') {
+      if (carried > capacity) loadState = 'over';
+      else if (loadMode === 'variant' && carried > scores.str * 10) loadState = 'heavy';
+      else if (loadMode === 'variant' && carried > scores.str * 5) loadState = 'encumbered';
+      if (loadMode === 'variant') loadSpeed = loadState === 'heavy' || loadState === 'over' ? -20 : loadState === 'encumbered' ? -10 : 0;
+    }
+    const load = {
+      mode: loadMode, weight: Math.round(carried * 100) / 100, capacity, pushDrag: scores.str * 30,
+      encumberedAt: scores.str * 5, heavyAt: scores.str * 10, state: loadState, speed: loadSpeed, unweighed,
+      weightOf: Object.fromEntries(items.map((i) => [i.id, weightOf(i)])),
+    };
+    if (armorInfo && armorInfo.str && scores.str < armorInfo.str && loadMode === 'variant') {
+      armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but the encumbrance rule replaces that (your carried weight sets your speed).`);
+    } else if (armorInfo && armorInfo.str && scores.str < armorInfo.str) {
       if (raceDef && raceDef.heavyArmorNoSlow) armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but heavy armor doesn’t slow you (${split.race}).`);
       else { armorSpeed = -10; armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}: speed −10 feet (included).`); }
     }
@@ -452,7 +481,7 @@
         classSpeed = sb.values[Math.min(level, sb.values.length) - 1] || 0;
       }
     }
-    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed, conditions, exhaustion);
+    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed, conditions, exhaustion);
     const hitDiceUsed = Math.max(0, Math.min(level, raw.combat.hitDiceUsed || 0));
     const ds = raw.combat.deathSaves || {};
 
@@ -495,6 +524,7 @@
       spellcasting,
       equipment: {
         items,
+        load,   // optional weight rule (see the Armor Class section)
         coins: raw.equipment.coins,
         bonus, // totals from equipped items, e.g. { ac: 1, speed: 5 }
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),

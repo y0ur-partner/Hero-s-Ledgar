@@ -674,7 +674,8 @@
           <button type="button" class="btn btn--small" id="inspiration-use" data-action="inspiration-use"${c.inspiration ? '' : ' aria-disabled="true"'}>Spend for advantage</button>
           <p class="hint" id="inspiration-hint">Your DM gives inspiration. Spend it for advantage on your next d20 roll.</p>
         </div>
-        ${c.armorNotes.length ? `<ul class="plain-list armor-notes">${c.armorNotes.map((n) => `<li><strong>Armor:</strong> ${esc(n)}</li>`).join('')}</ul>` : ''}
+        ${c.armorNotes.length || ch.equipment.load.speed ? `<ul class="plain-list armor-notes">${c.armorNotes.map((n) => `<li><strong>Armor:</strong> ${esc(n)}</li>`).join('')}${ch.equipment.load.speed
+          ? `<li><strong>Load:</strong> ${ch.equipment.load.state === 'encumbered' ? 'Encumbered' : 'Heavily encumbered'}: speed ${ch.equipment.load.speed} feet (included). See Equipment.</li>` : ''}</ul>` : ''}
 
         <${h}>Damage / Heal</${h}>
         <div class="hp-form">

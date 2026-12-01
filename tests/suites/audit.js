@@ -120,6 +120,10 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#itemKind-gear'); await audit(S('add-item-gear'));
       await click('#wizard-cancel'); await tick(120);
       await click('#remove-shortsword'); await audit(S('remove-item-confirm')); await click('#confirm-no'); await tick(120);
+      // Optional weight tracking: the load summary and a weight field on every item
+      WASD.updateCharacter((r) => { r.options = { encumbrance: 'variant' }; }); await tick();
+      document.querySelectorAll('[role=tab]')[0].click(); await tick(); await audit(S('equipment-weights'));
+      WASD.updateCharacter((r) => { r.options = { encumbrance: 'off' }; }); await tick();
       // Class choices: the Level Up step, the Features card section and its dialog (a Warlock)
       {
         const f = { charName: 'Vel', className: 'Warlock', race: 'Human' };

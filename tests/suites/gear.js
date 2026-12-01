@@ -174,6 +174,36 @@ const unequipArmor = (raw) => { raw.equipment.items.forEach((i) => { if (i.armor
     ok(atk(ch, 'dagger').toHit === 5 && atk(ch, 'shortsword-off') && atk(ch, 'dagger-off') && atk(ch, 'dagger-off').damage[0].bonus === 0 && /No ability modifier/.test(atk(ch, 'dagger-off').note),
       'two light weapons: off-hand rows, no Dex to damage');
     ok(atk(ch, 'shortsword').damage[0].bonus === 3 && atk(ch, 'shortbow').toHit === 5, 'Kira’s numbers are unchanged: shortsword 1d6+3, shortbow +5');
+
+    // ---------- Optional rule: carrying weight (SRD 5.1) ----------
+    // Kira: Str 10, capacity 150 lb; variant: encumbered over 50, heavily over 100.
+    // Known weights: studded leather 13 + shortsword 2 + shortbow 2 = 17; 23 coins / 50 = 0.46. Total 17.46 lb.
+    WASD.resetCharacter(); await tick();
+    location.hash = '#/card/equipment'; await tick(150);
+    document.querySelectorAll('[role=tab]')[0].click(); await tick();
+    ok($('#load-mode') && $('#load-mode').value === 'off' && $('label[for="load-mode"]').textContent === 'Track weight (optional rule)' && !$('#weight-shortsword'), 'off by default: no weights shown');
+    const tw = async (id, v) => { typeIn('#weight-' + id, v); await tick(); };
+    $('#load-mode').focus(); typeIn('#load-mode', 'variant'); await tick(150);
+    const eq = () => $('#view-card').textContent.replace(/\s+/g, ' ');
+    ok(/Carrying 17\.46 lb of 150 lb \(Strength 10 × 15\)/.test(eq()) && /Push, drag or lift up to 300 lb/.test(eq()) && /Encumbered above 50 lb; heavily encumbered above 100 lb/.test(eq())
+      && /Now: Not encumbered/.test(eq()) && document.activeElement.id === 'load-mode' && /Weight tracking on \(variant: encumbrance\)\. Carrying 17\.46 lb of 150 lb/.test(status()), 'variant on: 17.46 of 150 lb, announced: ' + status());
+    ok($('#weight-shortsword').value === '2' && $('#weight-studded').value === '13' && $('#weight-crowbar').value === '' && /No weight yet for Ring of Protection, Arrows/.test(eq())
+      && $('label[for="weight-crowbar"]').textContent.includes('Crowbar'), 'SRD weights filled in; labelled empty fields for the rest');
+    await tw('crowbar', '5'); await tw('burglars-pack', '30');
+    ok(/Carrying 52\.46 lb/.test(eq()) && /Now: Encumbered: speed −10 feet/.test(eq()) && WASD.character.combat.speed === 20, 'over 50 lb: encumbered, speed 30 - 10 = 20');
+    location.hash = '#/card/combat'; await tick(150);
+    ok(/Load: Encumbered: speed -10 feet \(included\)/.test($('#view-card').textContent), 'Combat card says why speed dropped');
+    location.hash = '#/card/equipment'; await tick(150);
+    await tw('burglars-pack', '90');
+    ok(/Carrying 112\.46 lb/.test(eq()) && /Heavily encumbered/.test(eq()) && WASD.character.combat.speed === 10, 'over 100 lb: heavily encumbered, speed 10');
+    typeIn('#load-mode', 'capacity'); await tick(150);
+    ok(/Within your carrying capacity/.test(eq()) && WASD.character.combat.speed === 30 && !/Encumbered above/.test(eq()), 'carrying capacity only: no speed change');
+    await tw('burglars-pack', '200');
+    ok(/Over your carrying capacity/.test(eq()), 'over 150 lb: told it is over capacity');
+    await tw('burglars-pack', '');
+    ok(WASD.raw.equipment.items.find((i) => i.id === 'burglars-pack').weight === undefined && /No weight yet for .*Burglar/.test(eq()), 'clearing a weight removes it');
+    typeIn('#load-mode', 'off'); await tick(150);
+    ok(!$('#weight-crowbar') && /Weight tracking off/.test(status()), 'off again: weights hidden (kept for next time)');
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

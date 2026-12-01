@@ -54,6 +54,7 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-26: bar between table columns; final docs pass and code clean-up (README, ACCESSIBILITY, tests README, DEMO-SCRIPT, code comments) |
 | ✅ | 2026-11-30 (branch `levels-and-homebrew`, after tagging `v1.0-submission`): levels 11-20 for every class and subclass, slots to 9th level, capstone rules, high-level choices |
 | ✅ | 2026-11-30 (branch): all 82 SRD spells of 6th-9th level (SRD text word for word, hand-checked rolls); multiclassing and content pack design note (`docs/design-multiclass-and-content-packs.md`) |
+| ✅ | 2026-11-30 (branch): languages and tools, the Acolyte background, the Grappler feat (optional feats rule), Inspiration, optional carrying weight and encumbrance |
 | ⬜ | Next on the branch: content packs (subclasses and spells first), then multiclassing |
 | ⬜ | After submission (not planned): backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
 | ⬜ | After submission (not planned): **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |

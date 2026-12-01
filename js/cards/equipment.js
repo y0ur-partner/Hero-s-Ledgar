@@ -219,6 +219,50 @@
 
   const removeBtn = (item) => `<button type="button" class="btn btn--small" id="remove-${item.id}" data-action="item-remove" data-item="${item.id}" aria-haspopup="dialog" aria-label="Remove ${WASD.esc(item.name)}">Remove</button>`;
 
+  // ---------- Optional rule: carrying weight (SRD 5.1 Lifting and Carrying, Variant: Encumbrance) ----------
+  let load = null; // the sheet's load, set when the card is drawn
+  const LOAD_MODES = [['off', 'Off'], ['capacity', 'Carrying capacity'], ['variant', 'Variant: encumbrance']];
+  const lb = (n) => `${Math.round(n * 100) / 100} lb`;
+  const LOAD_STATE = {
+    none: 'Not encumbered.',
+    encumbered: 'Encumbered: speed −10 feet (included in your speed).',
+    heavy: 'Heavily encumbered: speed −20 feet (included), and disadvantage on ability checks, attack rolls and saving throws that use Strength, Dexterity or Constitution.',
+    over: 'Over your carrying capacity: you can only push, drag or lift this much, at a speed of 5 feet.',
+  };
+  WASD.inputs['load-mode'] = (el) => {
+    WASD.updateCharacter((raw) => { raw.options = { ...(raw.options || {}), encumbrance: el.value }; });
+    const l = WASD.character.equipment.load;
+    WASD.announce(el.value === 'off' ? 'Weight tracking off.'
+      : `Weight tracking on (${LOAD_MODES.find((m) => m[0] === el.value)[1].toLowerCase()}). Carrying ${lb(l.weight)} of ${lb(l.capacity)}.`);
+  };
+  // Weight of one item, typed by the player (for gear the SRD tables in the app don't cover).
+  WASD.inputs['item-weight'] = (el) => {
+    const v = String(el.value).trim();
+    const n = Number(v);
+    if (v !== '' && (!Number.isFinite(n) || n < 0 || n > 9999)) return; // wait for a usable number
+    WASD.updateCharacter((raw) => {
+      const item = findItem(raw, el.dataset.item);
+      if (v === '') delete item.weight; else item.weight = n;
+    });
+  };
+  function loadSection(h, ch) {
+    const l = ch.equipment.load;
+    const sel = `<div class="field">
+        <label for="load-mode">Track weight (optional rule)</label>
+        <select class="input" id="load-mode" data-input="load-mode" aria-describedby="load-hint">
+          ${LOAD_MODES.map(([v, t]) => `<option value="${v}"${l.mode === v ? ' selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <p class="hint" id="load-hint">Off by default. Carrying capacity is Strength × 15 lb; the encumbrance variant also slows you as you carry more.</p>
+      </div>`;
+    if (l.mode === 'off') return `<${h}>Carrying weight</${h}>${sel}`;
+    const str = ch.abilities.find((a) => a.key === 'str').score;
+    return `<${h}>Carrying weight</${h}>${sel}
+      <p><strong>Carrying ${lb(l.weight)}</strong> of ${lb(l.capacity)} (Strength ${str} × 15). Push, drag or lift up to ${lb(l.pushDrag)}.</p>
+      ${l.mode === 'variant' ? `<p class="hint">Encumbered above ${lb(l.encumberedAt)}; heavily encumbered above ${lb(l.heavyAt)}.</p>` : ''}
+      <p class="load-state"><strong>Now:</strong> ${WASD.esc(l.state === 'none' ? (l.mode === 'capacity' ? 'Within your carrying capacity.' : LOAD_STATE.none) : LOAD_STATE[l.state])}</p>
+      ${l.unweighed.length ? `<p class="hint">No weight yet for ${WASD.esc(l.unweighed.join(', '))}. Type it next to the item (from your book or your GM). Coins count 50 to the pound.</p>` : '<p class="hint">Coins count 50 to the pound.</p>'}`;
+  }
+
   function itemRow(item) {
     const { esc } = WASD;
     const details = (item.modifiers || []).map(WASD.rules.formatModifier);
@@ -231,7 +275,12 @@
               data-item="${item.id}" aria-pressed="${!!item.equipped}" aria-label="Equipped: ${esc(item.name)}">
         ${item.equipped ? 'Equipped' : 'Equip'}</button>` : '';
     const qty = item.qty > 1 ? ` <span class="tag">×${item.qty}</span>` : '';
-    return `<li class="item-row"><span>${esc(item.name)}${qty}${note}</span><span class="item-row__buttons">${btn}${removeBtn(item)}</span></li>`;
+    const w = load && load.mode !== 'off' ? load.weightOf[item.id] : undefined;
+    const weight = load && load.mode !== 'off' ? `
+      <span class="item-weight"><label for="weight-${item.id}">Weight of one, lb<span class="visually-hidden">: ${esc(item.name)}</span></label>
+        <input class="input input--narrow" type="number" inputmode="decimal" min="0" max="9999" step="0.25" id="weight-${item.id}"
+               data-input="item-weight" data-item="${item.id}" value="${w === null || w === undefined ? '' : w}"></span>` : '';
+    return `<li class="item-row"><span>${esc(item.name)}${qty}${note}</span>${weight}<span class="item-row__buttons">${btn}${removeBtn(item)}</span></li>`;
   }
 
   WASD.registerCard({
@@ -254,6 +303,7 @@
       const group = (title, list) => (list.length
         ? `<${h}>${title}</${h}><ul class="item-list">${list.map(itemRow).join('')}</ul>` : '');
       const gear = e.items.filter((i) => !EQUIPPABLE.includes(i.kind) && !i.consumable);
+      load = ch.equipment.load;
       const items = `
         <p class="hint">Only equipped items count toward your stats.</p>
         <div class="button-row"><button type="button" class="btn btn--small" id="item-new" data-action="item-new" aria-haspopup="dialog">Add an item</button></div>
@@ -262,7 +312,8 @@
         ${e.items.some((i) => i.kind === 'shield') ? '' : `<div class="button-row"><button type="button" class="btn btn--small" id="shield-add" data-action="shield-add">Add a shield (+2 AC)</button></div>`}
         ${group('Weapons', e.items.filter((i) => i.kind === 'weapon'))}
         ${group('Accessories', e.items.filter((i) => i.kind === 'accessory'))}
-        ${group('Gear', gear)}`;
+        ${group('Gear', gear)}
+        ${loadSection(h, ch)}`;
 
       // ----- Modifiers tab -----
       const withMods = e.items.filter((i) => (i.modifiers || []).length);
@@ -296,6 +347,8 @@
       const consumables = e.items.filter((i) => i.consumable).map((i) => `
         <li class="item-row">
           <span>${esc(i.name)} <span class="tag">×${i.qty}</span></span>
+          ${load && load.mode !== 'off' ? `<span class="item-weight"><label for="weight-${i.id}">Weight of one, lb<span class="visually-hidden">: ${esc(i.name)}</span></label>
+            <input class="input input--narrow" type="number" inputmode="decimal" min="0" max="9999" step="0.25" id="weight-${i.id}" data-input="item-weight" data-item="${i.id}" value="${load.weightOf[i.id] === null ? '' : load.weightOf[i.id]}"></span>` : ''}
           <span class="item-row__buttons">
             <button type="button" class="btn btn--small" id="use-${i.id}" data-action="item-use" data-item="${i.id}" aria-label="Use one ${esc(i.name)}">Use one</button>
             <button type="button" class="btn btn--small" id="add-${i.id}" data-action="item-add" data-item="${i.id}" aria-label="Add one ${esc(i.name)}">Add one</button>

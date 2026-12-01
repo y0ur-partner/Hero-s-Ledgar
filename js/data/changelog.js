@@ -10,6 +10,7 @@ WASD.changelog = [
       'Your languages and tool proficiencies are on the Identity card: from your race, class and background, plus the ones you choose (a Human’s extra language, a Bard’s three instruments, a Dwarf’s artisan’s tools...).',
       'Choose the Acolyte background (the one in the free rules) when you make a character: Insight and Religion, two languages, its feature and its starting gear.',
       'Edit details can roll personality traits, an ideal, a bond and a flaw from the Acolyte’s tables. You can also type any background of your own.',
+      'Carrying weight (optional, off by default): on the Equipment card, track carrying capacity or the encumbrance variant. SRD weapons and armor know their weight; type the weight of anything else. Encumbrance lowers your speed for you.',
       'Inspiration on the Combat card: set it when your DM gives it, and spend it for advantage on your next roll. You can also show it in the header (Settings).',
       'Feats (optional rule): at an Ability Score Improvement, Level Up lets you take a feat instead. The free rules have one, Grappler (Strength 13).',
     ],
