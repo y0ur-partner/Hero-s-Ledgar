@@ -485,6 +485,7 @@
         conditions,
         exhaustion,
         critOn, // a d20 roll to hit of this or higher is a critical hit
+        inspiration: !!raw.combat.inspiration, // the DM's Inspiration (you have it or you don't)
         resources, // [{ id, name, max, used, left, pool, unit, recharge: 'short'|'long', note }]
         attacks,
       },

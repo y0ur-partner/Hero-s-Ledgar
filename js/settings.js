@@ -36,6 +36,7 @@
     { id: 'passive', name: 'Passive Perception', tile: (ch) => ({ label: 'Passive Perception', value: `${ch.passivePerception}` }) },
     { id: 'spelldc', name: 'Spell save DC', tile: (ch) => ({ label: 'Spell save DC', value: ch.spellcasting ? `${ch.spellcasting.saveDC}` : 'None' }) },
     { id: 'hitdice', name: 'Hit dice', tile: (ch) => ({ label: 'Hit dice', value: WASD.esc(ch.combat.hitDice) }) },
+    { id: 'inspiration', name: 'Inspiration', tile: (ch) => ({ label: 'Inspiration', value: ch.combat.inspiration ? 'Yes' : 'No' }) },
     { id: 'gold', name: 'Gold', tile: (ch) => ({ label: 'Gold', value: `${ch.equipment.coins.gp} gp` }) },
   ];
   const DEFAULT_HEADER = ['level', 'hp', 'ac'];

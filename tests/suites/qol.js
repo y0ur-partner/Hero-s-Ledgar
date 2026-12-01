@@ -81,6 +81,17 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     await click('#roll-mode-combat-disadvantage');
     await forceSeq([9, 12], () => click('#roll-hit-shortsword'));
     ok(/to hit: rolled 9 \(disadvantage: 9 and 12\)/.test(status()), 'attack with disadvantage: ' + status());
+
+    // ---------- Inspiration (SRD 5.1): have it or not; spend it for advantage on the next d20 roll ----------
+    ok($('#inspiration-toggle').getAttribute('aria-pressed') === 'false' && $('#inspiration-toggle').getAttribute('aria-label') === 'Inspiration'
+      && $('#inspiration-use').getAttribute('aria-disabled') === 'true', 'no inspiration: toggle off, Spend disabled');
+    $('#inspiration-toggle').focus(); await click('#inspiration-toggle');
+    ok(WASD.character.combat.inspiration && $('#inspiration-toggle').getAttribute('aria-pressed') === 'true' && /You have inspiration/.test(status()) && document.activeElement.id === 'inspiration-toggle', 'gained, announced, focus kept');
+    await click('#inspiration-use');
+    ok(!WASD.character.combat.inspiration && WASD.rollMode === 'advantage' && $('#roll-mode-combat-advantage').checked && /Inspiration spent/.test(status()), 'spent: the next d20 roll has advantage');
+    await forceSeq([5, 16], () => click('#roll-initiative'));
+    ok(/^Initiative: rolled 16 \(advantage: 5 and 16\)/.test(status()) && WASD.rollMode === 'normal', 'the next roll used it: ' + status());
+    ok($('#inspiration-use').getAttribute('aria-disabled') === 'true' && !WASD.character.combat.inspiration, 'spent: Spend is disabled again (a disabled button ignores presses, like every disabled button)');
     // ---------- Change skills (Kira: Stealth expertise +7, Athletics not proficient +0) ----------
     location.hash = '#/card/skills'; await tick(150);
     $('#change-skills').focus(); await click('#change-skills');

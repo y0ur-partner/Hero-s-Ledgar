@@ -452,6 +452,19 @@
     WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.${rerolled.length ? ` Great Weapon Fighting rerolled ${rerolled.map((x) => `a ${x.from}`).join(', ')}.` : ''}`);
   };
 
+  // Inspiration (SRD 5.1): the DM gives it; you have it or you don't. Spend it for advantage on
+  // one attack roll, saving throw or ability check: it sets the next d20 roll to Advantage.
+  WASD.actions['inspiration-toggle'] = () => {
+    WASD.updateCharacter((raw) => { raw.combat.inspiration = !raw.combat.inspiration; });
+    WASD.announce(WASD.raw.combat.inspiration ? 'You have inspiration.' : 'Inspiration removed.');
+  };
+  WASD.actions['inspiration-use'] = () => {
+    if (!WASD.raw.combat.inspiration) { WASD.announce('You have no inspiration to spend.'); return; }
+    WASD.rollMode = 'advantage';
+    WASD.updateCharacter((raw) => { raw.combat.inspiration = false; });
+    WASD.announce('Inspiration spent: your next attack roll, saving throw or ability check has advantage.');
+  };
+
   WASD.actions['crit-toggle'] = () => {
     ui.crit = !ui.crit;
     WASD.refresh();
@@ -655,6 +668,12 @@
           <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>
+        <div class="inspiration-row">
+          <button type="button" class="btn btn--small btn--toggle" id="inspiration-toggle" data-action="inspiration-toggle" aria-pressed="${c.inspiration}" aria-label="Inspiration"
+                  aria-describedby="inspiration-hint">${c.inspiration ? 'Inspiration' : 'No inspiration'}</button>
+          <button type="button" class="btn btn--small" id="inspiration-use" data-action="inspiration-use"${c.inspiration ? '' : ' aria-disabled="true"'}>Spend for advantage</button>
+          <p class="hint" id="inspiration-hint">Your DM gives inspiration. Spend it for advantage on your next d20 roll.</p>
+        </div>
         ${c.armorNotes.length ? `<ul class="plain-list armor-notes">${c.armorNotes.map((n) => `<li><strong>Armor:</strong> ${esc(n)}</li>`).join('')}</ul>` : ''}
 
         <${h}>Damage / Heal</${h}>
