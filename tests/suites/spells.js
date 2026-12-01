@@ -47,7 +47,7 @@ async function levelUp() {
 (async () => {
   try {
     // ---------- Spell data ----------
-    ok(WASD.spells.length === 237 && WASD.spells.every((s) => s.level >= 0 && s.level <= 5), '237 SRD spells, cantrips to 5th level');
+    ok(WASD.spells.filter((s) => s.level <= 5).length === 237 && WASD.spells.every((s) => s.level >= 0 && s.level <= 9), '237 SRD spells from cantrips to 5th level (plus 6th-9th below)');
     ok(WASD.spells.every((s) => s.classes.length && s.text.length && s.castingTime && s.range && s.components && s.duration), 'every spell has classes, text, casting time, range, components and duration');
     const fb = spell('Fireball');
     ok(fb.level === 3 && fb.school === 'evocation' && fb.classes.join() === 'Sorcerer,Wizard' && fb.range === '150 feet' && /8d6 fire damage/.test(fb.text[0]), 'Fireball: 3rd-level evocation, Sorcerer and Wizard, SRD text');
@@ -229,6 +229,39 @@ async function levelUp() {
     await withDice(10, () => click('#cast-bless'));
     await click('#end-conc-spells');
     ok(!ch().spellcasting.concentrating && /Concentration on Bless ended/.test(status()), 'End concentration');
+
+    // ---------- 6th to 9th level spells (SRD 5.1) ----------
+    ok(WASD.spells.length === 319 && [6, 7, 8, 9].map((l) => WASD.spells.filter((s) => s.level === l).length).join() === '31,20,16,15', 'all 319 SRD spells: 31 of 6th, 20 of 7th, 16 of 8th and 15 of 9th level');
+    const dis = spell('Disintegrate');
+    ok(dis.roll.save === 'dex' && dis.roll.damage[0].dice === '10d6' && dis.roll.damage[0].bonus === 40 && dis.roll.upcast === '3d6' && dis.classes.join() === 'Sorcerer,Wizard', 'Disintegrate: Dex save, 10d6 + 40 force, +3d6 per slot level above 6th');
+    ok(spell('Meteor Swarm').roll.damage.map((p) => `${p.dice} ${p.type}`).join() === '20d6 fire,20d6 bludgeoning' && !spell('Wish').roll && spell('Regenerate').roll.heal.bonus === 15,
+      'Meteor Swarm: fire and bludgeoning; Wish: no roll; Regenerate: 4d8 + 15');
+    ok(WASD.spellPicker.listFor('Wizard', 6, 6).some((s) => s.name === 'Disintegrate') && WASD.spellPicker.LEVEL_NAME[9] === '9th level', 'spell lists and level names go to 9th level');
+    const build = (cls, level, sub, extra) => {
+      const f = { charName: cls, className: cls, race: 'Human' };
+      Object.entries(WASD.classData[cls].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+      const r = WASD.newCharacter.build(f);
+      r.identity.level = level;
+      if (sub) r.identity.subclass = WASD.classData[cls].subclass.name;
+      if (extra) extra(r);
+      return r;
+    };
+    // Warlock 11 (Human: Cha 16, +3; proficiency +4): Mystic Arcanum Circle of Death, DC 8 + 4 + 3 = 15, no slot used.
+    WASD.addCharacter(build('Warlock', 11, true, (r) => { r.choices = { arcanum6: ['Circle of Death'] }; })); await tick();
+    location.hash = '#/card/spellcasting'; await tick(150);
+    ok(/Circle of Death/.test($('#view-card').textContent) && /Once per long rest, no slot/.test($('#view-card').textContent), 'Mystic Arcanum: Circle of Death, tagged once per long rest');
+    const pactBefore = slots();
+    await withDice(10, () => click('#cast-circle-of-death'));
+    ok(/^Cast Circle of Death at will\. Constitution save DC 15; 8 necrotic damage\./.test(status()) && slots() === pactBefore, 'cast without a slot: ' + status());
+    // Life Cleric 13 (Wis 16, +3): Regenerate with the 7th-level slot heals 4d8 + 15; all dice 1: 19. At 17, Supreme Healing: 32 + 15 = 47.
+    WASD.addCharacter(build('Cleric', 13, true, (r) => { r.spellcasting.spells.push({ name: 'Regenerate' }); })); await tick();
+    location.hash = '#/card/spellcasting'; await tick(150);
+    await withDice(10, () => click('#cast-regenerate'));
+    ok(/Heals 19 hit points/.test(status()) && /7th-level slot/.test(status()), 'Regenerate: 4 + 15 = 19: ' + status());
+    WASD.updateCharacter((r) => { r.identity.level = 17; }); await tick();
+    await withDice(10, () => click('#cast-regenerate'));
+    if ($('#wizard-dialog').open) { await click('#wizard-next'); await tick(120); }
+    ok(/Heals 47 hit points/.test(status()) && /an 8th-level slot/.test(status()) && /Supreme Healing/.test($('#view-card').textContent), 'Supreme Healing at 17: 32 + 15 = 47: ' + status());
     location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

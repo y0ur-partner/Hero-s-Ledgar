@@ -105,7 +105,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? ' at will' : slot ? ` with a ${ORD[slot]}-level slot` : '';
+    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? ' at will' : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);
@@ -151,7 +151,7 @@
       const supreme = ch.supremeHealing;
       const rolls = supreme ? Array(hCount).fill(hSides) : WASD.dice.roll(hCount, hSides);
       if (supreme) lines.push('Supreme Healing: each healing die counts as its highest number.');
-      const bonus = r.heal.addMod ? mod : 0;
+      const bonus = (r.heal.addMod ? mod : 0) + (r.heal.bonus || 0); // Regenerate: 4d8 + 15
       const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + bonus);
       lines.push(`Healing ${healDice}${bonus ? signed(bonus) : ''}: rolled ${rolls.join(', ')}${bonus ? `, ${signed(bonus)}` : ''} = ${total} hit points`);
       said.push(`heals ${total} hit points`);

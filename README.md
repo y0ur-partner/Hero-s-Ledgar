@@ -27,7 +27,7 @@ reorder cards. The visual order is also the screen-reader reading order.
   initiative roll, attacks (roll to hit and damage, split by damage type, critical hits),
   limited-use resources (Rage, Ki, Second Wind...), conditions and exhaustion.
 - **Click to roll** every check, save and skill. Advantage and disadvantage for the next d20 roll.
-- **Spellcasting:** every SRD spell from cantrips to 5th level (full SRD text), spell slots,
+- **Spellcasting:** every SRD spell from cantrips to 9th level (full SRD text), spell slots,
   choosing and preparing spells, casting with attack, save, damage and healing rolls, rituals, concentration.
 - **Equipment:** SRD weapons and armor with their properties and proficiency, shields, other gear
   and consumables, currency, and item modifiers.
@@ -85,7 +85,7 @@ js/
   data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
-  data/spells.js             Every SRD 5.1 spell of level 0 to 5 (SRD text, CC BY 4.0)
+  data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
   data/changelog.js          "What's new" entries for the Help page
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
   character-store.js         Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
@@ -207,7 +207,7 @@ suite checks, how to read the results, the 10-minute manual keyboard and screen-
 
 The rules data in `js/data/` follows D&D 5th edition **2014** rules and was checked against the
 System Reference Document 5.1. Class, race, feature, choice and equipment descriptions are our own short
-paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, levels 0 to 5)
+paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, cantrips to 9th level)
 are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
 Player's Handbook (other subclasses, backgrounds, feats, spells such as *hex*) is not included.
 
