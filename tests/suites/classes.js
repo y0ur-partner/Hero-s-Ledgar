@@ -89,7 +89,7 @@ async function levelUp(asi) {
     await click('#level-up-btn'); await click('#hp-method-average'); await click('#wizard-next');
     ok(heading() === 'Step 2 of 5: Ability Score Improvement', 'Fighter 4 has an Ability Score Improvement step: ' + heading());
     await click('#wizard-next');
-    ok(/Choose \+2 to one ability or \+1 to two/.test($('#wizard-error').textContent), 'a choice is required');
+    ok(/Choose \+2 to one ability, \+1 to two, or a feat/.test($('#wizard-error').textContent), 'a choice is required');
     await click('#asi-plus2');
     ok(![...$('#asiA').options].some((o) => o.value === 'cha') && [...$('#asiA').options].some((o) => o.value === 'str'), '+2 not offered for Charisma 19');
     await click('#asi-split');
@@ -326,6 +326,32 @@ async function levelUp(asi) {
     WASD.addCharacter(at('Rogue', 10, true)); await tick();
     await levelUp(); const s12 = await levelUp({ mode: 'plus2', a: 'dex' });
     ok(ch().identity.level === 12 && 'Ability Score Improvement' in s12 && ch().abilities.find((a) => a.key === 'dex').score === 18, 'Rogue 12 through Level Up: ASI, Dex 18');
+    // ---------- Feats (optional rule, SRD 5.1: Grappler, Strength 13) ----------
+    // Human Fighter 3 -> 4 (Str 16): take Grappler instead of the Ability Score Improvement.
+    WASD.addCharacter(at('Fighter', 3, true)); await tick();
+    await click('#level-up-btn'); await click('#hp-method-average'); await click('#wizard-next');
+    ok(heading().endsWith('Ability Score Improvement') && $('#asi-feat') && $('label[for="asi-feat"]').textContent === 'A feat instead (optional rule)', 'the ASI step offers a feat instead');
+    await click('#asi-feat');
+    ok($('#featName') && $('label[for="featName"]') && !$('#featName').querySelector('option[value="Grappler"]').disabled && /The free rules \(SRD\) have one feat/.test(body()), 'labelled feat list; Grappler allowed (Str 16)');
+    await click('#wizard-next');
+    ok(/Choose a feat/.test($('#wizard-error').textContent) && document.activeElement.id === 'featName', 'must choose one');
+    await pick('#featName', 'Grappler');
+    ok(/prerequisite: Strength 13 or higher/.test(body()) && /pin a creature/.test(body()), 'the feat is described');
+    for (let i = 0; i < 6 && $('#wizard-dialog').open && !/Review/.test(heading()); i++) await click('#wizard-next');
+    ok(/Feat: Grappler/.test(body()), 'review: Feat: Grappler');
+    await click('#wizard-next'); await tick(150);
+    ok(ch().feats.length === 1 && ch().feats[0].name === 'Grappler' && ch().feats[0].source === 'Feat (level 4)' && ch().abilities.find((a) => a.key === 'str').score === 16
+      && /New feat: Grappler/.test(status()), 'Grappler taken, Strength unchanged: ' + status());
+    location.hash = '#/card/features'; await tick(150);
+    document.querySelectorAll('[role=tab]')[1].click(); await tick();
+    ok(/Grappler\s*Feat \(level 4\)/.test($('#view-card').textContent), 'listed on the Feats tab');
+    location.hash = '#/'; await tick(150);
+    // A Human Wizard (Str 8 + 1 = 9) can't take it, and is told why.
+    WASD.addCharacter(at('Wizard', 3)); await tick();
+    await click('#level-up-btn'); await click('#hp-method-average'); await click('#wizard-next'); await click('#asi-feat');
+    ok($('#featName').querySelector('option[value="Grappler"]').disabled && /needs Strength 13/.test($('#featName').textContent), 'Wizard (Str 9): Grappler needs Strength 13');
+    await click('#wizard-cancel'); await tick(120);
+
     WASD.addCharacter(at('Barbarian', 20, true)); await tick();
     location.hash = '#/card/combat'; await tick(150);
     ok(/Rage\s*Unlimited/.test($('#view-card').textContent) && !$('#res-use-rage'), 'Combat card: Rage "Unlimited" in words, no Use button');
