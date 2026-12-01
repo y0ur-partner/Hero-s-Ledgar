@@ -45,12 +45,15 @@
   /** Ways to cast: [{ value: '3', label: '3rd-level slot (2 left)' }, { value: 'ritual', ... }]. */
   function castOptions(sp) {
     const sc = WASD.character.spellcasting;
-    // At-will invocations (Armor of Shadows...) never use a slot.
+    // At-will invocations (Armor of Shadows...) never use a slot; Mystic Arcanum only once per long rest.
     if (sp.atWill) return [{ value: 'atwill', label: 'At will: no spell slot' }];
+    if (sp.arcanum) return [{ value: 'atwill', label: 'Mystic Arcanum: no spell slot, once per long rest' }];
+    const free = sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
+      : sp.signature ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }] : [];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
       .map((s) => ({ value: String(s.level), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
     if (canRitual(sp) || (sp.ritual && sp.data && sp.data.ritual)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
-    return opts;
+    return free.concat(opts);
   }
   /**
    * The ways this character can cast it now. A spell that isn't prepared can't use a slot;
@@ -143,7 +146,11 @@
     }
     if (r.heal) {
       const healDice = dice(r.heal.dice, extra * Number(/^(\d+)d/.exec(r.upcast || '1d1')[1]));
-      const rolls = WASD.dice.roll(...(/^(\d+)d(\d+)$/.exec(healDice).slice(1).map(Number)));
+      const [hCount, hSides] = /^(\d+)d(\d+)$/.exec(healDice).slice(1).map(Number);
+      // Supreme Healing (Life Domain 17): every healing die counts as its highest number.
+      const supreme = ch.supremeHealing;
+      const rolls = supreme ? Array(hCount).fill(hSides) : WASD.dice.roll(hCount, hSides);
+      if (supreme) lines.push('Supreme Healing: each healing die counts as its highest number.');
       const bonus = r.heal.addMod ? mod : 0;
       const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + bonus);
       lines.push(`Healing ${healDice}${bonus ? signed(bonus) : ''}: rolled ${rolls.join(', ')}${bonus ? `, ${signed(bonus)}` : ''} = ${total} hit points`);

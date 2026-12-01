@@ -52,6 +52,8 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-26: class choices system: Features card Choices section, Level Up step, New character level 1 choices; invocations, Pact Boon, Expertise, Lore skills, Metamagic, favored enemy/terrain, Hunter options, Circle of the Land, bonus cantrips, Magical Secrets |
 | ✅ | 2026-11-26: guided practice tutorial (practice character, never saved; seven checked tasks; Show me, Skip, End) |
 | ✅ | 2026-11-26: bar between table columns; final docs pass and code clean-up (README, ACCESSIBILITY, tests README, DEMO-SCRIPT, code comments) |
+| ✅ | 2026-11-30 (branch `levels-and-homebrew`, after tagging `v1.0-submission`): levels 11-20 for every class and subclass, slots to 9th level, capstone rules, high-level choices |
+| ⬜ | Next on the branch: 6th-9th level spells (SRD text), multiclassing design, importing your own rules (content packs) |
 | ⬜ | After submission (not planned): backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
 | ⬜ | After submission (not planned): **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
 | ⬜ | After submission (not planned): adventuring gear list, ammunition counting, Flexible Casting with sorcery points |

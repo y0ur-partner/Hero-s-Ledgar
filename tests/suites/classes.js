@@ -62,9 +62,9 @@ async function levelUp(asi) {
     // ---------- Data shape ----------
     const A = ['Fighter', 'Rogue', 'Wizard', 'Cleric'];
     ok(A.every((c) => WASD.classData[c].subclass && WASD.classData[c].subclass.name), 'every class has its SRD subclass');
-    ok(WASD.classData.Fighter.asi.join() === '4,6,8' && WASD.classData.Rogue.asi.join() === '4,8,10' && WASD.classData.Wizard.asi.join() === '4,8' && WASD.classData.Cleric.asi.join() === '4,8',
-      'ASI levels (to 10): Fighter 4/6/8, Rogue 4/8/10, Wizard and Cleric 4/8');
-    ok(WASD.featuresAt('Fighter', 11, '') === null && Array.isArray(WASD.featuresAt('Fighter', 10, 'Champion')), 'data stops at level 10, never invented above');
+    ok(WASD.classData.Fighter.asi.join() === '4,6,8,12,14,16,19' && WASD.classData.Rogue.asi.join() === '4,8,10,12,16,19' && WASD.classData.Wizard.asi.join() === '4,8,12,16,19' && WASD.classData.Cleric.asi.join() === '4,8,12,16,19',
+      'ASI levels (2014): Fighter 4/6/8/12/14/16/19, Rogue 4/8/10/12/16/19, others 4/8/12/16/19');
+    ok(WASD.CLASS_MAX_LEVEL === 20 && WASD.featuresAt('Fighter', 21, '') === null && Array.isArray(WASD.featuresAt('Fighter', 20, 'Champion')), 'data goes to level 20, never invented above');
 
     // ---------- Fighter (Human): Str 16, Dex 14, Con 15 (+2). HP 10+2 = 12. ----------
     make('Fighter'); await tick();
@@ -278,6 +278,59 @@ async function levelUp(asi) {
     // Race resources.
     WASD.addCharacter(WASD.newCharacter.build({ charName: 'Drake', className: 'Fighter', race: 'Dragonborn', ancestry: 'red', ...Object.fromEntries(Object.entries(WASD.classData.Fighter.suggested).map(([k, v]) => ['score-' + k, String(v)])) })); await tick();
     ok(res('breath') && res('breath').recharge === 'short' && res('secondwind'), 'Dragonborn: Breath Weapon (short rest) next to Second Wind');
+
+    // ---------- Levels 11 to 20 (2014 rules, SRD 5.1), worked out by hand ----------
+    const at = (cls, level, sub, race) => {
+      const f = { charName: cls, className: cls, race: race || 'Human' };
+      Object.entries(WASD.classData[cls].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+      const r = WASD.newCharacter.build(f);
+      r.identity.level = level;
+      if (sub) r.identity.subclass = WASD.classData[cls].subclass.name;
+      return r;
+    };
+    const d = (r) => WASD.rules.derive(r);
+    const slotsOf = (c, l) => (WASD.slotTotals(c, l) || []).map((s) => s.total).join(',');
+    ok(slotsOf('Wizard', 11) === '4,3,3,3,2,1' && slotsOf('Wizard', 17) === '4,3,3,3,2,1,1,1,1' && slotsOf('Wizard', 20) === '4,3,3,3,3,2,2,1,1', 'full caster slots at 11, 17 and 20 (up to 9th level)');
+    ok(slotsOf('Paladin', 17) === '4,3,3,3,1' && slotsOf('Ranger', 20) === '4,3,3,3,2', 'half caster slots at 17 and 20 (up to 5th level)');
+    ok(JSON.stringify(WASD.slotTotals('Warlock', 11)) === '[{"level":5,"total":3,"pact":true}]' && WASD.slotTotals('Warlock', 17)[0].total === 4, 'Warlock: three 5th-level pact slots at 11, four at 17');
+    // Barbarian 20 (Human: Str 15+1 = 16, Con 14+1 = 15). Primal Champion: Str 20, Con 19. Rage unlimited, +4 damage.
+    let c = d(at('Barbarian', 20, true));
+    const sc = (x, k) => x.abilities.find((a) => a.key === k).score;
+    ok(sc(c, 'str') === 20 && sc(c, 'con') === 19 && c.combat.resources.find((x) => x.id === 'rage').unlimited
+      && c.classTrack.find((t) => t.label === 'Rage damage').value === '+4', 'Barbarian 20: Str 20, Con 19, Rage unlimited, +4 damage');
+    ok(sc(d(at('Barbarian', 19, true)), 'str') === 16, 'Barbarian 19: no Primal Champion yet');
+    // Monk 14 (Human: Dex 16, Wis 15, Int 11 +0). Diamond Soul: Intelligence save 0 + 5 = +5. Speed 30 + 25 = 55.
+    c = d(at('Monk', 14, true));
+    ok(c.abilities.every((a) => a.saveProficient) && c.abilities.find((a) => a.key === 'int').save === 5 && c.combat.speed === 55, 'Monk 14: proficient in every save (Int +5), speed 55');
+    ok(c.combat.attacks.find((a) => a.id === 'unarmed').damage[0].dice === '1d8', 'Monk 14: Martial Arts d8');
+    // Rogue 15 (Human: Wis 13 + 1 = 14, +2). Slippery Mind: Wisdom save 2 + 5 = +7. Reliable Talent from 11.
+    c = d(at('Rogue', 15, true));
+    ok(c.abilities.find((a) => a.key === 'wis').saveProficient && c.abilities.find((a) => a.key === 'wis').save === 7, 'Rogue 15: Wisdom save +7 (Slippery Mind)');
+    ok(c.skills.find((s) => s.name === 'Stealth').minRoll === 10 && c.skills.find((s) => s.name === 'Arcana').minRoll === 0, 'Reliable Talent on proficient skills only');
+    // Champion 15: crits on 18-20. Fighter 17: Action Surge 2, Indomitable 3.
+    c = d(at('Fighter', 17, true));
+    ok(c.combat.critOn === 18 && c.combat.resources.find((x) => x.id === 'actionsurge').max === 2 && c.combat.resources.find((x) => x.id === 'indomitable').max === 3, 'Fighter 17: crit on 18, Action Surge 2, Indomitable 3');
+    ok(d(at('Fighter', 14, true)).combat.critOn === 19 && d(at('Fighter', 13, true)).combat.resources.find((x) => x.id === 'indomitable').max === 2, 'Fighter 13-14: crit on 19, Indomitable 2');
+    // Paladin 11: Improved Divine Smite adds 1d8 radiant to the longsword (not at 10).
+    c = d(at('Paladin', 11, true));
+    ok(c.combat.attacks.find((a) => a.id === 'longsword').damage.some((p) => p.dice === '1d8' && p.type === 'radiant')
+      && !d(at('Paladin', 10, true)).combat.attacks.find((a) => a.id === 'longsword').damage.some((p) => p.type === 'radiant'), 'Paladin 11: +1d8 radiant on melee hits');
+    ok(['Freedom of Movement', 'Guardian of Faith'].every((n) => c.spellcasting.spells.some((s) => s.name === n)) === false
+      && ['Freedom of Movement', 'Guardian of Faith'].every((n) => d(at('Paladin', 13, true)).spellcasting.spells.some((s) => s.name === n && s.always)), 'Devotion oath spells at 13');
+    // Spell tables: Bard 14 knows 18, Sorcerer 10+ six cantrips, Warlock 18 eight invocations.
+    ok(d(at('Bard', 14, true)).spellcasting.spellsKnown === 18 && d(at('Sorcerer', 11)).spellcasting.cantripsKnown === 6, 'Bard 14 knows 18 spells; Sorcerer 11 knows 6 cantrips');
+    c = d(at('Warlock', 18, true));
+    ok(c.choices.find((g) => g.id === 'invocations').allowed === 8 && ['arcanum6', 'arcanum7', 'arcanum8', 'arcanum9'].every((id) => c.choices.some((g) => g.id === id)), 'Warlock 18: 8 invocations, Mystic Arcanum 6th to 9th');
+    ok(d(at('Druid', 20, true)).combat.resources.find((x) => x.id === 'wildshape').unlimited && d(at('Cleric', 17, true)).supremeHealing, 'Druid 20: Wild Shape unlimited; Life Domain 17: Supreme Healing');
+    // Through the dialog: Rogue 10 -> 11 -> 12 (ASI at 12). Unlimited Rage shows on the Combat card in words.
+    WASD.addCharacter(at('Rogue', 10, true)); await tick();
+    await levelUp(); const s12 = await levelUp({ mode: 'plus2', a: 'dex' });
+    ok(ch().identity.level === 12 && 'Ability Score Improvement' in s12 && ch().abilities.find((a) => a.key === 'dex').score === 18, 'Rogue 12 through Level Up: ASI, Dex 18');
+    WASD.addCharacter(at('Barbarian', 20, true)); await tick();
+    location.hash = '#/card/combat'; await tick(150);
+    ok(/Rage\s*Unlimited/.test($('#view-card').textContent) && !$('#res-use-rage'), 'Combat card: Rage "Unlimited" in words, no Use button');
+    await click('#level-up-btn');
+    ok(!$('#wizard-dialog').open && /already level 20, the highest level/.test(status()), 'Level 20: Level Up says it is the highest level');
     location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

@@ -12,6 +12,8 @@
  *   skill      any skill you aren't proficient in becomes proficient (College of Lore)
  *   expertise  a skill you are proficient in gets double proficiency (Rogue 6, Bard 3 and 10)
  *   spell      a spell or cantrip from a class list (or any list) that you always know
+ *              (exactLevel: one spell level only; fromKnown: pick from spells you already have,
+ *              e.g. the Wizard's Spell Mastery, which marks them instead of adding new ones)
  *
  * What the app applies: skills and expertise, spells (always known; at-will invocations cast
  * without a slot), Circle of the Land spells (always prepared), Agonizing Blast (+Charisma to
@@ -48,8 +50,11 @@
     inv('thirsting-blade', 'Thirsting Blade', 'Attack with your pact weapon twice, instead of once, when you take the Attack action.', { level: 5, pact: 'blade' }),
     inv('voice-of-the-chain-master', 'Voice of the Chain Master', 'Talk telepathically with your familiar, perceive through its senses, and speak through it in your own voice (same plane).', { pact: 'chain' }),
     inv('whispers-of-the-grave', 'Whispers of the Grave', 'Cast speak with dead at will, without a spell slot.', { level: 9, spell: 'Speak with Dead', atWill: true }),
-    // Level 12 and 15 invocations (Chains of Carceri, Lifedrinker, Master of Myriad Forms, Visions of
-    // Distant Realms, Witch Sight) are above the app's level 10 and are left out.
+    inv('lifedrinker', 'Lifedrinker', 'When you hit a creature with your pact weapon, it takes extra necrotic damage equal to your Charisma modifier (minimum 1).', { level: 12, pact: 'blade' }),
+    inv('chains-of-carceri', 'Chains of Carceri', 'Cast hold monster at will on a celestial, fiend or elemental, without a spell slot or material components. Not on the same creature again until a long rest.', { level: 15, pact: 'chain', spell: 'Hold Monster', atWill: true }),
+    inv('master-of-myriad-forms', 'Master of Myriad Forms', 'Cast alter self at will, without a spell slot.', { level: 15, spell: 'Alter Self', atWill: true }),
+    inv('visions-of-distant-realms', 'Visions of Distant Realms', 'Cast arcane eye at will, without a spell slot.', { level: 15, spell: 'Arcane Eye', atWill: true }),
+    inv('witch-sight', 'Witch Sight', 'See the true form of any shapechanger or creature hidden by illusion or transmutation magic within 30 feet, in line of sight.', { level: 15 }),
   ];
 
   const opt = (id, name, summary, extra) => ({ id, name, summary, ...(extra || {}) });
@@ -112,6 +117,28 @@
       summary: 'Your circle spells: always prepared, not counted against the spells you prepare (added for you at 3rd, 5th, 7th and 9th level).',
       options: ['Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'].map((n) => opt(n.toLowerCase(), n, '')),
     },
+    huntersMultiattack: {
+      name: 'Multiattack (Hunter)', type: 'option',
+      options: [
+        opt('volley', 'Volley', 'Action: a ranged attack against any number of creatures within 10 feet of a point in range, with ammunition and a separate attack roll for each.'),
+        opt('whirlwind', 'Whirlwind Attack', 'Action: a melee attack against any number of creatures within 5 feet of you, with a separate attack roll for each.'),
+      ],
+    },
+    superiorDefense: {
+      name: 'Superior Hunter’s Defense', type: 'option',
+      options: [
+        opt('evasion', 'Evasion', 'When an effect lets you make a Dexterity save for half damage, take no damage on a success and half on a failure.'),
+        opt('stand-against-the-tide', 'Stand Against the Tide', 'When a hostile creature misses you with a melee attack, use your reaction to make it repeat the attack against another creature of your choice.'),
+        opt('uncanny-dodge', 'Uncanny Dodge', 'When an attacker you can see hits you, use your reaction to halve the damage.'),
+      ],
+    },
+    arcanum6: { name: 'Mystic Arcanum (6th level)', type: 'spell', className: 'Warlock', exactLevel: 6, arcanum: true, source: 'Mystic Arcanum' },
+    arcanum7: { name: 'Mystic Arcanum (7th level)', type: 'spell', className: 'Warlock', exactLevel: 7, arcanum: true, source: 'Mystic Arcanum' },
+    arcanum8: { name: 'Mystic Arcanum (8th level)', type: 'spell', className: 'Warlock', exactLevel: 8, arcanum: true, source: 'Mystic Arcanum' },
+    arcanum9: { name: 'Mystic Arcanum (9th level)', type: 'spell', className: 'Warlock', exactLevel: 9, arcanum: true, source: 'Mystic Arcanum' },
+    spellMastery1: { name: 'Spell Mastery (1st level)', type: 'spell', className: 'Wizard', exactLevel: 1, fromKnown: true, mark: 'mastery', source: 'Spell Mastery' },
+    spellMastery2: { name: 'Spell Mastery (2nd level)', type: 'spell', className: 'Wizard', exactLevel: 2, fromKnown: true, mark: 'mastery', source: 'Spell Mastery' },
+    signatureSpells: { name: 'Signature Spells', type: 'spell', className: 'Wizard', exactLevel: 3, fromKnown: true, mark: 'signature', source: 'Signature Spells' },
     druidCantrip: { name: 'Bonus Cantrip (Circle of the Land)', type: 'spell', className: 'Druid', maxLevel: 0, source: 'Bonus Cantrip' },
     highElfCantrip: { name: 'High Elf cantrip', type: 'spell', className: 'Wizard', maxLevel: 0, source: 'High Elf', ability: 'int' },
     magicalSecrets: { name: 'Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, counted: true, source: 'Magical Secrets' },
@@ -120,7 +147,8 @@
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
   WASD.CHOICE_ORDER = ['pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
-    'huntersPrey', 'defensiveTactics', 'landCircle', 'druidCantrip', 'highElfCantrip', 'magicalSecrets', 'loreSecrets'];
+    'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip',
+    'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
   /* Circle of the Land spells by druid level (SRD 5.1). */
   WASD.LAND_SPELLS = {
@@ -140,6 +168,7 @@
     if (!s) return false;
     if (def.className && !s.classes.includes(def.className)) return false;
     if (def.maxLevel != null && s.level > def.maxLevel) return false;
+    if (def.exactLevel != null && s.level !== def.exactLevel) return false;
     if (def.upToSlots && s.level > maxSpell) return false;
     return true;
   }
@@ -164,7 +193,7 @@
 
     const known = ((raw.spellcasting && raw.spellcasting.spells) || []).map((s) => s.name);
     const baseSkills = { ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
-    const out = { groups: [], skills: {}, spells: [], agonizing: false, landSpells: [], picked: {} };
+    const out = { groups: [], skills: {}, spells: [], marks: {}, agonizing: false, landSpells: [], picked: {} };
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
 
     WASD.CHOICE_ORDER.forEach((id) => {
@@ -195,6 +224,7 @@
         seen.add(v);
         if (options) { const o = options.find((x) => x.id === v); return !!o && !o.why; }
         const s = WASD.spells.find((x) => x.name === v);
+        if (def.fromKnown) return spellFits(def, s, ctx.maxSpell) && known.includes(v); // a spell you already have
         return spellFits(def, s, ctx.maxSpell) && !known.includes(v) && !already(v);
       }).slice(0, allowed);
       out.picked[id] = picks;
@@ -207,7 +237,8 @@
       // Effects
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
-      if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability }));
+      if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source }; });
+      else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability, arcanum: !!def.arcanum }));
       if (def.type === 'option') {
         picks.forEach((v) => {
           const o = def.options.find((x) => x.id === v);

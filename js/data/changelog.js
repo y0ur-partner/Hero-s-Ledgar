@@ -4,6 +4,17 @@
  */
 WASD.changelog = [
   {
+    date: '2026-11-30',
+    title: 'Levels 11 to 20',
+    items: [
+      'Every class now levels up to 20: class features, subclass features, Ability Score Improvements, class table values and spell slots up to 9th level.',
+      'Capstones that change your numbers are added for you: Primal Champion (+4 Strength and Constitution), Diamond Soul (every save), Slippery Mind (Wisdom saves), Superior Critical (18 to 20), Improved Divine Smite (+1d8 radiant), Reliable Talent and Supreme Healing.',
+      'Unlimited Rage (Barbarian 20) and Wild Shape (Druid 20) say so on the Combat card.',
+      'New choices: more invocations, Mystic Arcanum, the Hunter’s Multiattack and Superior Hunter’s Defense, Spell Mastery and Signature Spells.',
+      'Spells of 6th to 9th level are coming next, so those choices have nothing to pick from yet.',
+    ],
+  },
+  {
     date: '2026-11-26',
     title: 'Guided practice',
     items: [

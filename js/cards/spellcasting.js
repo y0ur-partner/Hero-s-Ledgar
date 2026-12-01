@@ -87,6 +87,9 @@ WASD.registerCard({
         const tags = [];
         if (sp.always) tags.push(sp.source ? `${sp.source}, always known` : 'Always prepared');
         if (sp.atWill) tags.push('At will, no slot');
+        if (sp.arcanum) tags.push('Once per long rest, no slot');
+        if (sp.mastery) tags.push('Spell Mastery: no slot at its level');
+        if (sp.signature) tags.push('Signature Spell: always prepared');
         if (sp.once) tags.push('Once per long rest, uses a slot');
         else if (r && r.kind !== 'known' && sp.level > 0) tags.push(sp.prepared ? 'Prepared' : 'Not prepared');
         if (sp.data && sp.data.concentration) tags.push('Concentration');

@@ -65,12 +65,18 @@
     const own = g.picks.map((p) => p.id);
     const known = ((sc && sc.spells) || []).map((s) => s.name).filter((n) => !own.includes(n));
     const maxSlot = sc ? sc.maxSlotLevel || 0 : 0;
+    if (g.def.fromKnown) { // Spell Mastery, Signature Spells: from your spellbook
+      const mine = ((sc && sc.spells) || []).map((s) => s.name);
+      return WASD.spells.filter((s) => WASD.spellFitsChoice(g.def, s, maxSlot) && mine.includes(s.name));
+    }
     return WASD.spells.filter((s) => WASD.spellFitsChoice(g.def, s, maxSlot) && !known.includes(s.name));
   }
   function ruleHint(g, ch) {
     const d = g.def;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
+    if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;
+    if (g.type === 'spell' && d.exactLevel) return `${ordinal(d.exactLevel)}-level spells from the ${d.className.toLowerCase()} list.`;
     if (g.type === 'spell') {
       const from = d.anyClass ? 'any class’s list' : `the ${d.className.toLowerCase()} list`;
       const lvl = d.maxLevel === 0 ? 'cantrips' : `cantrips or spells up to ${ordinal((ch.spellcasting && ch.spellcasting.maxSlotLevel) || 1)} level`;
@@ -78,7 +84,7 @@
     }
     return g.summary;
   }
-  const ordinal = (n) => ['', '1st', '2nd', '3rd', '4th', '5th'][n] || `${n}th`;
+  const ordinal = (n) => ['', '1st', '2nd', '3rd'][n] || `${n}th`;
 
   /**
    * The picker for group g (from sheet ch) in a dialog. opts.compact: a dropdown instead of

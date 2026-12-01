@@ -556,6 +556,12 @@
       const level = ch.identity.level;
       // Resources: counts and recharge in words; the pips only repeat the count.
       const resRows = c.resources.map((x) => {
+        if (x.unlimited) {
+          return `
+          <li class="resource-row">
+            <span class="resource-row__info"><strong>${esc(x.name)}</strong> <span class="tag tag--on">Unlimited</span><br>No uses to track at this level.</span>
+          </li>`;
+        }
         const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : 'Long rest'}</span>`;
         const count = `<strong>${x.left} of ${x.max}</strong>${x.unit ? ` ${esc(x.unit)}` : ''} left`;
         const pips = !x.pool && x.max <= 10 ? ` <span class="pips" aria-hidden="true">${Array.from({ length: x.max }, (_, i) => (i < x.left ? '●' : '○')).join(' ')}</span>` : '';

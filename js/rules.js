@@ -139,12 +139,20 @@
 
     const scores = {};
     const mods = {};
+    // Barbarian 20, Primal Champion: Strength and Constitution +4, maximum 24.
+    const capstone = cd && cd.scoreBonus && level >= cd.scoreBonus.level ? cd.scoreBonus : null;
     ABILITIES.forEach((a) => {
-      scores[a.key] = raw.abilityScores[a.key] + b(a.key);
+      let base = raw.abilityScores[a.key];
+      if (capstone && capstone.scores[a.key]) base = Math.min(capstone.max, base + capstone.scores[a.key]);
+      scores[a.key] = base + b(a.key);
       mods[a.key] = abilityMod(scores[a.key]);
     });
 
-    const saveProfs = raw.proficiencies.saves || [];
+    // Save proficiencies: the class's two, plus Diamond Soul (Monk 14: all) or Slippery Mind (Rogue 15: Wisdom).
+    const saveProfs = (raw.proficiencies.saves || []).slice();
+    ((cd && cd.saveProfAt) || []).filter((x) => level >= x.level).forEach((x) => {
+      (x.all ? ABILITIES.map((a) => a.key) : [x.ability]).forEach((k) => { if (!saveProfs.includes(k)) saveProfs.push(k); });
+    });
     // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
     const aura = cd && cd.saveAura && level >= cd.saveAura.level ? Math.max(cd.saveAura.min, mods[cd.saveAura.ability]) : 0;
     const abilities = ABILITIES.map((a) => {
@@ -168,7 +176,7 @@
       ? WASD.slotTotals(raw.identity.className, level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0;
     const choices = WASD.resolveChoices
       ? WASD.resolveChoices(raw, { level, cd, sub, raceDef, raceSub, maxSpell })
-      : { groups: [], skills: {}, spells: [], agonizing: false, landSpells: [] };
+      : { groups: [], skills: {}, spells: [], marks: {}, agonizing: false, landSpells: [] };
     // Saved skills, then what choices add (a choice never lowers expertise to proficient).
     const skillProfs = { ...(raw.proficiencies.skills || {}) };
     Object.keys(choices.skills).forEach((n) => {
@@ -177,6 +185,8 @@
     const skills = SKILLS.map((s) => {
       const proficiency = skillProfs[s.name] || 'none';
       return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0),
+        // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10 on proficient checks.
+        minRoll: cd && cd.reliableTalent && level >= cd.reliableTalent && proficiency !== 'none' ? 10 : 0,
         // Heavy and some medium armor: disadvantage on Stealth (filled in below, once armor is known).
         disadvantage: '' };
     });
@@ -252,6 +262,10 @@
       const toHit = mod + (prof ? pb : 0) + b('toHit') + (archery ? 2 : 0);
       const rest = a.damage.slice(1).map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
       const first = a.damage[0] || { dice: w.dice, type: w.type };
+      // Paladin 11, Improved Divine Smite: every melee weapon hit deals an extra 1d8 radiant.
+      const smite = melee && cd && cd.meleeDamage && level >= cd.meleeDamage.level ? cd.meleeDamage : null;
+      if (smite) rest.push({ dice: smite.dice, bonus: 0, type: smite.type });
+      if (smite) notes.push(`${smite.name}: +${smite.dice} ${smite.type}`);
       const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s'].filter(Boolean);
       const rows = [{
         id: a.id, name: a.name, toHit, ranged: !melee, range,
@@ -341,7 +355,7 @@
       const slots = totals
         ? totals.filter((t) => t.total > 0).map((t) => ({ level: t.level, total: t.total, used: Math.min(t.total, usedAt(t.level)), pact: !!t.pact }))
         : (sc.slots || []);
-      const i = Math.min(level, 10) - 1;
+      const i = Math.min(level, WASD.CLASS_MAX_LEVEL || 20) - 1;
       // The character's spells with their SRD details. Subclass spells that are always prepared
       // (Life Domain, Oath of Devotion) are added and don't count against the limits.
       const always = [];
@@ -363,8 +377,14 @@
         .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: raceDef.spellSource || split.race, data: spellData(n) })))
         .concat(granted.map((g) => {
           const d = spellData(g.name);
-          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, data: d };
+          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, data: d };
         }))
+        // Spell Mastery and Signature Spells mark spells already in the spellbook.
+        .map((x) => {
+          const m = (choices.marks || {})[x.name];
+          if (!m) return x;
+          return m.mark === 'signature' ? { ...x, prepared: true, signature: true, source: m.source } : { ...x, mastery: true, source: m.source };
+        })
         .sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
       spellcasting = {
         classCasts,  // false: only racial spells (a Tiefling Fighter), so there is nothing to choose
@@ -380,7 +400,8 @@
         countedGranted: spells.filter((x) => x.counted && x.level > 0).length,
         // Agonizing Blast: + Charisma modifier to each eldritch blast beam's damage.
         spellBonus: choices.agonizing ? { 'Eldritch Blast': { bonus: mods.cha, from: 'Agonizing Blast' } } : {},
-        preparedCount: spells.filter((x) => !x.always && x.level > 0 && x.prepared).length,
+        // Signature Spells (Wizard 20) are always prepared and don't count.
+        preparedCount: spells.filter((x) => !x.always && !x.signature && x.level > 0 && x.prepared).length,
         maxSpellLevel: slots.reduce((m, x) => (x.total > 0 ? Math.max(m, x.level) : m), 0),
         type: ct ? ct.type : null,                                    // 'full' | 'half' | 'pact'
         cantripsKnown: ct && ct.cantrips ? ct.cantrips[i] : null,
@@ -399,6 +420,10 @@
     const usedMap = raw.combat.resourcesUsed || {};
     const resources = resDefs.filter((d) => level >= (d.from || 1)).map((d) => {
       let max;
+      // A null in a table means unlimited (Rage at Barbarian 20, Wild Shape at Druid 20).
+      if (d.table && d.table[Math.min(level, d.table.length) - 1] === null) {
+        return { id: d.id, name: d.name, max: 0, used: 0, left: 0, unlimited: true, pool: false, unit: '', recharge: 'long', note: d.note || '' };
+      }
       if (d.table) max = d.table[Math.min(level, d.table.length) - 1] || 0;
       else if (d.perLevel) max = d.perLevel * level;
       else if (d.levelPool) max = level;
@@ -407,7 +432,7 @@
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       const recharge = d.recharge === 'short' || (d.shortFrom && level >= d.shortFrom) ? 'short' : 'long';
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, note: d.note || '' };
-    }).filter((x) => x.max > 0);
+    }).filter((x) => x.max > 0 || x.unlimited);
     const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
     const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
     // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor, no shield).
@@ -427,12 +452,15 @@
     const classTrack = cd && cd.track
       ? Object.keys(cd.track).map((label) => ({ label, value: cd.track[label][level - 1] })).filter((t) => t.value !== undefined)
       : [];
-    const critOn = sub && sub.critOn && level >= sub.critOn.level ? sub.critOn.roll : 20;
+    // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
+    const critSteps = sub && sub.critOn ? [].concat(sub.critOn) : [];
+    const critOn = critSteps.filter((x) => level >= x.level).reduce((m, x) => Math.min(m, x.roll), 20);
 
     return {
       identity: { ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race },
       proficiencyBonus: pb,
       classTrack, // [{ label, value }]; value null = not yet
+      supremeHealing: !!(sub && sub.maxHealDice && level >= sub.maxHealDice), // Life Domain 17
       combat: {
         armorClass,
         armorNotes,          // Strength requirement, Stealth disadvantage, missing proficiency

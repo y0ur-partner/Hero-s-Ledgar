@@ -48,7 +48,7 @@ async function levelUp(onChoices) {
 
     // ---------- Data ----------
     const inv = WASD.CHOICE_GROUPS.invocations.options;
-    ok(inv.length === 27 && inv.every((o) => !o.spell || WASD.spells.some((s) => s.name === o.spell)), `27 SRD invocations to level 10, every granted spell is in the spell list (${inv.length})`);
+    ok(inv.length === 32 && inv.every((o) => !o.spell || WASD.spells.some((s) => s.name === o.spell)), `all 32 SRD invocations, every granted spell is in the spell list (${inv.length})`);
     ok(Object.values(WASD.LAND_SPELLS).every((t) => [3, 5, 7, 9].every((l) => t[l].length === 2 && t[l].every((n) => WASD.spells.some((s) => s.name === n)))), 'Circle of the Land: 7 lands, 2 spells at 3rd/5th/7th/9th, all in the spell list');
     ok(WASD.CHOICE_GROUPS.favoredTerrain.options.length === 7 && !WASD.CHOICE_GROUPS.favoredTerrain.options.some((o) => o.id === 'underdark'), 'SRD terrains: 7, no Underdark');
 

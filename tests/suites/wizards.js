@@ -74,7 +74,7 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     WASD.updateCharacter((r) => { r.identity.level = 10; }); await tick();
     click('#level-up-btn'); await tick(100);
     click('#hp-method-average'); await tick(80); await next(); await next();
-    ok(/no Rogue level 11 feature data/.test(body()), 'missing level 11 data is stated, not invented');
+    ok(/Reliable Talent/.test(body()) && !/no Rogue level 11 feature data/.test(body()), 'Rogue 10 -> 11: Reliable Talent (levels 11-20 have data now)');
     click('#wizard-cancel'); await tick(150);
     WASD.updateCharacter((r) => { r.identity.level = 5; }); await tick();
     click('#level-up-btn'); await tick(100);
