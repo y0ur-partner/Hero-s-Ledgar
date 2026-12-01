@@ -90,14 +90,17 @@
     const cls = WASD.classData[f.className];
     if (!cls || !cls.skillChoice) return null;
     const race = f.race ? Object.keys(WASD.raceInfo(f.race, raceOpts(f)).skills || {}) : [];
+    // A background's skills (Acolyte: Insight, Religion) are left out too: the rules say to pick another.
+    const bgDef = WASD.backgrounds[f.background];
+    const bg = bgDef ? bgDef.skills.filter((n) => !race.includes(n)) : [];
     const all = WASD.rules.SKILLS.map((x) => x.name);
-    const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n));
-    return { count: cls.skillChoice.count, any: !cls.skillChoice.from, options, race, expertise: cls.skillChoice.expertise || 0 };
+    const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n) && !bg.includes(n));
+    return { count: cls.skillChoice.count, any: !cls.skillChoice.from, options, race, bg, expertise: cls.skillChoice.expertise || 0 };
   }
   /** Start the picks from the class's suggestions; start again when the class or race skills change. */
   function skillPicks(f) {
     const r = skillRules(f);
-    const key = `${f.className}|${r.race.join()}`;
+    const key = `${f.className}|${r.race.join()}|${r.bg.join()}`;
     if (f.classSkillsFor !== key) {
       const sug = Object.keys(WASD.classData[f.className].start.skills);
       f.classSkills = sug.filter((n) => r.options.includes(n)).slice(0, r.count);
@@ -105,7 +108,7 @@
       f.classSkillsFor = key;
     }
     // Expertise only for skills the character is proficient in.
-    f.expertise = (f.expertise || []).filter((n) => f.classSkills.includes(n) || r.race.includes(n));
+    f.expertise = (f.expertise || []).filter((n) => f.classSkills.includes(n) || r.race.includes(n) || r.bg.includes(n));
     return r;
   }
   const abilityShort = (n) => { const sk = WASD.rules.SKILLS.find((x) => x.name === n); return sk ? sk.ability.toUpperCase() : ''; };
@@ -181,6 +184,13 @@
     if (s.armor) items.push({ id: s.armor.id, name: s.armor.name, kind: 'armor', qty: 1, equipped: true, armor: s.armor.armor, modifiers: [] });
     items.push({ id: s.weapon.id, name: s.weapon.name, kind: 'weapon', qty: 1, equipped: true, modifiers: [] });
     items.push({ id: 'pack', name: "Explorer's pack", kind: 'gear', qty: 1 });
+    // Background starting equipment (SRD: Acolyte).
+    const bgDef = WASD.backgrounds[f.background];
+    const slug2 = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    if (bgDef) {
+      bgDef.equipment.forEach((n) => items.push({ id: `bg-${slug2(n)}`, name: n, kind: 'gear', qty: 1 }));
+      (bgDef.consumables || []).forEach((c) => items.push({ id: `bg-${slug2(c.name)}`, name: c.name, kind: 'gear', qty: c.qty, consumable: true }));
+    }
 
     const attacks = [{
       id: s.weapon.id, itemId: s.weapon.id, name: s.weapon.name, ability: s.weapon.ability,
@@ -195,7 +205,7 @@
       schema: WASD.SCHEMA,
       identity: {
         name: f.charName.trim(), race: race.race, subrace: race.subrace, className: f.className, subclass: sub ? sub.name : '',
-        level: 1, background: 'Not chosen yet', alignment: 'Not chosen yet', experience: 0,
+        level: 1, background: WASD.backgrounds[f.background] ? f.background : 'Not chosen yet', alignment: 'Not chosen yet', experience: 0,
       },
       abilityScores,
       proficiencies: { saves: cls.saves.slice(), skills: startSkills(f, cls, race) },
@@ -205,7 +215,7 @@
         ...((sub && sub.unarmored) || s.unarmored ? { unarmored: (sub && sub.unarmored) || s.unarmored } : {}),
       },
       spellcasting: null, // filled below from the Spells steps (or the class's suggested spells)
-      equipment: { items, coins: { cp: 0, sp: 0, gp: 10, pp: 0 } },
+      equipment: { items, coins: { cp: 0, sp: 0, gp: 10 + ((bgDef && bgDef.gold) || 0), pp: 0 } },
       features: [
         ...WASD.featuresAt(f.className, 1, sub ? sub.name : '').map((x) => {
           // Name the chosen dragon in the Draconic Bloodline's Dragon Ancestor feature.
@@ -354,6 +364,7 @@
     {
       title: 'Race',
       rerenderOnChange: true,
+      actions: WASD.choiceUI.actions, // race choices with several picks
       render: ({ fields: f }) => `
         ${choices('race', 'Choose a race', Object.keys(WASD.raceData).map((k) => {
           const r = WASD.raceData[k];
@@ -380,16 +391,29 @@
     },
     {
       title: 'Skills',
+      rerenderOnChange: true, // the background changes which class skills are offered
       render({ fields: f }) {
         const r = skillPicks(f);
+        const bgNames = Object.keys(WASD.backgrounds);
+        const bgPicker = `<div class="field">
+          <label for="background">Background</label>
+          <select class="input" id="background" name="background" aria-describedby="background-hint">
+            <option value="">Choose later (or write your own)</option>
+            ${bgNames.map((n) => `<option value="${esc(n)}"${f.background === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+          </select>
+          <p class="hint" id="background-hint">${f.background && WASD.backgrounds[f.background]
+            ? `${esc(f.background)}: ${esc(WASD.backgrounds[f.background].blurb)} Skills: ${esc(andList(WASD.backgrounds[f.background].skills))}; two languages of your choice (on the Features card); its starting gear and ${WASD.backgrounds[f.background].gold} gp.`
+            : 'The free rules (SRD) have one background, Acolyte. You can also type your own later with Edit details on the Identity card.'}</p>
+        </div>`;
         const cls = f.className;
         const from = r.any ? 'any skills' : 'the list below';
         const raceNote = r.race.length ? ` Your race already gives ${andList(r.race)}, so ${r.race.length === 1 ? 'it is' : 'they are'} not in the list.` : '';
-        let html = `<p>${esc(cls)}s choose ${r.count} skills from ${from}. The class’s usual picks are checked; change them if you like.${esc(raceNote)}</p>
-          <p class="hint">Your background gives two more skills. Add them later with Change skills on the Skills card.</p>
+        const bgNote = r.bg.length ? ` Your background gives ${andList(r.bg)}, so ${r.bg.length === 1 ? 'it is' : 'they are'} left out too.` : '';
+        let html = `${bgPicker}<p>${esc(cls)}s choose ${r.count} skills from ${from}. The class’s usual picks are checked; change them if you like.${esc(raceNote)}${esc(bgNote)}</p>
+          ${f.background ? '' : '<p class="hint">A background gives two more skills. Without one, add them later with Change skills on the Skills card.</p>'}
           ${skillBoxes('classSkills', r.options, f.classSkills, r.count, `${cls} skills: choose ${r.count}`)}`;
         if (r.expertise) {
-          const have = [...r.race, ...f.classSkills];
+          const have = [...r.race, ...r.bg, ...f.classSkills];
           html += skillBoxes('expertise', WASD.rules.SKILLS.map((x) => x.name).filter((n) => have.includes(n)), f.expertise, r.expertise,
             `Expertise: choose ${r.expertise} of your skills`, 'Your proficiency bonus is doubled for them. (The rules also allow thieves’ tools, which this sheet does not track.)');
         }
@@ -397,7 +421,7 @@
         if (more) html += `<div class="race-options">${more}</div>`;
         return html;
       },
-      actions: { pickSkill: toggleSkill },
+      actions: { pickSkill: toggleSkill, ...WASD.choiceUI.actions }, // + level 1 choices (Bard instruments...)
       validate({ fields: f }) {
         const r = skillRules(f);
         if (f.classSkills.length !== r.count) return { message: `Choose ${r.count} skills (${f.classSkills.length} chosen).`, field: `classSkills-${slug((r.options.find((n) => !f.classSkills.includes(n))) || r.options[0])}` };

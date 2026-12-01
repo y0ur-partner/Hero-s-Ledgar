@@ -34,7 +34,9 @@
     const input = (f, x) => `
       <div class="field">
         <label for="detail-${x.key}">${x.label}</label>
-        <input class="input" type="text" id="detail-${x.key}" name="${x.key}" maxlength="${x.max}" autocomplete="off" value="${WASD.esc(f[x.key] || '')}">
+        <input class="input" type="text" id="detail-${x.key}" name="${x.key}" maxlength="${x.max}" autocomplete="off" value="${WASD.esc(f[x.key] || '')}"${x.key === 'background' ? ' list="background-list" aria-describedby="detail-background-hint"' : ''}>
+        ${x.key === 'background' ? `<datalist id="background-list">${Object.keys(WASD.backgrounds).map((n) => `<option value="${WASD.esc(n)}"></option>`).join('')}</datalist>
+        <p class="hint" id="detail-background-hint">Acolyte (from the free rules) adds Insight, Religion, two languages and its feature. Any other background is your own text.</p>` : ''}
       </div>`;
     const area = (f, key, label, rows, max) => `
       <div class="field">
@@ -54,9 +56,28 @@
             <label for="detail-experience">Experience points</label>
             <input class="input" type="number" inputmode="numeric" min="0" max="355000" step="1" id="detail-experience" name="experience" value="${WASD.esc(f.experience)}">
           </div>
+          <div class="button-row">
+            <button type="button" class="btn btn--small" id="roll-traits" data-wiz-action="rollTraits">Roll traits from the background’s tables</button>
+          </div>
           ${TRAITS.map((x) => area(f, x.key, x.label, 2, 500)).join('')}
           ${area(f, 'backstory', 'Backstory', 6, 4000)}
           <p class="hint">Level, class, race and ability scores change through Level Up and the rules, not here.</p>`,
+        actions: {
+          // Suggested characteristics (SRD): two personality traits, one ideal, one bond, one flaw.
+          rollTraits(state) {
+            const bg = WASD.backgrounds[String(state.fields.background || '').trim()];
+            if (!bg) return 'Set the background to Acolyte first: only it has tables in the free rules.';
+            const t = bg.characteristics;
+            const pick = (list) => list[WASD.dice.roll(1, list.length)[0] - 1];
+            let a = pick(t.personality); let b = pick(t.personality);
+            for (let i = 0; i < 10 && b === a; i++) b = pick(t.personality);
+            state.fields.personality = `${a} ${b}`;
+            state.fields.ideal = pick(t.ideal);
+            state.fields.bond = pick(t.bond);
+            state.fields.flaw = pick(t.flaw);
+            return 'Traits rolled from the background’s tables. Read them below, change anything, then Save details.';
+          },
+        },
         validate({ fields: f }) {
           if (!String(f.name || '').trim()) return { message: 'Enter a name.', field: 'detail-name' };
           const xp = String(f.experience || '').trim();
@@ -128,6 +149,8 @@
           <div><dt>Class</dt><dd>${esc(id.className)}${id.subclass ? ` (${esc(id.subclass)})` : ''}</dd></div>
           <div><dt>Level</dt><dd>${id.level}</dd></div>
           <div><dt>Background</dt><dd>${esc(id.background)}</dd></div>
+          <div><dt>Languages</dt><dd>${ch.languages.length ? esc(ch.languages.join(', ')) : 'None'}</dd></div>
+          <div><dt>Tool proficiencies</dt><dd>${ch.tools.length ? esc(ch.tools.join(', ')) : 'None'}</dd></div>
           <div><dt>Alignment</dt><dd>${esc(id.alignment)}</dd></div>
           <div><dt>Experience</dt><dd>${id.experience} XP</dd></div>
         </dl>

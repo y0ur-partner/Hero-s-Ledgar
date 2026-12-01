@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-11-30',
+    title: 'Languages, tools and the Acolyte',
+    items: [
+      'Your languages and tool proficiencies are on the Identity card: from your race, class and background, plus the ones you choose (a Human’s extra language, a Bard’s three instruments, a Dwarf’s artisan’s tools...).',
+      'Choose the Acolyte background (the one in the free rules) when you make a character: Insight and Religion, two languages, its feature and its starting gear.',
+      'Edit details can roll personality traits, an ideal, a bond and a flaw from the Acolyte’s tables. You can also type any background of your own.',
+    ],
+  },
+  {
+    date: '2026-11-30',
     title: 'Spells of 6th to 9th level',
     items: [
       'All 82 spells of 6th to 9th level from the free rules, with their full text, so every spell in the SRD is now in the app.',

@@ -106,7 +106,7 @@ WASD.classData = {
     skillChoice: { count: 3, from: null }, // any skill
     weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light'],
-    choices: [{ group: 'expertise', level: 3, count: 2 }, { group: 'expertise', level: 10, count: 2 }, { group: 'magicalSecrets', level: 10, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
+    choices: [{ group: 'bardInstruments', level: 1, count: 3 }, { group: 'expertise', level: 3, count: 2 }, { group: 'expertise', level: 10, count: 2 }, { group: 'magicalSecrets', level: 10, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'A magical performer. Inspires allies, knows a bit of everything, casts with Charisma.',
     suggested: { cha: 15, dex: 14, con: 13, wis: 12, int: 10, str: 8 },
     start: {
@@ -225,6 +225,7 @@ WASD.classData = {
     skillChoice: { count: 2, from: ['Arcana', 'Animal Handling', 'Insight', 'Medicine', 'Nature', 'Perception', 'Religion', 'Survival'] },
     weaponProf: ['club', 'dagger', 'dart', 'javelin', 'mace', 'quarterstaff', 'scimitar', 'sickle', 'sling', 'spear'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light', 'medium', 'shield'],
+    tools: ['Herbalism kit'], languages: ['Druidic'], // Proficiencies: Tools; Druidic
     blurb: 'A priest of nature. Casts with Wisdom and can take the shape of beasts.',
     suggested: { wis: 15, con: 14, dex: 13, int: 12, cha: 10, str: 8 },
     start: {
@@ -315,6 +316,7 @@ WASD.classData = {
     skillChoice: { count: 2, from: ['Acrobatics', 'Athletics', 'History', 'Insight', 'Religion', 'Stealth'] },
     weaponProf: ['simple', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: [],
+    choices: [{ group: 'monkTool', level: 1, count: 1 }], // picks on the Features card
     blurb: 'A martial artist. Fast, hard to hit without armor, strikes with fists and ki.',
     suggested: { dex: 15, wis: 14, con: 13, str: 12, int: 10, cha: 8 },
     start: {
@@ -477,6 +479,7 @@ WASD.classData = {
     skillChoice: { count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'], expertise: 2 },
     weaponProf: ['simple', 'hand-crossbow', 'longsword', 'rapier', 'shortsword'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light'],
+    tools: ['Thieves’ tools'], languages: ['Thieves’ cant'], // Proficiencies: Tools; Thieves' Cant
     choices: [{ group: 'expertise', level: 6, count: 2 }], // picks on the Features card and in Level Up (js/data/choices.js)
     blurb: 'A sneaky expert. Skills, stealth and big hits with Sneak Attack.',
     suggested: { dex: 15, con: 14, wis: 13, int: 12, cha: 10, str: 8 },
@@ -711,6 +714,8 @@ WASD.raceData = {
   Human: {
     bonuses: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 },
     speed: 30,
+    languages: ['Common'], // SRD 5.1 race Languages
+    choices: [{ group: 'extraLanguage', level: 1, count: 1 }],
     blurb: '+1 to every ability score.',
     features: [],
     subraces: [],
@@ -718,6 +723,7 @@ WASD.raceData = {
   Elf: {
     bonuses: { dex: 2 },
     speed: 30,
+    languages: ['Common', 'Elvish'], // SRD 5.1 race Languages
     blurb: '+2 Dexterity. Darkvision, keen senses, hard to charm.',
     skills: { Perception: 'proficient' },
     features: [
@@ -728,7 +734,7 @@ WASD.raceData = {
     ],
     subraces: [{
       name: 'High Elf',
-      choices: [{ group: 'highElfCantrip', level: 1, count: 1 }], spellAbility: 'int', // Cantrip: one wizard cantrip, Intelligence
+      choices: [{ group: 'highElfCantrip', level: 1, count: 1 }, { group: 'extraLanguage', level: 1, count: 1 }], spellAbility: 'int', // Cantrip: one wizard cantrip, Intelligence
       weaponProf: ['longsword', 'shortsword', 'shortbow', 'longbow'], // Elf Weapon Training
       bonuses: { int: 1 },
       blurb: '+1 Intelligence, elf weapon training, one wizard cantrip.',
@@ -743,6 +749,8 @@ WASD.raceData = {
     weaponProf: ['battleaxe', 'handaxe', 'light-hammer', 'warhammer'], // Dwarven Combat Training
     heavyArmorNoSlow: true, // speed not reduced by heavy armor
     speed: 25,
+    languages: ['Common', 'Dwarvish'], // SRD 5.1 race Languages
+    choices: [{ group: 'dwarfTools', level: 1, count: 1 }],
     blurb: '+2 Constitution. Darkvision, tough against poison. Heavy armor doesn’t slow you.',
     features: [
       DARKVISION,
@@ -765,6 +773,7 @@ WASD.raceData = {
     bonuses: { dex: 2 },
     small: true, // Small: disadvantage on attack rolls with heavy weapons
     speed: 25,
+    languages: ['Common', 'Halfling'], // SRD 5.1 race Languages
     blurb: '+2 Dexterity. Small, lucky and brave.',
     features: [
       { name: 'Lucky', summary: 'When you roll a 1 on an attack, check or save, reroll it and use the new roll.' },
@@ -784,6 +793,7 @@ WASD.raceData = {
     resources: [{ id: 'breath', name: 'Breath Weapon', uses: 1, recharge: 'short' }],
     bonuses: { str: 2, cha: 1 },
     speed: 30,
+    languages: ['Common', 'Draconic'], // SRD 5.1 race Languages
     blurb: '+2 Strength, +1 Charisma. Breath weapon and a damage resistance from your dragon ancestry.',
     features: [], // Draconic Ancestry, Breath Weapon and Damage Resistance depend on the ancestry (see raceInfo)
     subraces: [],
@@ -804,6 +814,7 @@ WASD.raceData = {
     bonuses: { int: 2 },
     small: true, // Small: disadvantage on attack rolls with heavy weapons
     speed: 25,
+    languages: ['Common', 'Gnomish'], // SRD 5.1 race Languages
     blurb: '+2 Intelligence. Small, darkvision, hard to affect with magic.',
     features: [
       DARKVISION,
@@ -811,6 +822,7 @@ WASD.raceData = {
     ],
     subraces: [{
       name: 'Rock Gnome',
+      tools: ['Tinker’s tools'], // Tinker
       bonuses: { con: 1 },
       blurb: '+1 Constitution, knows magic items and builds tiny clockwork devices.',
       features: [
@@ -822,6 +834,8 @@ WASD.raceData = {
   'Half-Elf': {
     bonuses: { cha: 2 },
     speed: 30,
+    languages: ['Common', 'Elvish'], // SRD 5.1 race Languages
+    choices: [{ group: 'extraLanguage', level: 1, count: 1 }],
     blurb: '+2 Charisma and +1 to two other abilities you choose. Darkvision, hard to charm, two extra skills.',
     features: [
       DARKVISION,
@@ -836,6 +850,7 @@ WASD.raceData = {
     resources: [{ id: 'relentless', name: 'Relentless Endurance', uses: 1, recharge: 'long' }],
     bonuses: { str: 2, con: 1 },
     speed: 30,
+    languages: ['Common', 'Orc'], // SRD 5.1 race Languages
     blurb: '+2 Strength, +1 Constitution. Darkvision, menacing, hard to bring down.',
     skills: { Intimidation: 'proficient' },
     features: [
@@ -853,6 +868,7 @@ WASD.raceData = {
       { id: 'darkness', name: 'Darkness (Infernal Legacy)', from: 5, uses: 1, recharge: 'long' }],
     bonuses: { int: 1, cha: 2 },
     speed: 30,
+    languages: ['Common', 'Infernal'], // SRD 5.1 race Languages
     blurb: '+2 Charisma, +1 Intelligence. Darkvision, fire resistance, infernal magic.',
     features: [
       DARKVISION,

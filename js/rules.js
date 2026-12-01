@@ -174,11 +174,19 @@
     const ctEarly = cd && cd.casting;
     const maxSpell = ctEarly && level >= ctEarly.from && WASD.slotTotals
       ? WASD.slotTotals(raw.identity.className, level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0;
+    // Background (the SRD has one, Acolyte): skills, a feature and language choices. Any other
+    // background is free text and adds nothing by itself.
+    const bgDef = WASD.backgrounds && WASD.backgrounds[raw.identity.background] ? WASD.backgrounds[raw.identity.background] : null;
+    // Languages and tools that need no choice: race, subrace, class, background.
+    const uniq = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
+    const fixedLanguages = uniq([...((raceDef && raceDef.languages) || []), ...((raceSub && raceSub.languages) || []), ...((cd && cd.languages) || [])]);
+    const fixedTools = uniq([...((raceDef && raceDef.tools) || []), ...((raceSub && raceSub.tools) || []), ...((cd && cd.tools) || [])]);
     const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, cd, sub, raceDef, raceSub, maxSpell })
-      : { groups: [], skills: {}, spells: [], marks: {}, agonizing: false, landSpells: [] };
+      ? WASD.resolveChoices(raw, { level, cd, sub, raceDef, raceSub, bgDef, maxSpell, languages: fixedLanguages, tools: fixedTools })
+      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [] };
     // Saved skills, then what choices add (a choice never lowers expertise to proficient).
     const skillProfs = { ...(raw.proficiencies.skills || {}) };
+    ((bgDef && bgDef.skills) || []).forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
     Object.keys(choices.skills).forEach((n) => {
       if (choices.skills[n] === 'expertise' || !skillProfs[n]) skillProfs[n] = choices.skills[n];
     });
@@ -490,7 +498,10 @@
         bonus, // totals from equipped items, e.g. { ac: 1, speed: 5 }
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),
       },
-      features: raw.features,
+      // The background's feature is listed with the class and race features.
+      features: bgDef ? [...raw.features, { ...bgDef.feature, source: `${raw.identity.background} background` }] : raw.features,
+      languages: uniq([...fixedLanguages, ...choices.languages]),
+      tools: uniq([...fixedTools, ...choices.tools]),
       // { allowed, options, chosen: [{ name, summary, applied }] } or null for classes without one (yet).
       // [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options, summary }]
       choices: choices.groups,

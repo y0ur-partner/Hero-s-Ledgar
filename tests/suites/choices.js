@@ -168,6 +168,68 @@ async function levelUp(onChoices) {
     ok(WASD.raw.choices.favoredEnemy.join() === 'dragons,undead', 'two favored enemies saved');
     await click('#choose-favoredEnemy'); await click('#wizard-cancel'); await tick(120);
     ok(/Favored Enemy not changed/.test(status()), 'Cancel changes nothing');
+
+    // ---------- Languages, tools and the Acolyte background (SRD 5.1) ----------
+    ok(WASD.LANGUAGES.standard.length === 8 && WASD.LANGUAGES.exotic.length === 8 && WASD.TOOLS.artisan.length === 17 && WASD.TOOLS.instruments.length === 10, 'SRD lists: 8 standard and 8 exotic languages, 17 artisan’s tools, 10 instruments');
+    ch = at(make('Fighter', 'Human'), 1, '', {});
+    ok(ch.languages.join() === 'Common' && group(ch, 'extraLanguage').left === 1 && ch.tools.length === 0, 'Human Fighter: Common, one extra language to choose, no tools');
+    ch = at(make('Fighter', 'Human'), 1, '', { extraLanguage: ['Common'] });
+    ok(group(ch, 'extraLanguage').picks.length === 0 && group(ch, 'extraLanguage').options.find((o) => o.id === 'Common').why === 'Already known', 'a language you know can’t be picked again');
+    ch = at(make('Fighter', 'Human'), 1, '', { extraLanguage: ['Draconic'] });
+    ok(ch.languages.join() === 'Common,Draconic', 'Human with Draconic: Common, Draconic');
+    ch = at(make('Rogue', 'Dwarf'), 1, '', { dwarfTools: ['Smith’s tools'] });
+    ok(ch.languages.join() === 'Common,Dwarvish,Thieves’ cant' && ch.tools.join() === 'Thieves’ tools,Smith’s tools', 'Hill Dwarf Rogue: Common, Dwarvish, Thieves’ cant; thieves’ tools and smith’s tools');
+    ch = at(make('Druid', 'Gnome'), 1, '', {});
+    ok(ch.languages.join() === 'Common,Gnomish,Druidic' && ch.tools.join() === 'Tinker’s tools,Herbalism kit', 'Rock Gnome Druid: Druidic; tinker’s tools and an herbalism kit');
+    ok(group(at(make('Bard', 'Human'), 1, '', {}), 'bardInstruments').allowed === 3 && group(at(make('Monk', 'Human'), 1, '', {}), 'monkTool').options.length === 27, 'Bard: 3 instruments; Monk: one of 17 artisan’s tools or 10 instruments');
+    // Acolyte: Insight and Religion, Shelter of the Faithful, two languages of your choice.
+    const aco = make('Fighter', 'Human'); aco.identity.background = 'Acolyte';
+    ch = at(aco, 1, '', { backgroundLanguages: ['Celestial', 'Elvish'] });
+    ok(skill(ch, 'Insight').proficiency === 'proficient' && skill(ch, 'Religion').proficiency === 'proficient'
+      && ch.features.some((x) => x.name === 'Shelter of the Faithful' && x.source === 'Acolyte background') && ch.languages.join() === 'Common,Celestial,Elvish',
+      'Acolyte: Insight, Religion, Shelter of the Faithful, two languages');
+
+    // New character: an Acolyte Cleric. The Cleric's usual Insight and Religion come from the background, so two others.
+    location.hash = '#/'; await tick(150);
+    await click('#new-character');
+    const nm2 = $('#char-name-input'); nm2.value = 'Sera'; nm2.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#wizard-next'); await click('#className-Cleric'); await click('#wizard-next');
+    await click('#race-Human');
+    ok($('#one-extraLanguage') && $('label[for="one-extraLanguage"]').textContent === 'Extra language', 'Human: the extra language on the Race step');
+    await pickSel('#one-extraLanguage', 'Halfling');
+    await click('#wizard-next');
+    ok($('#background') && $('label[for="background"]').textContent === 'Background' && /2 of 2 chosen/.test(body()), 'Skills step: a labelled Background list; the Cleric’s usual 2 picks');
+    $('#background').focus(); await pickSel('#background', 'Acolyte');
+    ok(!$('#classSkills-Insight') && !$('#classSkills-Religion') && /background gives Insight and Religion/.test(body()) && /0 of 2 chosen/.test(body()) && document.activeElement.id === 'background',
+      'Acolyte: Insight and Religion left out of the Cleric list, picks start again, focus kept');
+    await click('#classSkills-History'); await click('#classSkills-Medicine');
+    await click('#wizard-next'); await click('#suggest-scores'); await click('#wizard-next');
+    for (let i = 0; i < 5 && heading() !== 'Review'; i++) await click('#wizard-next');
+    await click('#wizard-next'); await tick(200);
+    ch = WASD.character;
+    ok(ch.identity.name === 'Sera' && ch.identity.background === 'Acolyte' && ['Insight', 'Religion', 'History', 'Medicine'].every((n) => skill(ch, n).proficiency !== 'none')
+      && ch.languages.join() === 'Common,Halfling' && group(ch, 'backgroundLanguages').left === 2, 'created: Acolyte skills + History, Medicine; Common, Halfling; 2 background languages left');
+    ok(['Holy symbol', 'Prayer book', 'Vestments', 'Common clothes'].every((n) => WASD.raw.equipment.items.some((i) => i.name === n))
+      && WASD.raw.equipment.items.some((i) => i.name === 'Sticks of incense' && i.qty === 5 && i.consumable) && WASD.raw.equipment.coins.gp === 25, 'Acolyte gear and 15 gp (10 + 15 = 25)');
+    location.hash = '#/card/identity'; await tick(150);
+    ok(/Languages\s*Common, Halfling/.test($('#view-card').textContent) && /Tool proficiencies\s*None/.test($('#view-card').textContent), 'Identity card: languages and tools in words');
+    // Edit details: roll traits from the Acolyte tables (dice 1, 2, 3, 4, 5).
+    await click('#edit-details');
+    await forceSeq([1, 2, 3, 4, 5], () => click('#roll-traits'));
+    ok($('#detail-personality').value.startsWith('I idolize a particular hero of my faith') && /I can find common ground/.test($('#detail-personality').value)
+      && $('#detail-ideal').value.startsWith('Change.') && $('#detail-bond').value.startsWith('Everything I do is for the common people') && $('#detail-flaw').value.startsWith('I am suspicious of strangers'),
+      'traits rolled from the SRD tables');
+    const bgIn = $('#detail-background'); bgIn.value = 'Sailor'; bgIn.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#roll-traits');
+    ok(/Set the background to Acolyte first/.test($('#wizard-live').textContent), 'another background: told the free rules only have Acolyte tables');
+    await click('#wizard-cancel'); await tick(120);
+    // A Bard picks three instruments on the Skills step (several picks: checkboxes).
+    await click('#new-character');
+    const nm3 = $('#char-name-input'); nm3.value = 'Lute'; nm3.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#wizard-next'); await click('#className-Bard'); await click('#wizard-next'); await click('#race-Elf'); await click('#wizard-next');
+    for (const n of ['Lute', 'Flute', 'Drum']) await click('#choice-bardInstruments-' + n);
+    ok(/3 of 3 chosen/.test(body()) && $('#choice-bardInstruments-Lute').checked, 'Bard instruments: 3 of 3 chosen on the Skills step');
+    await click('#wizard-cancel'); await tick(120);
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

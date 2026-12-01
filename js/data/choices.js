@@ -11,6 +11,8 @@
  *   option     pick from `options` (some have a level, a known cantrip or a Pact Boon as prerequisite)
  *   skill      any skill you aren't proficient in becomes proficient (College of Lore)
  *   expertise  a skill you are proficient in gets double proficiency (Rogue 6, Bard 3 and 10)
+ *   language   a language you don't know yet (race extra language, background languages)
+ *   tool       a tool proficiency from a list (Bard instruments, Monk, Dwarf artisan's tools)
  *   spell      a spell or cantrip from a class list (or any list) that you always know
  *              (exactLevel: one spell level only; fromKnown: pick from spells you already have,
  *              e.g. the Wizard's Spell Mastery, which marks them instead of adding new ones)
@@ -117,6 +119,11 @@
       summary: 'Your circle spells: always prepared, not counted against the spells you prepare (added for you at 3rd, 5th, 7th and 9th level).',
       options: ['Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'].map((n) => opt(n.toLowerCase(), n, '')),
     },
+    extraLanguage: { name: 'Extra language', type: 'language', summary: 'One extra language of your choice (race).' },
+    backgroundLanguages: { name: 'Background languages', type: 'language', summary: 'Languages of your choice from your background.' },
+    bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with three musical instruments of your choice.' },
+    monkTool: { name: 'Artisan’s tools or instrument (Monk)', type: 'tool', pool: () => WASD.TOOLS.artisan.concat(WASD.TOOLS.instruments), summary: 'Proficiency with one type of artisan’s tools or one musical instrument.' },
+    dwarfTools: { name: 'Artisan’s tools (Dwarf)', type: 'tool', pool: () => ['Smith’s tools', 'Brewer’s supplies', 'Mason’s tools'], summary: 'Tool Proficiency: smith’s tools, brewer’s supplies or mason’s tools.' },
     huntersMultiattack: {
       name: 'Multiattack (Hunter)', type: 'option',
       options: [
@@ -146,7 +153,7 @@
   };
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
-  WASD.CHOICE_ORDER = ['pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
+  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'bardInstruments', 'monkTool', 'dwarfTools', 'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
     'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip',
     'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
@@ -182,18 +189,21 @@
    * Picks that no longer fit (prerequisite gone, unknown name) are ignored, never deleted.
    */
   WASD.resolveChoices = function (raw, ctx) {
-    const { level, cd, sub, raceDef, raceSub } = ctx;
+    const { level, cd, sub, raceDef, raceSub, bgDef } = ctx;
+    const fixedLangs = ctx.languages || [];
+    const fixedTools = ctx.tools || [];
     const saved = raw.choices || {};
     const grants = [
       ...((cd && cd.choices) || []), ...((sub && sub.choices) || []),
       ...((raceDef && raceDef.choices) || []), ...((raceSub && raceSub.choices) || []),
+      ...((bgDef && bgDef.choices) || []),
     ].filter((g) => level >= g.level);
     const allowedOf = {};
     grants.forEach((g) => { allowedOf[g.group] = (allowedOf[g.group] || 0) + g.count; });
 
     const known = ((raw.spellcasting && raw.spellcasting.spells) || []).map((s) => s.name);
     const baseSkills = { ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
-    const out = { groups: [], skills: {}, spells: [], marks: {}, agonizing: false, landSpells: [], picked: {} };
+    const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [], picked: {} };
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
 
     WASD.CHOICE_ORDER.forEach((id) => {
@@ -211,6 +221,12 @@
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
           return { id: o.id, name: o.name, summary: o.summary || '', why };
         });
+      } else if (def.type === 'language') {
+        // Any language you don't already know (from your race, class or another pick).
+        options = [...WASD.LANGUAGES.standard, ...WASD.LANGUAGES.exotic].map((n) => ({ id: n, name: n, summary: WASD.LANGUAGES.exotic.includes(n) ? 'Exotic language' : '',
+          why: fixedLangs.includes(n) || out.languages.includes(n) ? 'Already known' : '' }));
+      } else if (def.type === 'tool') {
+        options = def.pool().map((n) => ({ id: n, name: n, summary: '', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' }));
       } else if (def.type === 'skill') {
         options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] ? 'Already proficient' : '' }));
       } else if (def.type === 'expertise') {
@@ -236,6 +252,8 @@
 
       // Effects
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
+      if (def.type === 'language') out.languages.push(...picks);
+      if (def.type === 'tool') out.tools.push(...picks);
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
       if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source }; });
       else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability, arcanum: !!def.arcanum }));
