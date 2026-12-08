@@ -211,8 +211,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       for (const c of ['combat', 'skills', 'equipment']) { location.hash = `#/card/${c}`; await tick(150); await audit(S(`compact-${c}`)); }
       WASD.addCharacter(rec); await tick();
       for (const c of ['spellcasting', 'features', 'identity', 'abilities']) { location.hash = `#/card/${c}`; await tick(150); await audit(S(`compact-${c}`)); }
-      // The wide layouts: Combat in three columns, Spellcasting with its side column (the test window is narrower)
-      for (const c of ['combat', 'spellcasting']) { location.hash = `#/card/${c}`; await tick(150); $('#card-view-body').style.width = '1500px'; await tick(); await audit(S(`compact-wide-${c}`)); $('#card-view-body').style.width = ''; }
+      // This window is wide (1600 px), so the states above have the wide layouts. Here the two as on a laptop:
+      for (const c of ['combat', 'spellcasting']) { location.hash = `#/card/${c}`; await tick(150); $('#card-view-body').style.width = '1200px'; await tick(); await audit(S(`compact-laptop-${c}`)); $('#card-view-body').style.width = ''; }
       location.hash = '#/characters'; await tick(150); await audit(S('compact-characters'));
       await click('#settings-btn'); await audit(S('compact-settings')); await click('#close-settings');
       document.documentElement.removeAttribute('data-density');

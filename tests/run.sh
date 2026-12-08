@@ -139,7 +139,7 @@ run_suite() {
     layout)     sed -e "s|__APP__|$ROOT_URL/index.html|" -e "s|<body>|<body>$REPORTER$FIXTURE|" "$ROOT/tests/suites/layout.html" > "$OUT/layout.html"
                 for q in "" "?large" "?compact" "?firstrun"; do check layout layout "$q" 1280 $((90000*S)) --disable-web-security; done ;;
     audit)      build_app_page audit "vendor/axe.min.js suites/audit.js"
-                check audit audit "" 1280 $((600000*S)) ;;
+                check audit audit "" 1600 $((600000*S)) ;;
     monkey)     build_app_page monkey "suites/monkey.js"
                 STEPS="${MONKEY_STEPS:-1200}"
                 check monkey monkey "?seed=${SEED:-1}&steps=$STEPS" 900 $((900000*S))
