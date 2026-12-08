@@ -189,7 +189,7 @@
   const deathState = (ds) => (ds.failures >= 3 ? 'dead' : ds.successes >= 3 ? 'stable' : 'dying');
 
   /** Add successes or failures, then say where things stand. */
-  function markSave(successes, failures, rolled) {
+  function markSave(successes, failures, rolled, rollText) {
     const name = WASD.raw.identity.name;
     remember(rolled ? `death save roll ${rolled}` : (successes ? 'a death save success' : 'a death save failure'));
     WASD.updateCharacter((raw) => {
@@ -199,7 +199,7 @@
     });
     const ds = WASD.raw.combat.deathSaves;
     const state = deathState(ds);
-    let msg = rolled ? `Death save: rolled ${rolled}. ` : '';
+    let msg = rolled ? `Death save: rolled ${rollText}. ` : '';
     if (rolled === 1) msg += 'A natural 1 counts as two failures. ';
     msg += state === 'dead' ? `Third failure: ${name} dies.`
       : state === 'stable' ? `Third success: ${name} is stable, unconscious at 0 HP.`
@@ -208,17 +208,19 @@
   }
 
   WASD.actions['death-roll'] = () => {
-    const r = WASD.dice.roll(1, 20)[0];
+    // A death save is a saving throw: exhaustion 3 gives disadvantage on it.
+    const d = WASD.d20(WASD.character.combat.deathSaveEffects);
+    const r = d.roll;
     if (r === 20) {
       // A natural 20 on a death save: regain 1 hit point (and the saves reset).
       remember('death save roll 20');
       WASD.updateCharacter((raw) => { raw.combat.hp.current = 1; resetSaves(raw); });
-      WASD.announce(`Death save: rolled 20. ${WASD.raw.identity.name} regains 1 hit point and is back up. HP 1 of ${WASD.raw.combat.hp.max}.`);
+      WASD.announce(`Death save: rolled ${d.text}. ${WASD.raw.identity.name} regains 1 hit point and is back up. HP 1 of ${WASD.raw.combat.hp.max}.`);
       return;
     }
-    if (r === 1) markSave(0, 2, r);
-    else if (r >= 10) markSave(1, 0, r);
-    else markSave(0, 1, r);
+    if (r === 1) markSave(0, 2, r, d.text);
+    else if (r >= 10) markSave(1, 0, r, d.text);
+    else markSave(0, 1, r, d.text);
   };
   WASD.actions['death-success'] = () => markSave(1, 0);
   WASD.actions['death-failure'] = () => markSave(0, 1);
@@ -288,7 +290,8 @@
   function refillResources(raw, kind) {
     const list = WASD.character.combat.resources.filter((x) => kind === 'long' || x.recharge === 'short');
     const back = list.filter((x) => x.used > 0).map((x) => x.name);
-    const used = raw.combat.resourcesUsed || {};
+    // A long rest brings everything back, so it also clears uses of spells you no longer have.
+    const used = kind === 'long' ? {} : raw.combat.resourcesUsed || {};
     list.forEach((x) => { delete used[x.id]; });
     raw.combat.resourcesUsed = used;
     return back;
@@ -339,18 +342,7 @@
 
   // ---------- Conditions ----------
 
-  WASD.actions['condition-toggle'] = (el) => {
-    const id = el.dataset.condition;
-    const cond = WASD.rules.CONDITIONS.find((x) => x.id === id);
-    const on = el.checked;
-    WASD.updateCharacter((raw) => {
-      const list = (raw.combat.conditions || []).filter((x) => x !== id);
-      if (on) list.push(id);
-      raw.combat.conditions = list;
-    });
-    const c = WASD.character.combat;
-    WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
-  };
+  WASD.actions['condition-toggle'] = (el) => setCondition(el.dataset.condition, el.checked);
   // Condensed conditions: active ones listed with Remove; add one from a dropdown + Add button
   // (adding on change would fire while arrowing through the list); the full checkbox grid is in
   // a "Show all conditions" disclosure that stays open across redraws.
@@ -371,7 +363,7 @@
       raw.combat.conditions = list;
     });
     const c = WASD.character.combat;
-    WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
+    WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}${cond.rolls ? ' Applied to your rolls.' : ''}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
   }
   WASD.actions['condition-add'] = () => {
     const el = document.getElementById('condition-pick');
@@ -402,7 +394,7 @@
   WASD.actions['roll-hit'] = (el) => {
     const a = findAttack(el.dataset.attack);
     if (!a || a.toHit === null) return;
-    const dr = WASD.d20(); // honours Advantage / Disadvantage for this one roll
+    const dr = WASD.d20(a.effects, a.disadvantage); // Advantage / Disadvantage, conditions, load
     const r = dr.roll;
     const total = r + a.toHit;
     let note = '';
@@ -664,7 +656,7 @@
           <button type="button" class="btn btn--icon" id="hp-plus" data-action="hp-plus" aria-label="Heal 1 HP">${icon('plus')}</button>
         </div>
         <dl class="stat-list stat-list--three">
-          <div class="stat"><dt>Initiative</dt><dd>${WASD.rollButton('roll-initiative', 'Initiative', c.initiative)}</dd></div>
+          <div class="stat"><dt>Initiative</dt><dd>${WASD.rollButton('roll-initiative', 'Initiative', c.initiative, { effects: c.initiativeEffects })}</dd></div>
           <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>

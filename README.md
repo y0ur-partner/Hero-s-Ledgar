@@ -28,6 +28,7 @@ reorder cards. The visual order is also the screen-reader reading order.
   initiative roll, attacks (roll to hit and damage, split by damage type, critical hits),
   limited-use resources (Rage, Ki, Second Wind...), conditions and exhaustion.
 - **Click to roll** every check, save and skill. Advantage and disadvantage for the next d20 roll.
+  Conditions, exhaustion and a heavy load change the rolls for you, and can be ignored for one roll.
 - **Spellcasting:** every SRD spell from cantrips to 9th level (full SRD text), spell slots,
   choosing and preparing spells, casting with attack, save, damage and healing rolls, rituals, concentration.
 - **Equipment:** SRD weapons and armor with their properties and proficiency, shields, other gear

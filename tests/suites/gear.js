@@ -196,6 +196,22 @@ const unequipArmor = (raw) => { raw.equipment.items.forEach((i) => { if (i.armor
     location.hash = '#/card/equipment'; await tick(150);
     await tw('burglars-pack', '90');
     ok(/Carrying 112\.46 lb/.test(eq()) && /Heavily encumbered/.test(eq()) && WASD.character.combat.speed === 10, 'over 100 lb: heavily encumbered, speed 10');
+    {
+      const fx = WASD.character;
+      const dis = (e) => e.dis.join();
+      ok(['str', 'dex', 'con'].every((k) => { const a = fx.abilities.find((x) => x.key === k); return dis(a.checkEffects) === 'Heavy load' && dis(a.saveEffects) === 'Heavy load'; })
+        && ['int', 'wis', 'cha'].every((k) => { const a = fx.abilities.find((x) => x.key === k); return !dis(a.checkEffects) && !dis(a.saveEffects); })
+        && dis(atk(fx, 'shortsword').effects) === 'Heavy load', 'heavy load: disadvantage on Str, Dex and Con rolls only');
+      ok(/Heavy load/.test(WASD.rollModeHTML('x')), 'and it is listed by the roll choice');
+      // Kira (Rogue) in chain mail she isn't proficient with: Strength and Dexterity rolls, not Constitution.
+      const r = JSON.parse(JSON.stringify(WASD.raw));
+      r.options = { encumbrance: 'off' };
+      r.equipment.items.forEach((i) => { if (i.armor) i.equipped = false; });
+      r.equipment.items.push({ id: 'chain-mail', srd: 'chain-mail', name: 'Chain mail', qty: 1, kind: 'armor', equipped: true, modifiers: [], armor: { base: 16, addDex: false } });
+      const c = WASD.rules.derive(r);
+      const ab = (k) => c.abilities.find((x) => x.key === k);
+      ok(dis(ab('dex').saveEffects) === 'Not proficient with heavy armor' && dis(ab('str').checkEffects) === 'Not proficient with heavy armor' && !dis(ab('con').saveEffects), 'untrained armor: disadvantage on Str and Dex rolls');
+    }
     typeIn('#load-mode', 'capacity'); await tick(150);
     ok(/Within your carrying capacity/.test(eq()) && WASD.character.combat.speed === 30 && !/Encumbered above/.test(eq()), 'carrying capacity only: no speed change');
     await tw('burglars-pack', '200');

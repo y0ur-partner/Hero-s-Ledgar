@@ -57,24 +57,26 @@
 
   /*
    * Conditions (SRD 5.1 appendix PH-A), with short reminders of what they do.
-   * Only speed is applied to the numbers automatically (see speedRule below);
-   * everything else is a reminder, because it depends on the situation.
+   * Applied for you: speed (see speedRule below) and `rolls`, what the condition does to your own
+   * d20 rolls: attack / check: 'adv' | 'dis', saveDis: saves with disadvantage, saveFail: saves that
+   * fail automatically. The rest is a reminder, because it depends on the situation.
    */
+  const NO_STR_DEX = { saveFail: ['str', 'dex'], text: 'Strength and Dexterity saves fail automatically' };
   const CONDITIONS = [
-    { id: 'blinded', name: 'Blinded', summary: 'Can’t see; fails checks that need sight. Attacks against you have advantage; your attacks have disadvantage.' },
+    { id: 'blinded', name: 'Blinded', summary: 'Can’t see; fails checks that need sight. Attacks against you have advantage; your attacks have disadvantage.', rolls: { attack: 'dis', text: 'disadvantage on attack rolls' } },
     { id: 'charmed', name: 'Charmed', summary: 'Can’t attack or harm the charmer. The charmer has advantage on social checks with you.' },
     { id: 'deafened', name: 'Deafened', summary: 'Can’t hear; fails checks that need hearing.' },
-    { id: 'frightened', name: 'Frightened', summary: 'Disadvantage on checks and attacks while the source is in sight. Can’t willingly move closer to it.' },
+    { id: 'frightened', name: 'Frightened', summary: 'Disadvantage on checks and attacks while the source is in sight. Can’t willingly move closer to it.', rolls: { attack: 'dis', check: 'dis', text: 'disadvantage on attack rolls and ability checks while you can see the source' } },
     { id: 'grappled', name: 'Grappled', summary: 'Speed 0. Ends if the grappler is incapacitated or you are moved out of reach.' },
     { id: 'incapacitated', name: 'Incapacitated', summary: 'Can’t take actions or reactions.' },
-    { id: 'invisible', name: 'Invisible', summary: 'Can’t be seen without magic. Attacks against you have disadvantage; your attacks have advantage.' },
-    { id: 'paralyzed', name: 'Paralyzed', summary: 'Incapacitated; can’t move or speak. Fails Str and Dex saves. Attacks against you have advantage; hits from within 5 feet are critical.' },
-    { id: 'petrified', name: 'Petrified', summary: 'Turned to stone: incapacitated, can’t move or speak. Fails Str and Dex saves; resistance to all damage.' },
-    { id: 'poisoned', name: 'Poisoned', summary: 'Disadvantage on attack rolls and ability checks.' },
-    { id: 'prone', name: 'Prone', summary: 'Crawl or stand up. Disadvantage on your attacks. Attacks from within 5 feet have advantage, from farther away disadvantage.' },
-    { id: 'restrained', name: 'Restrained', summary: 'Speed 0. Attacks against you have advantage; your attacks have disadvantage. Disadvantage on Dex saves.' },
-    { id: 'stunned', name: 'Stunned', summary: 'Incapacitated; can’t move; speaks only falteringly. Fails Str and Dex saves. Attacks against you have advantage.' },
-    { id: 'unconscious', name: 'Unconscious', summary: 'Incapacitated, can’t move or speak, drops what it holds and falls prone. Fails Str and Dex saves. Attacks have advantage; hits from within 5 feet are critical.' },
+    { id: 'invisible', name: 'Invisible', summary: 'Can’t be seen without magic. Attacks against you have disadvantage; your attacks have advantage.', rolls: { attack: 'adv', text: 'advantage on attack rolls' } },
+    { id: 'paralyzed', name: 'Paralyzed', summary: 'Incapacitated; can’t move or speak. Fails Str and Dex saves. Attacks against you have advantage; hits from within 5 feet are critical.', rolls: NO_STR_DEX },
+    { id: 'petrified', name: 'Petrified', summary: 'Turned to stone: incapacitated, can’t move or speak. Fails Str and Dex saves; resistance to all damage.', rolls: NO_STR_DEX },
+    { id: 'poisoned', name: 'Poisoned', summary: 'Disadvantage on attack rolls and ability checks.', rolls: { attack: 'dis', check: 'dis', text: 'disadvantage on attack rolls and ability checks' } },
+    { id: 'prone', name: 'Prone', summary: 'Crawl or stand up. Disadvantage on your attacks. Attacks from within 5 feet have advantage, from farther away disadvantage.', rolls: { attack: 'dis', text: 'disadvantage on attack rolls' } },
+    { id: 'restrained', name: 'Restrained', summary: 'Speed 0. Attacks against you have advantage; your attacks have disadvantage. Disadvantage on Dex saves.', rolls: { attack: 'dis', saveDis: ['dex'], text: 'disadvantage on attack rolls and Dexterity saves' } },
+    { id: 'stunned', name: 'Stunned', summary: 'Incapacitated; can’t move; speaks only falteringly. Fails Str and Dex saves. Attacks against you have advantage.', rolls: NO_STR_DEX },
+    { id: 'unconscious', name: 'Unconscious', summary: 'Incapacitated, can’t move or speak, drops what it holds and falls prone. Fails Str and Dex saves. Attacks have advantage; hits from within 5 feet are critical.', rolls: NO_STR_DEX },
   ];
   /** Exhaustion levels 1 to 6; each level also has the effects of the levels below it. */
   const EXHAUSTION = [
@@ -94,6 +96,28 @@
     if (exhaustion >= 5) return { speed: 0, note: 'Exhaustion 5: speed 0' };
     if (exhaustion >= 2) return { speed: Math.floor(base / 2), note: `Exhaustion ${exhaustion}: speed halved` };
     return { speed: base, note: '' };
+  }
+
+  const ALL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  /**
+   * What changes your d20 rolls right now: [{ name, text, attack, check, saveDis, saveFail, abilities }].
+   * abilities: only rolls that use one of these (missing = every roll).
+   */
+  function rollSources(conditions, exhaustion, heavyLoad, untrained) {
+    const list = CONDITIONS.filter((c) => c.rolls && conditions.includes(c.id)).map((c) => ({ name: c.name, ...c.rolls }));
+    // Exhaustion 1: ability checks. Exhaustion 3: attack rolls and saving throws too (death saves included).
+    if (exhaustion >= 3) list.push({ name: `Exhaustion ${exhaustion}`, attack: 'dis', check: 'dis', saveDis: [...ALL, 'death'], text: 'disadvantage on ability checks, attack rolls and saving throws' });
+    else if (exhaustion >= 1) list.push({ name: `Exhaustion ${exhaustion}`, check: 'dis', text: 'disadvantage on ability checks' });
+    if (heavyLoad) list.push({ name: 'Heavy load', attack: 'dis', check: 'dis', saveDis: ALL, abilities: ['str', 'dex', 'con'], text: 'disadvantage on rolls that use Strength, Dexterity or Constitution' });
+    if (untrained) list.push({ name: untrained, attack: 'dis', check: 'dis', saveDis: ALL, abilities: ['str', 'dex'], text: 'disadvantage on rolls that use Strength or Dexterity' });
+    return list;
+  }
+  /** The sources that touch one roll. kind: 'attack' | 'check' | 'save' -> { adv: [names], dis: [names], fail: [names] }. */
+  function rollEffects(sources, kind, ability) {
+    const on = sources.filter((s) => !s.abilities || s.abilities.includes(ability));
+    const names = (test) => on.filter(test).map((s) => s.name);
+    if (kind === 'save') return { adv: [], dis: names((s) => (s.saveDis || []).includes(ability)), fail: names((s) => (s.saveFail || []).includes(ability)) };
+    return { adv: names((s) => s[kind] === 'adv'), dis: names((s) => s[kind] === 'dis'), fail: [] };
   }
 
   /** Dragonborn breath weapon dice by level (2d6, 3d6 at 6th, 4d6 at 11th, 5d6 at 16th). */
@@ -275,14 +299,27 @@
     if (shieldOn && !knowsArmor('shield')) lacks.push('shields');
     if (lacks.length) armorNotes.push(`Not proficient with ${lacks.join(' or ')}: disadvantage on ability checks, saving throws and attack rolls that use Strength or Dexterity, and you can’t cast spells.`);
 
+    // Conditions, exhaustion, a heavy load and armor you aren't proficient with change your d20 rolls.
+    const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
+    const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
+    const sources = rollSources(conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
+      lacks.length ? `Not proficient with ${lacks.join(' or ')}` : '');
+    abilities.forEach((a) => { a.checkEffects = rollEffects(sources, 'check', a.key); a.saveEffects = rollEffects(sources, 'save', a.key); });
+    skills.forEach((s) => { s.effects = rollEffects(sources, 'check', s.ability); });
+
     // Weapons: properties from the SRD table (js/data/equipment.js) when the weapon is known.
     const weaponOf = (x) => (WASD.weaponData ? WASD.weaponData(x.srd || x.weapon, x.itemId || x.id, x.name) : null);
     const equippedWeapons = equipped.filter((i) => i.kind === 'weapon');
     const lightMelee = equippedWeapons.map(weaponOf).filter((w) => w && w.kind === 'melee' && w.props.includes('light'));
     const twoWeapons = lightMelee.length >= 2; // Two-weapon fighting: a bonus-action attack with the other light weapon
+    /** Finesse uses the better of Strength and Dexterity. */
+    const attackEffects = (ability) => rollEffects(sources, 'attack', ability === 'finesse' ? (mods.dex > mods.str ? 'dex' : 'str') : ability);
     function weaponRows(a, w) {
       const finesse = w.props.includes('finesse');
       const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
+      const effects = attackEffects(finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str');
+      // Small creatures have disadvantage with heavy weapons, whatever else is going on.
+      const always = w.props.includes('heavy') && raceDef && raceDef.small ? 'a heavy weapon (Small creature)' : '';
       const prof = a.proficient !== false && knowsWeapon(w);
       const melee = w.kind === 'melee';
       const twoHanded = w.props.includes('two-handed');
@@ -305,14 +342,14 @@
       if (smite) notes.push(`${smite.name}: +${smite.dice} ${smite.type}`);
       const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s'].filter(Boolean);
       const rows = [{
-        id: a.id, name: a.name, toHit, ranged: !melee, range,
+        id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range,
         damage: [{ dice: first.dice, bonus: mod + b('damage') + (dueling ? 2 : 0), type: first.type, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
         note: [...style, ...notes].join('. '),
       }];
       // Versatile: a second row for the two-handed damage (not while holding a shield).
       if (melee && w.versatile && !shieldOn) {
         rows.push({
-          id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, range,
+          id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, effects, disadvantage: always, range,
           damage: [{ dice: w.versatile, bonus: mod + b('damage'), type: first.type, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
           note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
         });
@@ -322,7 +359,7 @@
       if (melee && twoWeapons && w.props.includes('light')) {
         const twf = hasStyle('Two-Weapon Fighting');
         rows.push({
-          id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, range,
+          id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, effects, disadvantage: always, range,
           damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + b('damage'), type: first.type }, ...rest],
           note: twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative',
         });
@@ -347,7 +384,7 @@
           const mod = Math.max(mods.str, mods.dex);
           const die = level >= 17 ? 'd10' : level >= 11 ? 'd8' : level >= 5 ? 'd6' : 'd4';
           return {
-            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), note: 'Martial Arts',
+            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), effects: attackEffects('finesse'), note: 'Martial Arts',
             damage: [{ dice: `1${die}`, bonus: mod, type: 'bludgeoning' }],
           };
         }
@@ -364,6 +401,7 @@
         return {
           id: a.id,
           name: a.name,
+          effects: attackEffects(a.ability),
           // Archery: +2 to hit with ranged weapons (attacks with a range are bows and crossbows).
           toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + (a.range && hasStyle('Archery') ? 2 : 0),
           // The ability modifier and item damage bonus go on the FIRST part only.
@@ -377,6 +415,17 @@
     // the class table at this level (js/data/classes.js); the saved character only keeps which
     // slots are used and which spells it has. Paladins and Rangers start casting at 2nd level.
     let spellcasting = null;
+    const usedMap = raw.combat.resourcesUsed || {};
+    /**
+     * Spells with a limited number of casts: Mystic Arcanum and some invocations (once per long rest),
+     * Signature Spells (once per short or long rest without a slot). The use is counted with the other
+     * resources (combat.resourcesUsed), so rests bring it back and the Combat card lists it.
+     */
+    const limitOf = (x) => {
+      if (!x.arcanum && !x.once && !x.signature) return null;
+      const id = `spell-${x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      return { id, used: (usedMap[id] || 0) > 0, recharge: x.signature ? 'short' : 'long' };
+    };
     const ct = cd && cd.casting;
     const castsNow = !!ct && level >= ct.from;
     // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
@@ -422,6 +471,7 @@
           if (!m) return x;
           return m.mark === 'signature' ? { ...x, prepared: true, signature: true, source: m.source } : { ...x, mastery: true, source: m.source };
         })
+        .map((x) => ({ ...x, limit: limitOf(x) }))
         .sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
       spellcasting = {
         classCasts,  // false: only racial spells (a Tiefling Fighter), so there is nothing to choose
@@ -429,6 +479,7 @@
         abilityKey: ability,
         saveDC: 8 + pb + mod,
         attackBonus: pb + mod,
+        attackEffects: rollEffects(sources, 'attack', ability),
         slots,
         spells,
         cantripsChosen: spells.filter((x) => !x.always && x.level === 0).length,
@@ -454,7 +505,6 @@
     // Limited-use features (Rage, Ki points, Second Wind, Breath Weapon...): from the class,
     // subclass and race data, with the maximum at this level and the uses left.
     const resDefs = [...((cd && cd.resources) || []), ...((sub && sub.resources) || []), ...((raceDef && raceDef.resources) || [])];
-    const usedMap = raw.combat.resourcesUsed || {};
     const resources = resDefs.filter((d) => level >= (d.from || 1)).map((d) => {
       let max;
       // A null in a table means unlimited (Rage at Barbarian 20, Wild Shape at Druid 20).
@@ -469,9 +519,12 @@
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       const recharge = d.recharge === 'short' || (d.shortFrom && level >= d.shortFrom) ? 'short' : 'long';
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, note: d.note || '' };
-    }).filter((x) => x.max > 0 || x.unlimited);
-    const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
-    const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
+    }).filter((x) => x.max > 0 || x.unlimited)
+      .concat(((spellcasting || {}).spells || []).filter((x) => x.limit).map((x) => ({
+        id: x.limit.id, name: `${x.name} (${x.source})`, max: 1, used: x.limit.used ? 1 : 0, left: x.limit.used ? 0 : 1,
+        pool: false, unit: '', recharge: x.limit.recharge, spell: true,
+        note: x.once ? 'Cast it from the Spellcasting card (uses a spell slot).' : 'Cast it from the Spellcasting card (no spell slot).',
+      })));
     // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor, no shield).
     const sb = cd && cd.speedBonus;
     let classSpeed = 0;
@@ -505,6 +558,9 @@
         armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
         hp: { ...raw.combat.hp },
         initiative: mods.dex + half('dex'), // initiative is a Dexterity check
+        initiativeEffects: rollEffects(sources, 'check', 'dex'),
+        deathSaveEffects: rollEffects(sources, 'save', 'death'),
+        rollSources: sources, // what changes your d20 rolls now: [{ name, text, ... }]
         speed: speed.speed,
         speedNote: speed.note,
         hitDice: `${level}d${raw.combat.hitDie}`,

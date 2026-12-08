@@ -11,6 +11,8 @@
  *     Wizards can ritual-cast any ritual in their spellbook, prepared or not.
  *   - Attack spells roll d20 + spell attack bonus; a natural 20 doubles the damage dice.
  *     Save spells show the save and your spell save DC.
+ *   - Spells with one cast per rest (Mystic Arcanum, Signature Spells without a slot, some
+ *     invocations) are marked used when cast. A rest, or Regain, brings them back.
  *   - Magic Missile darts, Scorching Ray rays and Eldritch Blast beams are rolled one by one.
  * Concentration: one spell at a time. Starting another ends the first. Taking damage
  * reminds you of the Constitution save (DC 10 or half the damage, whichever is higher);
@@ -47,9 +49,10 @@
     const sc = WASD.character.spellcasting;
     // At-will invocations (Armor of Shadows...) never use a slot; Mystic Arcanum only once per long rest.
     if (sp.atWill) return [{ value: 'atwill', label: 'At will: no spell slot' }];
+    if (sp.limit && sp.limit.used && !sp.signature) return []; // back after a long rest
     if (sp.arcanum) return [{ value: 'atwill', label: 'Mystic Arcanum: no spell slot, once per long rest' }];
     const free = sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
-      : sp.signature ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }] : [];
+      : sp.signature && !sp.limit.used ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }] : [];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
       .map((s) => ({ value: String(s.level), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
     if (canRitual(sp) || (sp.ritual && sp.data && sp.data.ritual)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
@@ -64,6 +67,13 @@
     if (sp.prepared) return opts;
     return WASD.character.identity.className === 'Wizard' ? opts.filter((o) => o.value === 'ritual') : [];
   }
+  /** Does casting it this way spend its one cast per rest? (A Signature Spell cast with a slot doesn't.) */
+  const spendsUse = (sp, how) => !!sp.limit && (!sp.signature || how === 'atwill');
+  const restText = (sp) => (sp.limit.recharge === 'short' ? 'a short or long rest' : 'a long rest');
+  /** Why it can't be cast now, in words. */
+  const whyNot = (sp) => (sp.limit && sp.limit.used && !sp.signature
+    ? `${sp.name} is used. It comes back after ${restText(sp)}.`
+    : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`);
   /** Can this spell be cast right now? Cantrips always; leveled spells need a slot or a ritual. */
   const castable = (sp) => sp.level === 0 || ways(sp).length > 0;
 
@@ -97,6 +107,7 @@
     let ended = '';
     WASD.updateCharacter((raw) => {
       if (slot) { const s = WASD.spellSlots.rawSlot(raw, slot); s.used = Math.min(s.used + 1, WASD.spellSlots.shown(slot).total); }
+      if (spendsUse(sp, how)) raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [sp.limit.id]: 1 };
       if (d.concentration) {
         if (raw.spellcasting.concentrating && raw.spellcasting.concentrating !== name) ended = raw.spellcasting.concentrating;
         raw.spellcasting.concentrating = name;
@@ -105,7 +116,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? ' at will' : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level slot` : '';
+    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);
@@ -117,6 +128,8 @@
       type: p.type,
     }));
     let totals = [];
+    // Conditions apply to every attack of the spell; so does "Ignore these for the next roll".
+    const effects = WASD.rollSkip ? null : sc.attackEffects;
     const extraFrom = sc.spellBonus && sc.spellBonus[name];
     if (extraFrom && baseParts.length) lines.push(`${extraFrom.from}: ${signed(extraFrom.bonus)} damage on each hit (included).`);
     for (let i = 0; i < count; i++) {
@@ -124,7 +137,7 @@
       let crit = false;
       let hit = true;
       if (r.attack) {
-        const dr = WASD.d20(); // Advantage / Disadvantage applies to the first attack only (then resets)
+        const dr = WASD.d20(effects); // the chosen Advantage / Disadvantage applies to the first attack only (then resets)
         const d20 = dr.roll;
         crit = d20 === 20;
         const total = d20 + sc.attackBonus;
@@ -181,7 +194,7 @@
     WASD.refresh();
     const left = slot ? ` ${ORD[slot]}-level slots left: ${WASD.spellSlots.shown(slot).total - WASD.spellSlots.shown(slot).used}.` : '';
     const summary = said.join('; ');
-    WASD.announce(`Cast ${name}${how2}.${summary ? ` ${summary.charAt(0).toUpperCase()}${summary.slice(1)}.` : ''}${d.concentration ? ` Concentrating on ${name}.` : ''}${ended ? ` ${ended} ends.` : ''}${left}`);
+    WASD.announce(`Cast ${name}${how2}.${summary ? ` ${summary.charAt(0).toUpperCase()}${summary.slice(1)}.` : ''}${d.concentration ? ` Concentrating on ${name}.` : ''}${ended ? ` ${ended} ends.` : ''}${left}${spendsUse(sp, how) ? ` Back after ${restText(sp)}.` : ''}`);
   }
 
   const howOf = (v) => (v === 'ritual' || v === 'atwill' ? v : Number(v));
@@ -190,7 +203,7 @@
     if (!sp || !sp.data) return;
     if (sp.level === 0) { cast(sp.name, null); return; }
     const opts = ways(sp);
-    if (!opts.length) { WASD.announce(`No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`); return; }
+    if (!opts.length) { WASD.announce(whyNot(sp)); return; }
     if (opts.length === 1) { cast(sp.name, howOf(opts[0].value)); return; }
     // Several ways to cast: ask which, in the step-by-step dialog (one step).
     WASD.wizard.open({
@@ -230,5 +243,5 @@
       <button type="button" class="btn btn--small" id="${id}" data-action="end-concentration">End concentration</button></p>`;
   };
 
-  WASD.spellCast = { cast, castable, castOptions, tier, dice };
+  WASD.spellCast = { cast, castable, whyNot, restText, castOptions, tier, dice };
 })(window.WASD);

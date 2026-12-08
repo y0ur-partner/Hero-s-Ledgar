@@ -62,16 +62,39 @@
    * and then goes back to Normal, so it is never left on by mistake.
    */
   WASD.rollMode = 'normal'; // 'normal' | 'advantage' | 'disadvantage'
-  /** Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode. */
-  WASD.d20 = function (forceDisadvantage) {
-    let mode = WASD.rollMode;
+  WASD.rollSkip = false;    // true: the next roll ignores conditions, exhaustion, load and untrained armor
+  const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+  WASD.listNames = list;
+  /**
+   * Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode.
+   *   effects: { adv: [names], dis: [names] } from the rules (conditions, load...); "Ignore" skips these
+   *   always:  a name that always gives disadvantage on this roll (e.g. 'Chain mail' on Stealth)
+   * 2014 rules: any advantage and any disadvantage together, however many, make a normal roll.
+   */
+  WASD.d20 = function (effects, always) {
+    const chosen = WASD.rollMode;
+    const now = WASD.rollSkip || !effects ? { adv: [], dis: [] } : effects;
     WASD.rollMode = 'normal';
-    // Advantage and disadvantage cancel out (2014: one of each means a normal roll).
-    if (forceDisadvantage) mode = mode === 'advantage' ? 'normal' : 'disadvantage';
-    if (mode === 'normal') { const r = WASD.dice.roll(1, 20)[0]; return { roll: r, rolls: [r], mode, text: `${r}` }; }
+    WASD.rollSkip = false;
+    const advFrom = now.adv;
+    const disFrom = [...(always ? [always] : []), ...now.dis];
+    const adv = chosen === 'advantage' || advFrom.length > 0;
+    const dis = chosen === 'disadvantage' || disFrom.length > 0;
+    if (adv === dis) {
+      const r = WASD.dice.roll(1, 20)[0];
+      const why = adv ? `, advantage${advFrom.length ? ` from ${list(advFrom)}` : ''} cancelled by ${disFrom.length ? list(disFrom) : 'disadvantage'}` : '';
+      return { roll: r, rolls: [r], mode: 'normal', text: `${r}${why}` };
+    }
+    const mode = adv ? 'advantage' : 'disadvantage';
+    const from = adv ? advFrom : disFrom;
     const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
-    const kept = mode === 'advantage' ? Math.max(...rolls) : Math.min(...rolls);
-    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})` };
+    const kept = adv ? Math.max(...rolls) : Math.min(...rolls);
+    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${from.length ? `, from ${list(from)}` : ''}` };
+  };
+  WASD.inputs['roll-skip'] = (el) => {
+    WASD.rollSkip = el.checked;
+    if (WASD.refresh) WASD.refresh();
+    WASD.announce(el.checked ? 'The next d20 roll ignores these effects.' : 'Effects apply to the next d20 roll.');
   };
   WASD.inputs['roll-mode'] = (el) => {
     if (!el.checked) return;
@@ -79,11 +102,22 @@
     if (WASD.refresh) WASD.refresh(); // keep the same choice shown on every card
     WASD.announce(el.value === 'normal' ? 'Next d20 roll: normal.' : `Next d20 roll with ${el.value}.`);
   };
+  /** What conditions, exhaustion, load and armor do to your rolls now, with a way to ignore it once. */
+  function effectsHTML(key) {
+    const now = WASD.character ? WASD.character.combat.rollSources : [];
+    if (!now.length) return '';
+    return `
+      <div class="roll-effects">
+        <p>Applied to your rolls:</p>
+        <ul class="plain-list">${now.map((s) => `<li><strong>${WASD.esc(s.name)}:</strong> ${WASD.esc(s.text)}</li>`).join('')}</ul>
+        <div class="choice choice--inline"><input type="checkbox" id="roll-skip-${key}" data-input="roll-skip"${WASD.rollSkip ? ' checked' : ''}><label for="roll-skip-${key}">Ignore these for the next roll</label></div>
+      </div>`;
+  }
   /** The Normal / Advantage / Disadvantage choice. `key` keeps ids and radio groups unique per card. */
   WASD.rollModeHTML = function (key) {
     const opt = (v, label) => `<span class="mode-option"><input type="radio" name="roll-mode-${key}" id="roll-mode-${key}-${v}" value="${v}" data-input="roll-mode"${WASD.rollMode === v ? ' checked' : ''}><label for="roll-mode-${key}-${v}">${label}</label></span>`;
     return `<fieldset class="roll-mode" aria-describedby="roll-mode-${key}-hint"><legend>Next d20 roll</legend>
       ${opt('normal', 'Normal')}${opt('advantage', 'Advantage')}${opt('disadvantage', 'Disadvantage')}
-      <p class="hint" id="roll-mode-${key}-hint">Advantage rolls two d20s and keeps the higher, disadvantage the lower. It goes back to Normal after one roll.</p></fieldset>`;
+      <p class="hint" id="roll-mode-${key}-hint">Advantage rolls two d20s and keeps the higher, disadvantage the lower. It goes back to Normal after one roll.</p>${effectsHTML(key)}</fieldset>`;
   };
 })(window.WASD);

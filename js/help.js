@@ -58,6 +58,7 @@
           <li>Type an amount, then <strong>Damage</strong> or <strong>Heal</strong>. <strong>Undo</strong> takes back a mistake.</li>
           <li><strong>Roll to hit</strong> and <strong>Roll damage</strong> are separate. A natural 20 turns on <strong>Critical hit</strong>, which doubles the damage dice.</li>
           <li>At 0 hit points, death saves appear. Conditions, exhaustion and rests are on the card too.</li>
+          <li>Conditions change your rolls for you. The <strong>Next d20 roll</strong> box lists what is applied, and you can ignore it for one roll.</li>
         </ul>`,
     },
     {

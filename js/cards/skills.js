@@ -78,7 +78,7 @@
         const tag = (s.proficiency === 'none' ? '' : ` <span class="tag tag--on">${esc(s.proficiency)}</span>`)
           + (s.disadvantage ? ` <span class="tag">disadvantage (${esc(s.disadvantage)})</span>` : '');
         const id = `skill-${s.name.toLowerCase().replace(/[^a-z]+/g, '-')}`;
-        return `<li class="skill-row"><span>${esc(s.name)} <span class="tag">${esc(s.ability.toUpperCase())}</span>${tag}</span>${WASD.rollButton(id, `${s.name} check`, s.bonus, s.disadvantage, s.minRoll)}</li>`;
+        return `<li class="skill-row"><span>${esc(s.name)} <span class="tag">${esc(s.ability.toUpperCase())}</span>${tag}</span>${WASD.rollButton(id, `${s.name} check`, s.bonus, { effects: s.effects, always: s.disadvantage, minRoll: s.minRoll })}</li>`;
       }).join('');
 
       return `

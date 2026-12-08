@@ -190,8 +190,12 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await audit(S('levelup-asi'));
       await click('#wizard-cancel');
       WASD.addCharacter(mk('Barbarian')); location.hash = '#/card/features'; await tick(150); await audit(S('features-class-table'));
-      const monk = mk('Monk'); monk.identity.level = 5; monk.combat.conditions = ['prone']; WASD.addCharacter(monk);
+      const monk = mk('Monk'); monk.identity.level = 5; monk.combat.conditions = ['prone', 'stunned']; monk.combat.exhaustion = 3; WASD.addCharacter(monk);
       location.hash = '#/card/combat'; await tick(150); $('#conditions-all').open = true; await tick(); await audit(S('combat-resources-conditions-open'));
+      location.hash = '#/'; await tick(150);
+      // A once-per-long-rest spell already used (Used tag, Regain button), with a spell attack note
+      const lock = mk('Warlock'); lock.identity.level = 11; lock.choices = { arcanum6: ['Circle of Death'] }; lock.combat.conditions = ['poisoned']; lock.combat.resourcesUsed = { 'spell-circle-of-death': 1 };
+      WASD.addCharacter(lock); location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-once-used'));
       location.hash = '#/'; await tick(150);
       // Spells: a Wizard's card (concentration, last roll), Change spells, and the Cast dialog
       const wiz = mk('Wizard'); wiz.identity.level = 3; WASD.addCharacter(wiz); location.hash = '#/card/spellcasting'; await tick(150);

@@ -51,6 +51,13 @@
       onCancel() { WASD.announce('Spells not changed.'); },
     });
   };
+  // Take back a once-per-rest cast. The Regain button goes away, so focus moves to the spell's Cast button.
+  WASD.actions['spell-regain'] = (el) => {
+    const id = el.dataset.res;
+    WASD.actions['res-regain'](el);
+    const cast = document.getElementById(id.replace(/^spell-/, 'cast-'));
+    if (cast) cast.focus();
+  };
   WASD.actions['slot-use'] = (el) => changeSlot(Number(el.dataset.level), 1);
   WASD.actions['slot-regain'] = (el) => changeSlot(Number(el.dataset.level), -1);
 })();
@@ -92,17 +99,23 @@ WASD.registerCard({
         if (sp.signature) tags.push('Signature Spell: always prepared');
         if (sp.once) tags.push('Once per long rest, uses a slot');
         else if (r && r.kind !== 'known' && sp.level > 0) tags.push(sp.prepared ? 'Prepared' : 'Not prepared');
+        // One cast per rest, already used: say so, with a way to take it back.
+        const usedUp = sp.limit && sp.limit.used;
+        if (usedUp) tags.push(sp.signature ? 'Free cast used' : 'Used');
         if (sp.data && sp.data.concentration) tags.push('Concentration');
         if (sp.data && sp.data.ritual) tags.push('Ritual');
         const canCast = sp.data && WASD.spellCast.castable(sp);
         const castBtn = sp.data && (sp.prepared || sp.level === 0 || canCast) ? `
             <button type="button" class="btn btn--small" id="cast-${sp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}" data-action="cast-spell" data-spell="${esc(sp.name)}"
-                    aria-label="Cast ${esc(sp.name)}"${canCast ? '' : ' aria-disabled="true" title="No spell slots left for this spell"'}>Cast</button>` : '';
+                    aria-label="Cast ${esc(sp.name)}"${canCast ? '' : ` aria-disabled="true" title="${esc(WASD.spellCast.whyNot(sp))}"`}>Cast</button>` : '';
+        const regainBtn = usedUp ? `
+            <button type="button" class="btn btn--small" id="regain-${sp.limit.id}" data-action="spell-regain" data-res="${sp.limit.id}" aria-label="Regain ${esc(sp.name)}">Regain</button>` : '';
         return `
         <li class="spell-row">
           <div class="spell-row__head">
-            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${castBtn}
+            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${regainBtn ? `<span class="item-row__buttons">${castBtn}${regainBtn}</span>` : castBtn}
           </div>
+          ${usedUp ? `<p class="hint">${sp.signature ? 'Cast it with a spell slot, or without one again after' : 'Comes back after'} ${WASD.spellCast.restText(sp)}.</p>` : ''}
           ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : ''}
         </li>`;
       }).join('')}</ul>`).join('');
@@ -119,6 +132,8 @@ WASD.registerCard({
       counts = `<p class="hint">${esc(parts.join(' · '))}</p>`;
     }
     const change = r ? `<div class="button-row"><button type="button" class="btn btn--small" id="change-spells" data-action="change-spells" aria-haspopup="dialog">Change spells</button></div>` : '';
+    const fx = s.attackEffects;
+    const attackNote = [fx.adv.length && `advantage from ${WASD.listNames(fx.adv)}`, fx.dis.length && `disadvantage from ${WASD.listNames(fx.dis)}`].filter(Boolean).join(', ');
     // Each slot level: a count in words, plus Use and Regain buttons (aria-disabled when they can't act).
     const slots = (s.slots || []).map((sl) => {
       const left = sl.total - sl.used;
@@ -141,6 +156,7 @@ WASD.registerCard({
         <div class="stat"><dt>Spell attack</dt><dd>${signed(s.attackBonus)}</dd></div>
         <div class="stat"><dt>Ability</dt><dd>${esc(s.ability)}</dd></div>
       </dl>
+      ${attackNote ? `<p class="hint">Spell attacks: ${esc(attackNote)} (applied when you cast).</p>` : ''}
       ${slots ? `<${h}>Spell slots</${h}><ul class="item-list">${slots}</ul>` : ''}
       ${WASD.concentrationHTML('end-conc-spells')}
       ${WASD.lastRoll ? `

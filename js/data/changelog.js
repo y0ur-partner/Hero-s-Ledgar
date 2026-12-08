@@ -4,6 +4,18 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-08',
+    title: 'Conditions change your rolls',
+    items: [
+      'Conditions, exhaustion, a heavy load (encumbrance variant) and armor you aren’t trained in now change your d20 rolls for you: attacks, checks, saves, initiative, spell attacks and death saves. The result says why, for example “disadvantage, from Poisoned”.',
+      'Stunned, paralyzed, petrified or unconscious: Strength and Dexterity saves fail without a roll.',
+      'The “Next d20 roll” box lists what is applied. Tick “Ignore these for the next roll” when it shouldn’t count, such as when you can’t see what frightened you.',
+      'Small characters roll with disadvantage when they attack with a heavy weapon.',
+      'Spells you can cast once per rest (Mystic Arcanum, Signature Spells, invocations like Thief of Five Fates) are marked Used after you cast them, and come back with the right rest. Regain takes back a mistake.',
+      'Fixed: a Barbarian reaching level 20 now gets the extra hit points from Primal Champion’s Constitution. If yours is already level 20, go back to level 19 in Level history (Identity card) and level up again.',
+    ],
+  },
+  {
     date: '2026-11-30',
     title: 'Languages, tools and the Acolyte',
     items: [

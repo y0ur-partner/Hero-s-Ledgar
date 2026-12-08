@@ -352,6 +352,16 @@ async function levelUp(asi) {
     ok($('#featName').querySelector('option[value="Grappler"]').disabled && /needs Strength 13/.test($('#featName').textContent), 'Wizard (Str 9): Grappler needs Strength 13');
     await click('#wizard-cancel'); await tick(120);
 
+    // Primal Champion through Level Up: Con 15 (+2) becomes 19 (+4), so 2 more HP for each of 20 levels = 40,
+    // plus the level itself: d12 average 7 + 2 = 9. Total 49.
+    WASD.addCharacter(at('Barbarian', 19, true)); await tick();
+    const hp19 = raw().combat.hp.max;
+    await click('#level-up-btn'); await click('#hp-method-average');
+    ok(body().includes(`Max HP ${hp19} → ${hp19 + 49} (gain 49, including 40 from higher Constitution)`), 'Barbarian 20: the Hit points step includes Primal Champion’s 40');
+    await click('#wizard-cancel'); await tick(120);
+    const s20 = await levelUp();
+    ok(raw().combat.hp.max === hp19 + 49 && raw().abilityScores.con === 15 && /\+40 from higher Constitution/.test(s20.Review), 'Barbarian 20: +49 max HP (9 + 40), the saved score is unchanged: ' + (raw().combat.hp.max - hp19));
+
     WASD.addCharacter(at('Barbarian', 20, true)); await tick();
     location.hash = '#/card/combat'; await tick(150);
     ok(/Rage\s*Unlimited/.test($('#view-card').textContent) && !$('#res-use-rage'), 'Combat card: Rage "Unlimited" in words, no Use button');

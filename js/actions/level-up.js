@@ -133,13 +133,12 @@
       return r;
     }
     const afterFor = (f) => WASD.rules.derive(nextRaw(f));
-    /** A higher Constitution modifier raises max HP by 1 per level, this new level included (2014 rules). */
-    function conBoost(f) {
-      const plus = asiBonus(f).con || 0;
-      if (!plus) return 0;
-      const score = before.abilities.find((a) => a.key === 'con').score;
-      return (WASD.rules.abilityMod(score + plus) - WASD.rules.abilityMod(score)) * newLevel;
-    }
+    /**
+     * A higher Constitution modifier raises max HP by 1 per level, this new level included (2014 rules).
+     * It can come from an Ability Score Improvement or a class feature (Primal Champion, Barbarian 20),
+     * so it compares the whole sheet before and after.
+     */
+    const conBoost = (f) => (afterFor(f).abilities.find((a) => a.key === 'con').mod - con) * newLevel;
 
     /**
      * HP gained for the chosen method, or null if not decided yet.
@@ -210,10 +209,10 @@
                        id="hp-manual" name="hpManual" value="${WASD.esc(f.hpManual || '')}">
               </div>`;
           }
-          const g = gain(f);
+          const g = total(f);
           const preview = g === null
             ? ''
-            : `<p class="callout"><strong>Max HP ${raw.combat.hp.max} → ${raw.combat.hp.max + g}</strong> (gain ${g}).</p>`;
+            : `<p class="callout"><strong>Max HP ${raw.combat.hp.max} → ${raw.combat.hp.max + g}</strong> (gain ${g}${conBoost(f) ? `, including ${conBoost(f)} from higher Constitution` : ''}).</p>`;
           return `
             <p>${WASD.esc(cls)}s use a d${die} hit die. You add your Constitution modifier (${signed(con)}) to it.</p>
             <fieldset class="choices">
@@ -228,7 +227,7 @@
         actions: {
           roll(state) {
             state.fields.hpRolled = String(WASD.dice.roll(1, die)[0]);
-            const g = gain(state.fields);
+            const g = total(state.fields);
             return `Rolled ${state.fields.hpRolled}. Gain ${g} HP. Max HP ${raw.combat.hp.max + g}.`;
           },
         },

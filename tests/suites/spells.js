@@ -252,7 +252,39 @@ async function levelUp() {
     ok(/Circle of Death/.test($('#view-card').textContent) && /Once per long rest, no slot/.test($('#view-card').textContent), 'Mystic Arcanum: Circle of Death, tagged once per long rest');
     const pactBefore = slots();
     await withDice(10, () => click('#cast-circle-of-death'));
-    ok(/^Cast Circle of Death at will\. Constitution save DC 15; 8 necrotic damage\./.test(status()) && slots() === pactBefore, 'cast without a slot: ' + status());
+    ok(/^Cast Circle of Death with Mystic Arcanum\. Constitution save DC 15; 8 necrotic damage\./.test(status()) && slots() === pactBefore, 'cast without a slot: ' + status());
+    // Once per long rest: used now, until a long rest (a short rest doesn't bring it back) or Regain.
+    const castOff = (id) => $(id).getAttribute('aria-disabled') === 'true';
+    ok(/Back after a long rest\./.test(status()) && castOff('#cast-circle-of-death') && /is used\. It comes back after a long rest/.test($('#cast-circle-of-death').title)
+      && /Circle of Death.*?Used.*?Comes back after a long rest/s.test($('#view-card').textContent), 'Mystic Arcanum used: Cast disabled, "Used" in words: ' + [status(), castOff('#cast-circle-of-death'), $('#cast-circle-of-death').title, $('#cast-circle-of-death').closest('li').textContent.replace(/\s+/g, ' ').slice(0, 200)].join(' | '));
+    $('#regain-spell-circle-of-death').focus(); await click('#regain-spell-circle-of-death');
+    ok(!castOff('#cast-circle-of-death') && !$('#regain-spell-circle-of-death') && document.activeElement.id === 'cast-circle-of-death' && /Regained Circle of Death \(Mystic Arcanum\)\. 1 of 1 left/.test(status()), 'Regain takes it back, focus on Cast: ' + status());
+    await click('#cast-circle-of-death');
+    location.hash = '#/card/combat'; await tick(150);
+    ok(/Circle of Death \(Mystic Arcanum\)\s*Long rest\s*0 of 1 left/.test($('#view-card').textContent), 'listed with the resources on the Combat card: 0 of 1');
+    await click('#short-rest');
+    ok(ch().spellcasting.spells.find((s) => s.name === 'Circle of Death').limit.used, 'a short rest does not bring Mystic Arcanum back');
+    await click('#long-rest'); await click('#confirm-yes'); await tick(120);
+    ok(!ch().spellcasting.spells.find((s) => s.name === 'Circle of Death').limit.used, 'a long rest does');
+    // Thief of Five Fates: bane once per long rest, WITH a pact slot (5th level at warlock 11).
+    WASD.addCharacter(build('Warlock', 11, true, (r) => { r.choices = { invocations: ['thief-of-five-fates'] }; })); await tick();
+    location.hash = '#/card/spellcasting'; await tick(150);
+    await click('#cast-bane');
+    ok(slots() === '5:2/3' && /with a 5th-level slot/.test(status()) && castOff('#cast-bane'), 'Thief of Five Fates: uses a slot, then Bane is used even with slots left: ' + slots());
+    // Signature Spells (Wizard 20): free once per short rest, and still castable with slots after that.
+    WASD.addCharacter(build('Wizard', 20, true, (r) => { r.spellcasting.spells.push({ name: 'Fireball' }, { name: 'Fly' }); r.choices = { signatureSpells: ['Fireball', 'Fly'] }; })); await tick();
+    location.hash = '#/card/spellcasting'; await tick(150);
+    const third = () => ch().spellcasting.slots.find((s) => s.level === 3).used;
+    await click('#cast-fireball');
+    ok($('#cast-how-atwill') && $('#cast-how-atwill').checked && $('#cast-how-3'), 'Signature Spell: free cast offered first, slots too');
+    await click('#wizard-next'); await tick(120);
+    ok(third() === 0 && /as a Signature Spell, no slot/.test(status()) && /Back after a short or long rest/.test(status()) && !castOff('#cast-fireball'), 'free cast uses no slot: ' + status());
+    await click('#cast-fireball');
+    ok(!$('#cast-how-atwill') && $('#cast-how-3').checked, 'the second cast needs a slot');
+    await click('#wizard-next'); await tick(120);
+    ok(third() === 1 && !ch().spellcasting.spells.find((s) => s.name === 'Fly').limit.used, 'a slot is spent; the other Signature Spell is still free');
+    location.hash = '#/card/combat'; await tick(150); await click('#short-rest');
+    ok(!ch().spellcasting.spells.find((s) => s.name === 'Fireball').limit.used && third() === 1, 'a short rest brings the free cast back, not the slot');
     // Life Cleric 13 (Wis 16, +3): Regenerate with the 7th-level slot heals 4d8 + 15; all dice 1: 19. At 17, Supreme Healing: 32 + 15 = 47.
     WASD.addCharacter(build('Cleric', 13, true, (r) => { r.spellcasting.spells.push({ name: 'Regenerate' }); })); await tick();
     location.hash = '#/card/spellcasting'; await tick(150);
