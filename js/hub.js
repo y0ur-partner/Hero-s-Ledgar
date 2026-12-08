@@ -1,7 +1,7 @@
 /*
  * hub.js: the Hub screen. Renders every card in the player's chosen order,
- * handles collapse/expand, "Edit layout" (move up / move down) and "Full width"
- * (an open card can take the whole row, e.g. Combat in two columns).
+ * handles collapse/expand, "Edit layout" (move up / move down, all cards full width, reset)
+ * and "Full width" (an open card can take the whole row, e.g. Combat in two columns).
  * OWNER: Person A
  *
  * Card order is DOM order, so what sighted players see is exactly what screen
@@ -14,23 +14,24 @@
   const DEFAULT_ORDER = ['combat', 'abilities', 'skills', 'spellcasting', 'equipment', 'features', 'identity'];
   const STORAGE_KEY = 'wasd.cardOrder.v1';
   const WIDE_KEY = 'wasd.cardWide.v1';
-  const OPEN_KEY = 'wasd.cardOpen.v1'; // which cards are open, so a closed Combat card stays closed
+  const OPEN_KEY = 'wasd.cardOpen.v1'; // which cards are open, remembered between visits
 
   const listEl = document.getElementById('card-list');
   const editBtn = document.getElementById('edit-layout');
+  const wideAllBtn = document.getElementById('wide-all');
   const resetBtn = document.getElementById('reset-layout');
 
   let order = loadOrder();
   let editing = false;
-  const DEFAULT_OPEN = ['combat']; // Combat starts open: the stats players look up most are visible at once
+  // Every card starts closed (players asked for this); the summary lines still show the main numbers.
   const expanded = loadOpen(); // ids of cards that are currently open (saved per browser)
 
   function loadOpen() {
     try {
       const saved = JSON.parse(localStorage.getItem(OPEN_KEY));
       if (Array.isArray(saved)) return new Set(saved.filter((id) => DEFAULT_ORDER.includes(id)));
-    } catch (e) { /* storage blocked or bad JSON: the default */ }
-    return new Set(DEFAULT_OPEN);
+    } catch (e) { /* storage blocked or bad JSON: all closed */ }
+    return new Set();
   }
   function saveOpen() {
     try { localStorage.setItem(OPEN_KEY, JSON.stringify([...expanded])); } catch (e) { /* ignore */ }
@@ -123,6 +124,7 @@
     }
     startEl.innerHTML = '';
     listEl.innerHTML = order.map(cardHTML).join('');
+    wideAllBtn.setAttribute('aria-pressed', String(allWide()));
   }
 
   function toggle(id) {
@@ -157,9 +159,20 @@
     WASD.announce(`${WASD.getCard(id).title} card ${wide.has(id) ? 'is now full width' : 'is back to normal width'}.`);
   }
 
+  const allWide = () => DEFAULT_ORDER.every((id) => wide.has(id));
+
+  /** Every card full width at once, or (when they all are already) every card back to normal. */
+  function toggleWideAll() {
+    if (allWide()) wide.clear(); else DEFAULT_ORDER.forEach((id) => wide.add(id));
+    saveWide();
+    render(); // the button itself is outside the list, so it keeps focus
+    WASD.announce(allWide() ? 'All cards are now full width.' : 'All cards are back to normal width.');
+  }
+
   function setEditing(on) {
     editing = on;
     editBtn.setAttribute('aria-pressed', String(on));
+    wideAllBtn.hidden = !on;
     resetBtn.hidden = !on;
     listEl.querySelectorAll('.card__tools').forEach((el) => { el.hidden = !on; });
   }
@@ -185,15 +198,16 @@
   editBtn.addEventListener('click', () => {
     setEditing(!editing);
     WASD.announce(editing
-      ? 'Edit layout on. Each card now has Up and Down buttons.'
+      ? 'Edit layout on. Each card now has Up and Down buttons. All cards full width and Reset order are next to Edit layout.'
       : 'Edit layout off.');
   });
 
-  /** Back to the default order with only Combat open, no full-width cards (used by Reset order). */
+  wideAllBtn.addEventListener('click', toggleWideAll);
+
+  /** Back to the default order with every card closed and normal width (used by Reset order). */
   function resetOrder() {
     order = DEFAULT_ORDER.slice();
     expanded.clear();
-    DEFAULT_OPEN.forEach((id) => expanded.add(id));
     saveOpen();
     wide.clear();
     saveWide();
@@ -203,7 +217,7 @@
 
   resetBtn.addEventListener('click', () => {
     resetOrder();
-    WASD.announce('Card order reset to default.');
+    WASD.announce('Layout reset: cards in the default order, all closed, normal width.');
   });
 
 

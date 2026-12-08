@@ -46,7 +46,7 @@
         <ul class="plain-list plain-list--spaced">
           <li>Press a card's title to open or close it. "Open … page" shows it on its own page.</li>
           <li><strong>Full width</strong> stretches an open card across the screen, so there is less scrolling.</li>
-          <li><strong>Edit layout</strong> moves cards up and down. Put the ones you use most at the top.</li>
+          <li><strong>Edit layout</strong> moves cards up and down. Put the ones you use most at the top. It also has <strong>All cards full width</strong>, and <strong>Reset order</strong> to start over with every card closed.</li>
           <li>The top of the screen shows three numbers: level, hit points and armor class. Change them in Settings.</li>
         </ul>`,
     },

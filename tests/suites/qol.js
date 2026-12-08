@@ -160,14 +160,18 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     ok(sk('Athletics').bonus === 2, 'Cancel changes nothing');
     location.hash = '#/'; await tick(150);
 
-    // ---------- Open cards are remembered (Combat need not open first) ----------
-    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'true', 'Combat open by default');
+    // ---------- Cards start closed; the ones the player opens are remembered ----------
+    const openCards = () => [...document.querySelectorAll('.card__toggle[aria-expanded=true]')].map((b) => b.closest('.card').dataset.cardId).join();
+    ok(openCards() === '', 'every card closed by default');
     await click('#card-combat-toggle'); await click('#card-skills-toggle');
-    ok(JSON.parse(localStorage.getItem('wasd.cardOpen.v1')).join() === 'skills', 'saved: only Skills open');
-    WASD.hub.render(); await tick();
-    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'false' && $('#card-skills-toggle').getAttribute('aria-expanded') === 'true', 'still closed / open after a redraw');
+    ok(openCards() === 'combat,skills' && JSON.parse(localStorage.getItem('wasd.cardOpen.v1')).join() === 'combat,skills', 'Combat and Skills opened and saved');
+    location.hash = '#/card/equipment'; await tick(150); location.hash = '#/'; await tick(150);
+    ok(openCards() === 'combat,skills', 'still open after leaving the hub and coming back');
+    await click('#card-combat-toggle');
+    location.hash = '#/characters'; await tick(150); location.hash = '#/'; await tick(150);
+    ok(openCards() === 'skills', 'a closed card stays closed');
     WASD.hub.resetOrder(); await tick();
-    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('wasd.cardOpen.v1')).join() === 'combat', 'Reset order opens Combat again');
+    ok(openCards() === '' && localStorage.getItem('wasd.cardOpen.v1') === '[]', 'Reset order closes every card');
 
     // ---------- Ability score methods ----------
     const toScores = async () => {

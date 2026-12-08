@@ -1,5 +1,4 @@
-// Demo suite: runs DEMO-SCRIPT.md click by click and checks every number the script promises.
-// Runs DEMO-SCRIPT.md step by step and checks every number the script promises.
+// Demo suite: one play session from start to finish, with every number checked.
 const out = [];
 const ok = (c, m) => out.push((c ? 'PASS ' : 'FAIL ') + m);
 window.addEventListener('error', (e) => out.push('JSERROR ' + e.message));
@@ -26,7 +25,10 @@ const status = () => $('#status').textContent;
     ok(WASD.hub.getOrder()[1] === 'combat', 'Combat moved down');
     await click('#reset-layout'); await click('#edit-layout');
     ok(WASD.hub.getOrder()[0] === 'combat', 'order reset');
+    ok($('#card-combat-body').hidden && /Initiative \+3/.test($('#card-combat-toggle .card__summary').textContent), 'Combat closed, its summary shows initiative');
     // 2 Combat
+    await click('#card-combat-toggle');
+    ok(!$('#card-combat-body').hidden, 'Combat opened');
     type('#hp-amount', '5'); await click('#hp-damage');
     ok(WASD.raw.combat.hp.current === 22 && status() === 'Kira took 5 damage. HP 22 of 31.', '5 damage: ' + status());
     type('#hp-amount', '10'); await click('#hp-damage');

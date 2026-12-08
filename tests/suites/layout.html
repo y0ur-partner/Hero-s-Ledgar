@@ -18,6 +18,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       f.src = base + r;
       document.body.appendChild(f);
       await wait(600);
+      // Hub: every card open, with the Edit layout buttons showing and all cards full width.
+      if (!firstrun && r === '#/') { f.contentDocument.querySelectorAll('.card__toggle[aria-expanded=false]').forEach((b) => b.click()); ['edit-layout', 'wide-all'].forEach((id) => f.contentDocument.getElementById(id).click()); await wait(200); }
       if (compact) { f.contentDocument.documentElement.setAttribute('data-density', 'compact'); f.contentDocument.querySelectorAll('.card__toggle[aria-expanded=false]').forEach((b) => b.click()); await wait(200); }
       if (large) { f.contentDocument.documentElement.setAttribute('data-text', 'large'); f.contentWindow.WASD.hub.render && f.contentDocument.querySelectorAll('.card__toggle[aria-expanded=false]').forEach((b) => b.click()); await wait(200); }
       try {

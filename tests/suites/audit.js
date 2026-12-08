@@ -80,7 +80,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       // Hub with every card open
       for (const t of document.querySelectorAll('.card__toggle[aria-expanded=false]')) { t.click(); }
       await tick(); await audit(S('hub-all-open'));
-      await click('#edit-layout'); await audit(S('hub-edit-layout')); await click('#edit-layout');
+      await click('#edit-layout'); await audit(S('hub-edit-layout'));
+      await click('#wide-all'); await audit(S('hub-all-full-width')); await click('#wide-all'); await click('#edit-layout');
       // Combat states
       location.hash = '#/card/combat'; await tick(150);
       await audit(S('combat'));
@@ -96,9 +97,10 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       const ex = $('#exhaustion'); ex.value = '2'; ex.dispatchEvent(new Event('input', { bubbles: true })); await tick();
       await audit(S('combat-death-saves-conditions'));
       // Hub with Combat full width (two columns)
-      WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150); await click('#wide-combat');
+      WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150); await audit(S('hub-all-closed'));
+      await click('#card-combat-toggle'); await click('#wide-combat');
       await audit(S('hub-combat-full-width'));
-      WASD.hub.resetOrder(); await tick();
+      WASD.hub.resetOrder(); await click('#card-combat-toggle');
       // Spell slots on a caster, and an import error on Identity
       WASD.setCharacter(WASD.newCharacter.build({ charName: 'Mira', className: 'Wizard', race: 'Elf', 'score-str': '8', 'score-dex': '13', 'score-con': '14', 'score-int': '15', 'score-wis': '12', 'score-cha': '10' }));
       location.hash = '#/card/spellcasting'; await tick(150); await click('#slot-use-1'); await audit(S('spell-slots-used'));

@@ -109,6 +109,8 @@
   function draw() {
     if (!state) { panel.hidden = true; panel.innerHTML = ''; return; }
     panel.hidden = false;
+    const oldList = panel.querySelector('.practice-panel__list');
+    const listOpen = !!oldList && oldList.open; // stays open when a step finishes
     const finished = state.index >= STEPS.length;
     const step = STEPS[state.index];
     const list = STEPS.map((s, i) => {
@@ -129,7 +131,7 @@
         ${finished && !own ? '<button type="button" class="btn btn--small btn--primary" id="practice-create" data-action="practice-create" aria-haspopup="dialog">Create my own character</button>' : ''}
         <button type="button" class="btn btn--small${finished && own ? ' btn--primary' : ''}" id="practice-end" data-action="practice-end">End practice</button>
       </div>
-      <details class="practice-panel__list"><summary>All practice steps</summary><ol class="plain-list">${list}</ol></details>
+      <details class="practice-panel__list"${listOpen ? ' open' : ''}><summary id="practice-list">All practice steps</summary><ol class="plain-list">${list}</ol></details>
       <p class="visually-hidden" id="practice-live" role="status"></p>`;
   }
 

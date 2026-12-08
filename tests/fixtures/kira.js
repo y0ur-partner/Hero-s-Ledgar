@@ -1,7 +1,7 @@
 /*
  * TEST FIXTURE: "Kira" (Human Rogue 4, Thief), the character the app used to
  * start with. She is no longer part of the app; the automated tests use her
- * because every number on her sheet was worked out by hand (DEMO-SCRIPT.md).
+ * because every number on her sheet was worked out by hand.
  *
  * Loaded in the <head> of every test page (see tests/run.sh), BEFORE the app:
  *   - unless the page URL has ?firstrun, it saves Kira as the only character

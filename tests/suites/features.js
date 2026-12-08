@@ -29,7 +29,7 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
 
 (async () => {
   try {
-    WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
+    WASD.resetCharacter(); WASD.hub.resetOrder(); await tick(); await click('#card-combat-toggle');
 
     // ---------------- Races (SRD 5.1): race and subrace are separate ----------------
     ok(Object.keys(WASD.raceData).join() === 'Human,Elf,Dwarf,Halfling,Dragonborn,Gnome,Half-Elf,Half-Orc,Tiefling', 'all 9 SRD races: ' + Object.keys(WASD.raceData).join());
@@ -222,7 +222,7 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
 
 
     // ---------------- Full width card ----------------
-    WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
+    WASD.resetCharacter(); WASD.hub.resetOrder(); await tick(); await click('#card-combat-toggle');
     const cols = () => getComputedStyle($('#card-combat-body .combat-cols')).gridTemplateColumns.split(' ').length;
     ok(cols() === 1, 'normal hub card: one column (' + cols() + ')');
     await click('#wide-combat');
@@ -232,6 +232,27 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     ok(JSON.parse(localStorage.getItem('wasd.cardWide.v1')).join() === 'combat', 'saved');
     WASD.hub.resetOrder(); await tick();
     ok(!$('[data-card-id="combat"]').classList.contains('card--wide'), 'Reset layout clears full width');
+
+    // ---------------- All cards full width (Edit layout) ----------------
+    const wideCount = () => document.querySelectorAll('.card--wide').length;
+    const allPressed = () => $('#wide-all').getAttribute('aria-pressed');
+    ok($('#wide-all').hidden && $('#reset-layout').hidden, 'All cards full width: hidden until Edit layout is on');
+    await click('#edit-layout');
+    ok(!$('#wide-all').hidden && allPressed() === 'false' && /All cards full width and Reset order/.test(status()), 'Edit layout shows it and says so: ' + status());
+    $('#wide-all').focus(); await click('#wide-all');
+    ok(wideCount() === 7 && allPressed() === 'true' && document.activeElement.id === 'wide-all', 'all 7 cards full width, pressed, focus kept');
+    ok(status() === 'All cards are now full width.' && JSON.parse(localStorage.getItem('wasd.cardWide.v1')).length === 7, 'announced and saved: ' + status());
+    ok(new Set([...document.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().left))).size === 1, 'cards are in one column');
+    await click('#card-combat-toggle'); await click('#wide-combat');
+    ok(wideCount() === 6 && allPressed() === 'false', 'one card back to normal: the button is no longer pressed');
+    await click('#wide-all');
+    ok(wideCount() === 7 && allPressed() === 'true' && $('#wide-combat').getAttribute('aria-pressed') === 'true', 'pressed with some cards wide: all of them are');
+    await click('#wide-all');
+    ok(wideCount() === 0 && allPressed() === 'false' && status() === 'All cards are back to normal width.', 'pressed again: all back to normal: ' + status());
+    await click('#wide-all'); await click('#reset-layout');
+    ok(wideCount() === 0 && allPressed() === 'false' && $('#card-combat-body').hidden && /all closed, normal width/.test(status()), 'Reset order: normal width, Combat closed: ' + status());
+    await click('#edit-layout');
+    ok($('#wide-all').hidden, 'hidden again when Edit layout is off');
 
     // ---------------- Export and import ----------------
     WASD.resetCharacter(); await tick();

@@ -38,7 +38,7 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | Testing feedback #1 to #7 (see table below) |
 | ✅ | Remaining cards, style guide applied, Reset demo (removed on 2026-11-25 with the built-in Kira) |
 | ✅ | Task 2 Level Up (2014 rules) and Task 3 guided build, on a shared wizard dialog |
-| ✅ | Themes (5) + Large text, accessibility pass (`ACCESSIBILITY.md`), demo script (`DEMO-SCRIPT.md`) |
+| ✅ | Themes (5) + Large text, accessibility pass (`ACCESSIBILITY.md`), demo script (removed 2026-12-08, after the demo) |
 | ✅ | `js/data/classes.js` checked against SRD 5.1 (2026-11-21): third cantrip, Life Domain, Dwarf traits, SRD subraces, 2014 critical hits |
 | ✅ | After the demo (2026-11-25): HP undo, death saves, rests, spell slots, conditions, export/import, all SRD races with separate subraces, Full width cards |
 | ✅ | 2026-11-25: Kira removed; start screen and tutorial (reopen from Help); "What's new" change log; Characters page (several characters, export/import, backup); Level history with restore |

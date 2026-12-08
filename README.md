@@ -56,8 +56,7 @@ No install, no build step.
   (right-click `index.html` → *Open with Live Server*). The page reloads on save.
 - **Offline:** the service worker only runs over https (e.g. the live site). Opened from disk, the
   app still works but isn't saved for offline use.
-- **Demo character:** import `demo/kira.json` (Characters → Import) to get Kira, the level 4 Rogue
-  used in `DEMO-SCRIPT.md`.
+- **Demo character:** import `demo/kira.json` (Characters → Import) to get Kira, a level 4 Rogue.
 
 ## Folder structure
 
@@ -68,7 +67,6 @@ README.md                    This file
 PLAN.md                      Build plan and status
 AI-DISCLOSURE.md             Record of AI-generated work (course requirement)
 ACCESSIBILITY.md             How accessibility was tested, what was fixed, known limits
-DEMO-SCRIPT.md               5-minute live demo, click by click
 CLAUDE.md                    Standing rules for AI coding sessions
 demo/kira.json               Demo character to import
 docs/                        Design notes (multiclassing and content packs)
@@ -139,7 +137,7 @@ Quick Page · Roll · Level Up).
 
 | Screen     | Route            | What it shows |
 |------------|------------------|---------------|
-| Hub        | `#/`             | All 7 cards, each collapsible, with an *Open … page* link. *Edit layout* shows Up/Down buttons. With no character: the start screen. |
+| Hub        | `#/`             | All 7 cards, each collapsible, with an *Open … page* link. *Edit layout* shows Up/Down buttons, *All cards full width* and *Reset order*. With no character: the start screen. |
 | Card view  | `#/card/combat`  | One card full width, with *Back to hub* and the card title as the page `<h1>`. |
 | Characters | `#/characters`   | Every character: open, delete, export, import, back up. |
 | Help       | `#/help`         | Tutorial, guided practice, keyboard keys, offline use, What's new. |
@@ -229,6 +227,6 @@ Hero's Ledger is a student project. It is not affiliated with or endorsed by Wiz
 
 - Quick Page numbering follows the player's **hub order**, so the numbers match what they see.
   The alternative was fixed numbers (1 is always Combat) for muscle memory.
-- Card order, open cards, theme and settings are saved per browser in `localStorage`.
-  *Edit layout → Reset order* restores the default order (useful between usability-test participants).
+- Card order, open cards, full-width cards, theme and settings are saved per browser in `localStorage`.
+  *Edit layout → Reset order* restores the default order with every card closed and normal width (useful between usability-test participants).
 - Carrying weight and encumbrance are optional, per character, and off by default.

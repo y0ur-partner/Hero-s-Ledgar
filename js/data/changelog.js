@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Full width for every card at once',
+    items: [
+      'Edit layout has a new button, “All cards full width”. Press it again to put every card back to normal width.',
+      'Every card, Combat included, now starts closed, and Reset order closes them all. The cards you open stay open when you leave and come back.',
+      'Fixed: in guided practice, the list of steps stays open when you finish a step.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Class powers as buttons, Compact mode, and a new default theme',
     items: [
       'High contrast is now the default theme. If you already chose a theme, you keep it. Parchment is in Settings with the other colored themes.',

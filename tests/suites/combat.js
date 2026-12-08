@@ -13,7 +13,8 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     WASD.resetCharacter(); WASD.hub.resetOrder();
     await tick();
     ok(document.querySelectorAll('.card').length === 7, '7 cards on hub');
-    ok($('#card-combat-toggle').getAttribute('aria-expanded') === 'true', 'Combat open by default');
+    ok(document.querySelectorAll('.card__toggle[aria-expanded=true]').length === 0 && $('#card-combat-body').hidden, 'every card closed by default, Combat too');
+    await click('#card-combat-toggle');
     const sum = $('#card-combat-toggle .card__summary').textContent;
     ok(sum.includes('Initiative +3') && sum.includes('Speed 30 ft') && sum.includes('Proficiency +2'), 'Hub summary: ' + sum);
     ok(WASD.character.combat.armorClass === 15, 'AC 15');

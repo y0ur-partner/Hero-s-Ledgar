@@ -17,7 +17,7 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
 - Spells (`js/data/spells.js`) are every SRD 5.1 spell, cantrips to 9th level, with the SRD text word for word (CC BY 4.0). They were generated from the SRD PDF and the rolling data (`roll`) was checked by hand. If a spell is wrong, fix that entry, keeping its text identical to the SRD.
 - Class data covers all 12 SRD classes to **level 20**: levels 1 to 10 in `js/data/classes.js`, 11 to 20 in `js/data/classes-high.js`, each with its one SRD subclass (taken automatically at its level). Level Up stops at 20.
 - Weapons and armor (`js/data/equipment.js`) are the SRD 5.1 tables. Class, subclass and race choices (`js/data/choices.js`: invocations, Expertise, Metamagic, favored enemy, Circle of the Land...) are SRD 5.1, up to level 20. Plans for multiclassing and content packs: `docs/design-multiclass-and-content-packs.md`. Content only in the Player's Handbook (e.g. *hex*) is not included; ask before adding any.
-- The app has **no built-in character** (since 2026-11-25). Guided practice builds a temporary practice character that is never saved. Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (to import for the demo script).
+- The app has **no built-in character** (since 2026-11-25). Guided practice builds a temporary practice character that is never saved. Kira lives only in `tests/fixtures/kira.js` (tests) and `demo/kira.json` (a sample character to import).
   If you aren't sure whether something is 2014 or 2024, say so rather than guessing.
 
 ## Other standing rules (details in PLAN.md)
@@ -31,6 +31,5 @@ Everything in the app must reflect 2014: rules, numbers, feature names and terms
   - WCAG AA contrast.
   - Works at 200% zoom.
 - Before pushing, run `bash tests/run.sh` (or `bash tests/run.sh all` after style, dialog or ARIA changes). See `tests/README.md`.
-- After a change, check that every number in `DEMO-SCRIPT.md` still matches the app.
 - After each task, add a short factual row to `AI-DISCLOSURE.md`.
 - When a user-facing change ships, add it to "What's new" in `js/data/changelog.js` (plain words for players).

@@ -78,7 +78,9 @@ const saved = () => localStorage.getItem('wasd.roster.v1');
     $('#practice-skip').focus(); await click('#practice-skip'); await tick(100);
     ok(document.activeElement.id === 'practice-skip', 'focus stays on Skip after the panel redraws');
     ok(/step 2 of 7/.test(title()) && /^Step skipped\./.test(live()) && /Skipped\s*Open the Combat page/.test($('.practice-panel__list').textContent), 'Skip this step: step 2, the list says Skipped');
-    for (let i = 0; i < 6; i++) { $('#practice-skip').focus(); await click('#practice-skip'); }
+    $('.practice-panel__list').open = true; $('#practice-list').focus(); await click('#practice-skip');
+    ok($('.practice-panel__list').open && document.activeElement.id === 'practice-list', 'the step list stays open and keeps focus when the panel is redrawn');
+    for (let i = 0; i < 5; i++) { $('#practice-skip').focus(); await click('#practice-skip'); }
     ok(/finished/.test(title()) && document.activeElement.id === 'practice-title', 'skipping the last step: focus on the panel title (Skip is gone)');
     WASD.switchCharacter(WASD.listCharacters()[0].id); await tick(200);
     ok(!WASD.inPractice() && $('#practice-panel').hidden && WASD.character.identity.name === 'Kira', 'opening a real character ends practice and hides the panel');

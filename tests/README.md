@@ -20,7 +20,7 @@ WASD tests using: /c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
   ok    combat                                     79 checks
   ok    wizards                                    94 checks
   ...
-ALL PASSED (1032 checks)
+ALL PASSED (1048 checks)
 ```
 
 When something breaks, you see the failing checks and where the full log is:
@@ -48,8 +48,8 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `start` | First visit with empty storage: the tutorial opens by itself, the start screen, Help and "What's new", nothing breaks without a character, creating the first character, and a reload | quick |
 | `combat` | Hub, HP damage/heal/temp HP and its limits, bad input, attack rolls, critical hits, equipment and tabs, coins, dice roller, Delete character | quick |
 | `wizards` | Level Up 4 → 5 (every changed number, missing level data, Cancel, Escape) and the New character build, step by step | quick |
-| `demo` | Runs `DEMO-SCRIPT.md` click by click and checks every number the script promises | quick |
-| `features` | Every SRD race and subrace (Dragonborn breath weapon, Half-Elf picks), HP undo, death saves and instant death, short and long rests, spell slots, conditions and exhaustion, export/import (including rejected files), Full width | quick |
+| `demo` | One play session from start to finish: import Kira, combat, equipment, Level Up, guided build, themes, level history | quick |
+| `features` | Every SRD race and subrace (Dragonborn breath weapon, Half-Elf picks), HP undo, death saves and instant death, short and long rests, spell slots, conditions and exhaustion, export/import (including rejected files), Full width (one card, and all cards from Edit layout) | quick |
 | `practice` | Guided practice: the practice character is never saved, each task finishes through the real controls, Show me, Skip, End practice, focus after redraws | quick |
 | `choices` | Class choices: invocations and their prerequisites, Pact Boon and Tome cantrips, Expertise, Lore skills, Circle of the Land spells, bonus cantrips, Magical Secrets, Metamagic, Ranger and High Elf choices in New character, the Features card dialog and the Level Up step | quick |
 | `gear` | SRD weapons and armor: Add an item, Remove, weapon properties and proficiency, Dueling, Great Weapon Fighting, off-hand attacks, armor Strength, Stealth disadvantage, armor proficiency | quick |
@@ -60,7 +60,7 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `extra` | Rules math against hand-worked examples (Fighter Hill Dwarf, Cleric Lightfoot Halfling, Rogue High Elf, Human Wizard, Hill Dwarf Level Up), SRD cantrips and Life Domain, Quick Page order, header stat choice, browser Back, a real page reload | quick |
 | `saved-data` | Old-format, corrupt and unknown saved data must never break the app; a character saved by the one-character version moves into the Characters list | quick |
 | `layout` | 320, 360 and 640px wide, normal, with Large text and in Compact mode: nothing may scroll sideways | quick |
-| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 564 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog, a spellcaster's card, Add an item, class choices, the guided practice panel, class powers and their dialogs, and Compact mode | all |
+| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 576 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog, a spellcaster's card, Add an item, class choices, the guided practice panel, class powers and their dialogs, and Compact mode | all |
 | `monkey` | Random testing: 1,200 random keyboard-user actions per run, checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
 
 Run one or a few suites by name: `bash tests/run.sh combat layout`.
