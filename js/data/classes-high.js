@@ -62,10 +62,10 @@
     rules: { scoreBonus: { level: 20, scores: { str: 4, con: 4 }, max: 24, name: 'Primal Champion' } },
     features: {
       11: [f('Relentless Rage', 'While raging, if you drop to 0 hit points and aren’t killed outright, make a DC 10 Constitution save to drop to 1 hit point instead. The DC goes up by 5 each time until you finish a short or long rest.')],
-      13: [f('Brutal Critical (2 dice)', 'On a critical hit with a melee attack, roll two additional weapon damage dice.')],
+      13: [f('Brutal Critical (2 dice)', 'On a critical hit with a melee attack, roll two additional weapon damage dice (added when you roll damage).')],
       15: [f('Persistent Rage', 'Your rage ends early only if you fall unconscious or choose to end it.')],
-      17: [f('Brutal Critical (3 dice)', 'On a critical hit with a melee attack, roll three additional weapon damage dice.')],
-      18: [f('Indomitable Might', 'If a Strength check total is lower than your Strength score, use the score instead.')],
+      17: [f('Brutal Critical (3 dice)', 'On a critical hit with a melee attack, roll three additional weapon damage dice (added when you roll damage).')],
+      18: [f('Indomitable Might', 'If a Strength check total is lower than your Strength score, use the score instead (applied when you roll).')],
       20: [f('Primal Champion', 'Your Strength and Constitution scores each increase by 4, and their maximum is now 24 (added for you).')],
     },
     subclass: {
@@ -90,7 +90,7 @@
       15: [f('Bardic Inspiration (d12)', 'Your Bardic Inspiration die becomes a d12.')],
       17: [f('Song of Rest (d12)', 'Your Song of Rest die becomes a d12.')],
       18: [f('Magical Secrets', `Learn two more spells from any class’s list; they count as bard spells known.${CHOOSE}`)],
-      20: [f('Superior Inspiration', 'When you roll initiative and have no uses of Bardic Inspiration left, you regain one use.')],
+      20: [f('Superior Inspiration', 'When you roll initiative and have no uses of Bardic Inspiration left, you regain one use (added when you roll initiative).')],
     },
     subclass: {
       features: {
@@ -178,7 +178,7 @@
       14: [f('Diamond Soul', 'Proficiency in all saving throws (added for you). When you fail a save, you can spend 1 ki point to reroll it and use the second roll.')],
       15: [f('Timeless Body', 'You suffer none of the frailty of old age, can’t be aged magically, and no longer need food or water.')],
       18: [f('Empty Body', '4 ki points: become invisible for 1 minute, with resistance to all damage but force. 8 ki points: cast astral projection without material components (yourself only).')],
-      20: [f('Perfect Self', 'When you roll initiative with no ki points left, you regain 4 ki points.')],
+      20: [f('Perfect Self', 'When you roll initiative with no ki points left, you regain 4 ki points (added when you roll initiative).')],
     },
     subclass: {
       features: {
@@ -232,7 +232,7 @@
   extend('Rogue', {
     asi: [12, 16, 19],
     rules: { saveProfAt: [{ level: 15, ability: 'wis', name: 'Slippery Mind' }], reliableTalent: 11 },
-    resources: [{ id: 'strokeofluck', name: 'Stroke of Luck', from: 20, uses: 1, recharge: 'short' }],
+    resources: [{ id: 'strokeofluck', name: 'Stroke of Luck', from: 20, uses: 1, recharge: 'short', note: 'After an ability check, the button is under Last roll on the Abilities and Skills cards. Press Use to turn a missed attack into a hit.' }],
     features: {
       11: [f('Reliable Talent', 'On an ability check that uses your proficiency, a d20 roll of 9 or lower counts as 10 (applied when you roll skills).')],
       14: [f('Blindsense', 'If you can hear, you know where any hidden or invisible creature within 10 feet of you is.')],
@@ -249,6 +249,7 @@
   });
 
   extend('Sorcerer', {
+    resources: [{ id: 'sorcery', shortRegain: { level: 20, amount: 4 } }], // Sorcerous Restoration
     cantrips: [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
     known: [12, 12, 13, 13, 14, 14, 15, 15, 15, 15],
     track: {
@@ -259,7 +260,7 @@
     choices: [g('metamagic', 17, 1)],
     features: {
       17: [f('Metamagic', `Learn one more Metamagic option.${CHOOSE}`)],
-      20: [f('Sorcerous Restoration', 'You regain 4 spent sorcery points when you finish a short rest.')],
+      20: [f('Sorcerous Restoration', 'You regain 4 spent sorcery points when you finish a short rest (added when you press Short rest).')],
     },
     subclass: {
       features: {

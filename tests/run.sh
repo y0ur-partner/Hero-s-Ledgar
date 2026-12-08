@@ -23,7 +23,7 @@ OUT_NATIVE="$ROOT_NATIVE/tests/.out"
 mkdir -p "$OUT"
 rm -rf "$OUT"/profile-* "$OUT"/*-browser.log 2>/dev/null   # leftovers from earlier runs (best effort)
 
-QUICK="start combat wizards demo extra features qol gear choices practice classes spells saved-data layout"
+QUICK="start combat wizards demo extra features qol gear choices practice classes powers spells saved-data layout"
 ALL="$QUICK audit monkey"
 
 find_browser() {
@@ -131,12 +131,13 @@ run_suite() {
     choices)    build_app_page choices "suites/choices.js"; check choices choices "" 1280 $((90000*S)) ;;
     practice)   build_app_page practice "suites/practice.js"; check practice practice "" 1280 $((60000*S)) ;;
     classes)    build_app_page classes "suites/classes.js"; check classes classes "" 1280 $((90000*S)) ;;
+    powers)     build_app_page powers "suites/powers.js";   check powers powers "" 1280 $((90000*S)) ;;
     spells)     build_app_page spells "suites/spells.js";   check spells spells "" 1280 $((90000*S)) ;;
     features)   build_app_page features "suites/features.js"; check features features "" 1280 $((120000*S)) ;;
     saved-data) build_app_page saved-data "suites/saved-data.js" "suites/saved-data-head.js"
                 for q in "" "?old=1" "?v2=1" "?badjson=1" "?badroster=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;
     layout)     sed -e "s|__APP__|$ROOT_URL/index.html|" -e "s|<body>|<body>$REPORTER$FIXTURE|" "$ROOT/tests/suites/layout.html" > "$OUT/layout.html"
-                for q in "" "?large" "?firstrun"; do check layout layout "$q" 1280 $((90000*S)) --disable-web-security; done ;;
+                for q in "" "?large" "?compact" "?firstrun"; do check layout layout "$q" 1280 $((90000*S)) --disable-web-security; done ;;
     audit)      build_app_page audit "vendor/axe.min.js suites/audit.js"
                 check audit audit "" 1280 $((600000*S)) ;;
     monkey)     build_app_page monkey "suites/monkey.js"

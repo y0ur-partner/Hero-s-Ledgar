@@ -71,11 +71,11 @@
   const spendsUse = (sp, how) => !!sp.limit && (!sp.signature || how === 'atwill');
   const restText = (sp) => (sp.limit.recharge === 'short' ? 'a short or long rest' : 'a long rest');
   /** Why it can't be cast now, in words. */
-  const whyNot = (sp) => (sp.limit && sp.limit.used && !sp.signature
+  const whyNot = (sp) => (WASD.character.combat.raging ? 'You can’t cast spells while raging.' : sp.limit && sp.limit.used && !sp.signature
     ? `${sp.name} is used. It comes back after ${restText(sp)}.`
     : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`);
   /** Can this spell be cast right now? Cantrips always; leveled spells need a slot or a ritual. */
-  const castable = (sp) => sp.level === 0 || ways(sp).length > 0;
+  const castable = (sp) => !WASD.character.combat.raging && (sp.level === 0 || ways(sp).length > 0);
 
   /** Roll one damage part set; crit doubles the dice. Returns { lines, totals: [{ total, type }] }. */
   function rollDamage(parts, crit) {
@@ -201,6 +201,7 @@
   WASD.actions['cast-spell'] = (el) => {
     const sp = entry(el.dataset.spell);
     if (!sp || !sp.data) return;
+    if (WASD.character.combat.raging) { WASD.announce(whyNot(sp)); return; }
     if (sp.level === 0) { cast(sp.name, null); return; }
     const opts = ways(sp);
     if (!opts.length) { WASD.announce(whyNot(sp)); return; }

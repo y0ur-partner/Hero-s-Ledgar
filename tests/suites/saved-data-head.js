@@ -3,6 +3,8 @@
 localStorage.clear();
 localStorage.setItem('wasd.tutorialSeen.v1', '1');
 const q = location.search;
+// The device's dark setting: on for ?badroster, off for the rest, whatever this computer uses.
+window.matchMedia = (query) => ({ matches: q.includes('badroster') && /color-scheme: dark/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
 if (q.includes('old=1')) {
   // A character saved by the very first data-model draft (armor under combat, equipment as plain strings).
   localStorage.setItem('wasd.character.v1', JSON.stringify({

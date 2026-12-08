@@ -1,6 +1,6 @@
 /*
  * settings.js: the Settings dialog (sliders button in the header): color theme,
- * Large text, and which three stats the header shows.
+ * Large text, Compact mode, and which three stats the header shows.
  * OWNER: Person A
  *
  * Changes apply immediately (live preview) and are saved per browser in
@@ -11,13 +11,14 @@
   'use strict';
 
   const KEY = 'wasd.settings.v1';
+  const DEFAULT_THEME = 'contrast'; // also in the <head> of index.html
   const THEMES = [
-    { id: 'parchment', name: 'Parchment', desc: 'Default. White page, cream cards and brown ink.', colors: ['#ffffff', '#7a4219', '#ecd3ad'] },
-    { id: 'dark', name: 'Dark', desc: 'Light text on dark gray. For low-light tables.', colors: ['#1b1815', '#ff9b8f', '#f4efe9'] },
-    { id: 'contrast', name: 'High contrast', desc: 'Black on white with thick borders. For low vision.', colors: ['#ffffff', '#000000', '#000000'] },
-    { id: 'volcanic', name: 'Volcanic', desc: 'Warm paper with crimson red.', colors: ['#faf7f2', '#9b1c1c', '#1f1b16'] },
-    { id: 'forest', name: 'Forest', desc: 'Green instead of red. Errors stay red.', colors: ['#f5f8f3', '#1d5c38', '#16201a'] },
-    { id: 'arcane', name: 'Arcane', desc: 'Deep indigo with an orange focus ring.', colors: ['#f5f6fb', '#3d2f91', '#181a2a'] },
+    { id: 'contrast', name: 'High contrast', colors: ['#ffffff', '#000000', '#000000'] },
+    { id: 'dark', name: 'Dark', colors: ['#161616', '#ffffff', '#ffffff'] },
+    { id: 'parchment', name: 'Parchment', colors: ['#ffffff', '#7a4219', '#ecd3ad'] },
+    { id: 'volcanic', name: 'Volcanic', colors: ['#faf7f2', '#9b1c1c', '#1f1b16'] },
+    { id: 'forest', name: 'Forest', colors: ['#f5f8f3', '#1d5c38', '#16201a'] },
+    { id: 'arcane', name: 'Arcane', colors: ['#f5f6fb', '#3d2f91', '#181a2a'] },
   ];
 
   /*
@@ -57,12 +58,14 @@
   const openBtn = document.getElementById('settings-btn');
   const list = document.getElementById('theme-list');
   const largeBox = document.getElementById('large-text');
+  const compactBox = document.getElementById('compact-mode');
   const live = document.getElementById('settings-live');
   const modal = WASD.modal(dialog);
 
   const current = () => ({
-    theme: root.getAttribute('data-theme') || 'parchment',
+    theme: root.getAttribute('data-theme') || DEFAULT_THEME,
     largeText: root.getAttribute('data-text') === 'large',
+    compact: root.getAttribute('data-density') === 'compact',
     headerStats: headerStats.slice(),
   });
 
@@ -74,6 +77,8 @@
     root.setAttribute('data-theme', s.theme);
     if (s.largeText) root.setAttribute('data-text', 'large');
     else root.removeAttribute('data-text');
+    if (s.compact) root.setAttribute('data-density', 'compact');
+    else root.removeAttribute('data-density');
   }
 
   function say(message) {
@@ -83,10 +88,9 @@
 
   list.innerHTML = THEMES.map((t) => `
     <div class="choice">
-      <input type="radio" name="theme" id="theme-${t.id}" value="${t.id}" aria-describedby="theme-${t.id}-desc">
+      <input type="radio" name="theme" id="theme-${t.id}" value="${t.id}">
       <label for="theme-${t.id}">
-        <span class="swatch" aria-hidden="true">${t.colors.map((c) => `<span style="background:${c}"></span>`).join('')}</span><strong>${t.name}</strong>
-        <span class="choice__desc" id="theme-${t.id}-desc">${t.desc}</span>
+        <span class="swatch" aria-hidden="true">${t.colors.map((c) => `<span style="background:${c}"></span>`).join('')}</span><strong>${t.name}</strong>${t.id === DEFAULT_THEME ? ' <span class="muted">(default)</span>' : ''}
       </label>
     </div>`).join('');
 
@@ -102,6 +106,13 @@
     apply(s);
     save(s);
     say(s.largeText ? 'Large text on.' : 'Large text off.');
+  });
+
+  compactBox.addEventListener('change', () => {
+    const s = { ...current(), compact: compactBox.checked };
+    apply(s);
+    save(s);
+    say(s.compact ? 'Compact mode on.' : 'Compact mode off.');
   });
 
   // ----- Header stats pickers -----
@@ -138,6 +149,7 @@
     const radio = document.getElementById(`theme-${s.theme}`);
     if (radio) radio.checked = true;
     largeBox.checked = s.largeText;
+    compactBox.checked = s.compact;
     syncPickers();
     modal.open(openBtn, radio);
   });

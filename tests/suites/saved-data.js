@@ -15,7 +15,7 @@ const startShown = () => !$('#start-screen').hidden && !!$('#start-new') && docu
       ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
       ok(!WASD.hasCharacter() && startShown(), 'unusable saved data is ignored: start screen shown');
       ok($('#char-name').textContent === 'No character yet' && $('#header-stats').hidden, 'header says there is no character');
-      if (q.includes('badjson')) ok(['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane'].includes(document.documentElement.dataset.theme), 'unknown saved theme falls back: ' + document.documentElement.dataset.theme);
+      if (q.includes('badjson')) ok(document.documentElement.dataset.theme === 'contrast', 'unknown saved theme falls back to High contrast: ' + document.documentElement.dataset.theme);
       // The app still works: create a character from the start screen.
       ok(WASD.listCharacters().length === 0, 'no characters');
     } else if (q.includes('v2=1')) {
@@ -27,11 +27,13 @@ const startShown = () => !$('#start-screen').hidden && !!$('#start-new') && docu
     } else if (q.includes('badroster=1')) {
       ok(errors.length === 0, 'app loads without errors: ' + errors.join(' | '));
       const list = WASD.listCharacters();
+      ok(document.documentElement.dataset.theme === 'dark', 'first visit on a dark device: Dark');
       ok(list.length === 1 && list[0].name === 'Kira' && WASD.raw.identity.name === 'Kira', 'broken entry skipped, good one opened');
       ok(WASD.getHistory().length === 0, 'broken level history entry skipped');
       ok(document.querySelectorAll('.card').length === 7, 'hub shows 7 cards');
     } else {
       ok(!WASD.hasCharacter() && startShown(), 'empty storage: start screen');
+      ok(document.documentElement.dataset.theme === 'contrast' && $('#theme-contrast') === $('#theme-list input'), 'first visit: High contrast, first in the list');
       // R2: temp HP field shows stale number after temp HP is used up
       WASD.resetCharacter(); await tick();
       type('#temp-hp', '5'); await click('#temp-set');

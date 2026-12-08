@@ -193,6 +193,29 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       const monk = mk('Monk'); monk.identity.level = 5; monk.combat.conditions = ['prone', 'stunned']; monk.combat.exhaustion = 3; WASD.addCharacter(monk);
       location.hash = '#/card/combat'; await tick(150); $('#conditions-all').open = true; await tick(); await audit(S('combat-resources-conditions-open'));
       location.hash = '#/'; await tick(150);
+      // Powers: a raging Barbarian, a Paladin's smite dialog, a Wizard's Arcane Recovery, Indomitable under the last roll
+      const barb = mk('Barbarian'); barb.identity.level = 11; barb.identity.subclass = 'Path of the Berserker'; barb.combat.active = { rage: true, frenzy: true, reckless: true };
+      WASD.addCharacter(barb); location.hash = '#/card/combat'; await tick(150); await audit(S('combat-raging'));
+      const pal = mk('Paladin'); pal.identity.level = 5; pal.identity.subclass = 'Oath of Devotion'; pal.combat.hp.current = 1; WASD.addCharacter(pal); await tick(150); await audit(S('combat-paladin-powers'));
+      await click('#power-divinesmite'); await audit(S('smite-dialog')); await click('#wizard-cancel');
+      await click('#power-layself'); await audit(S('lay-on-hands-dialog')); await click('#wizard-cancel');
+      const rec = mk('Wizard'); rec.identity.level = 5; rec.spellcasting.slots = [{ level: 1, total: 4, used: 2 }, { level: 2, total: 3, used: 1 }]; WASD.addCharacter(rec); await tick(150);
+      await click('#res-use-arcanerecovery'); await click('#wizard-next'); await audit(S('arcane-recovery-error')); await click('#wizard-cancel');
+      const ind = mk('Fighter'); ind.identity.level = 9; ind.identity.subclass = 'Champion'; WASD.addCharacter(ind); location.hash = '#/card/abilities'; await tick(150);
+      await click('#save-wis'); await audit(S('abilities-after-roll'));
+      // Compact mode: hub with every card open, and the busiest card pages
+      document.documentElement.setAttribute('data-density', 'compact');
+      location.hash = '#/'; await tick(150);
+      for (const t of document.querySelectorAll('.card__toggle[aria-expanded=false]')) t.click();
+      await tick(); await audit(S('compact-hub'));
+      for (const c of ['combat', 'skills', 'equipment']) { location.hash = `#/card/${c}`; await tick(150); await audit(S(`compact-${c}`)); }
+      WASD.addCharacter(rec); await tick();
+      for (const c of ['spellcasting', 'features', 'identity', 'abilities']) { location.hash = `#/card/${c}`; await tick(150); await audit(S(`compact-${c}`)); }
+      // The wide layouts: Combat in three columns, Spellcasting with its side column (the test window is narrower)
+      for (const c of ['combat', 'spellcasting']) { location.hash = `#/card/${c}`; await tick(150); $('#card-view-body').style.width = '1500px'; await tick(); await audit(S(`compact-wide-${c}`)); $('#card-view-body').style.width = ''; }
+      location.hash = '#/characters'; await tick(150); await audit(S('compact-characters'));
+      await click('#settings-btn'); await audit(S('compact-settings')); await click('#close-settings');
+      document.documentElement.removeAttribute('data-density');
       // A once-per-long-rest spell already used (Used tag, Regain button), with a spell attack note
       const lock = mk('Warlock'); lock.identity.level = 11; lock.choices = { arcanum6: ['Circle of Death'] }; lock.combat.conditions = ['poisoned']; lock.combat.resourcesUsed = { 'spell-circle-of-death': 1 };
       WASD.addCharacter(lock); location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-once-used'));

@@ -67,6 +67,8 @@ WASD.classData = {
       'Rage damage': ['+2', '+2', '+2', '+2', '+2', '+2', '+2', '+2', '+3', '+3'],
     },
     speedBonus: { values: [0, 0, 0, 0, 10, 10, 10, 10, 10, 10], needs: 'noHeavyArmor', name: 'Fast Movement' },
+    rageFrom: 1, recklessFrom: 2, feralInstinct: 7, indomitableMight: 18,           // used in js/rules.js and js/powers.js
+    critDice: { name: 'Brutal Critical', steps: [[9, 1], [13, 2], [17, 3]] },       // extra weapon dice on a melee critical hit
     features: {
       1: [
         { name: 'Rage', summary: 'Bonus action, no heavy armor: advantage on Strength checks and saves, the Rage damage bonus on Strength melee weapon attacks, and resistance to bludgeoning, piercing and slashing damage. No spells. Lasts 1 minute. Uses per long rest: see Rages in the class table.' },
@@ -81,12 +83,13 @@ WASD.classData = {
         { name: 'Fast Movement', summary: 'Your speed increases by 10 feet while you aren’t wearing heavy armor (added to your speed).' },
       ],
       7: [{ name: 'Feral Instinct', summary: 'Advantage on initiative rolls. If surprised, you can still act on your first turn if you enter your rage first.' }],
-      9: [{ name: 'Brutal Critical', summary: 'On a critical hit with a melee attack, roll one additional weapon damage die.' }],
+      9: [{ name: 'Brutal Critical', summary: 'On a critical hit with a melee attack, roll one additional weapon damage die (added when you roll damage).' }],
     },
     subclass: {
       level: 3,
       title: 'Primal Path',
       name: 'Path of the Berserker',
+      mindlessRage: 6,
       features: {
         3: [{ name: 'Frenzy', summary: 'When you rage you can frenzy: one melee weapon attack as a bonus action on each later turn of the rage. Afterwards you gain one level of exhaustion.' }],
         6: [{ name: 'Mindless Rage', summary: 'While raging you can’t be charmed or frightened; such effects on you are suspended for the rage.' }],
@@ -97,7 +100,7 @@ WASD.classData = {
 
   Bard: {
     // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
-    resources: [{ id: 'inspiration', name: 'Bardic Inspiration', ability: 'cha', min: 1, recharge: 'long', shortFrom: 5 }],
+    resources: [{ id: 'inspiration', name: 'Bardic Inspiration', ability: 'cha', min: 1, recharge: 'long', shortFrom: 5, dieFrom: 'Bardic Inspiration die' }],
     // Spellcasting (class table): cantrips known by level, spells known (or prepared count rule).
     casting: { ability: 'cha', type: 'full', from: 1, cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14],
       suggested: { cantrips: ['Vicious Mockery', 'Light'], spells: ['Healing Word', 'Charm Person', 'Faerie Fire', 'Thunderwave'] } },
@@ -199,6 +202,7 @@ WASD.classData = {
       title: 'Divine Domain',
       name: 'Life Domain',
       armorProf: ['heavy'], // Bonus Proficiency
+      strike: { name: 'Divine Strike', steps: [[8, 1], [14, 2]], die: 'd8', type: 'radiant' }, // extra damage once per turn
       // Domain spells: always prepared, don't count against the prepared limit (by cleric level gained).
       alwaysPrepared: { 1: ['Bless', 'Cure Wounds'], 3: ['Lesser Restoration', 'Spiritual Weapon'], 5: ['Beacon of Hope', 'Revivify'], 7: ['Death Ward', 'Guardian of Faith'], 9: ['Mass Cure Wounds', 'Raise Dead'] },
       features: {
@@ -269,7 +273,7 @@ WASD.classData = {
     // Limited uses tracked on the Combat card (Resources). recharge: 'short' = short or long rest.
     resources: [{ id: 'secondwind', name: 'Second Wind', uses: 1, recharge: 'short' },
       { id: 'actionsurge', name: 'Action Surge', from: 2, uses: 1, recharge: 'short' },
-      { id: 'indomitable', name: 'Indomitable', from: 9, uses: 1, recharge: 'long' }],
+      { id: 'indomitable', name: 'Indomitable', from: 9, uses: 1, recharge: 'long', note: 'After a saving throw, the reroll button is under Last roll on the Abilities card.' }],
     hitDie: 10,
     saves: ['str', 'con'],
     skillChoice: { count: 2, from: ['Acrobatics', 'Animal Handling', 'Athletics', 'History', 'Insight', 'Intimidation', 'Perception', 'Survival'] },
@@ -412,6 +416,7 @@ WASD.classData = {
       level: 3,
       title: 'Sacred Oath',
       name: 'Oath of Devotion',
+      sacredWeapon: 3,
       // Oath spells: always prepared, don't count against the prepared limit (by paladin level gained).
       alwaysPrepared: { 3: ['Protection from Evil and Good', 'Sanctuary'], 5: ['Lesser Restoration', 'Zone of Truth'], 9: ['Beacon of Hope', 'Dispel Magic'] },
       features: {
@@ -538,6 +543,7 @@ WASD.classData = {
       spellcasting: { ability: 'cha', slots: [{ level: 1, total: 2, used: 0 }], spells: [] },
       dragonAncestor: true, // the guided build asks for the Draconic Bloodline's dragon
     },
+    flexibleCasting: true, // sorcery points to spell slots and back (js/powers.js)
     asi: [4, 8],
     track: {
       'Sorcery points': [null, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -599,7 +605,7 @@ WASD.classData = {
       level: 1, // chosen at 1st level; the Fiend is the only otherworldly patron in the SRD
       title: 'Otherworldly Patron',
       name: 'The Fiend',
-      resources: [{ id: 'darkluck', name: 'Dark One’s Own Luck', from: 6, uses: 1, recharge: 'short' }],
+      resources: [{ id: 'darkluck', name: 'Dark One’s Own Luck', from: 6, uses: 1, recharge: 'short', note: 'After a check or save, the d10 button is under Last roll on the Abilities and Skills cards.' }],
       features: {
         1: [
           { name: 'Dark One’s Blessing', summary: 'When you bring a hostile creature to 0 hit points, gain temporary hit points equal to your Charisma modifier + warlock level (at least 1).' },
@@ -853,11 +859,12 @@ WASD.raceData = {
     languages: ['Common', 'Orc'], // SRD 5.1 race Languages
     blurb: '+2 Strength, +1 Constitution. Darkvision, menacing, hard to bring down.',
     skills: { Intimidation: 'proficient' },
+    critDice: { name: 'Savage Attacks', steps: [[1, 1]] }, // one more weapon die on a melee critical hit
     features: [
       DARKVISION,
       { name: 'Menacing', summary: 'Proficient in Intimidation.' },
       { name: 'Relentless Endurance', summary: 'When you drop to 0 hit points but aren’t killed outright, you can drop to 1 instead. Once per long rest.' },
-      { name: 'Savage Attacks', summary: 'On a critical hit with a melee weapon, roll one of the weapon’s damage dice one more time and add it.' },
+      { name: 'Savage Attacks', summary: 'On a critical hit with a melee weapon, roll one of the weapon’s damage dice one more time and add it (added when you roll damage).' },
     ],
     subraces: [],
   },

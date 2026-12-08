@@ -238,8 +238,9 @@ async function levelUp(asi) {
     location.hash = '#/card/combat'; await tick(150);
     make('Fighter'); await tick();
     ok(ch().combat.resources.map((x) => `${x.name} ${x.left}/${x.max} ${x.recharge}`).join() === 'Second Wind 1/1 short', 'Fighter 1: Second Wind 1 of 1, short rest');
+    WASD.updateCharacter((r) => { r.combat.hp.current = 1; }); await tick(); // at full HP it can't be used (powers suite)
     await click('#res-use-secondwind');
-    ok(res('secondwind').left === 0 && /Used Second Wind\. 0 of 1 left/.test(status()) && $('#res-use-secondwind').getAttribute('aria-disabled') === 'true', 'Use: 0 left, Use disabled');
+    ok(res('secondwind').left === 0 && /Second Wind: 0 of 1 left/.test(status()) && $('#res-use-secondwind').getAttribute('aria-disabled') === 'true', 'Use: 0 left, Use disabled');
     await click('#short-rest');
     ok(res('secondwind').left === 1 && /Back: Second Wind/.test(status()), 'Short rest brings it back: ' + status());
     await setLevel(9);
@@ -247,7 +248,7 @@ async function levelUp(asi) {
 
     // Barbarian 3: Rage 3 per long rest; a short rest doesn't bring it back.
     make('Barbarian'); await tick(); await setLevel(3);
-    await click('#res-use-rage'); await click('#res-use-rage');
+    await click('#res-use-rage'); await click('#res-use-rage'); await click('#res-use-rage'); await click('#res-use-rage'); // start, end, start, end
     ok(res('rage').left === 1 && /1 of 3/.test($('#res-use-rage').closest('li').textContent), 'Rage: 1 of 3 left, shown in words');
     await click('#short-rest');
     ok(res('rage').left === 1, 'short rest: Rage stays at 1');
@@ -364,7 +365,7 @@ async function levelUp(asi) {
 
     WASD.addCharacter(at('Barbarian', 20, true)); await tick();
     location.hash = '#/card/combat'; await tick(150);
-    ok(/Rage\s*Unlimited/.test($('#view-card').textContent) && !$('#res-use-rage'), 'Combat card: Rage "Unlimited" in words, no Use button');
+    ok(/Rage\s*Unlimited/.test($('#view-card').textContent) && $('#res-use-rage').textContent === 'Start rage', 'Combat card: Rage "Unlimited" in words');
     await click('#level-up-btn');
     ok(!$('#wizard-dialog').open && /already level 20, the highest level/.test(status()), 'Level 20: Level Up says it is the highest level');
     location.hash = '#/'; await tick(150);

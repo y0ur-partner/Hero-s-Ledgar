@@ -150,7 +150,10 @@ WASD.registerCard({
       </li>`;
     }).join('');
 
+    // Two blocks: numbers, slots and the last roll, then the spells. Side by side in a wide card in Compact mode.
     return `
+      <div class="spell-layout"><div class="spell-cols">
+      <div class="spell-side">
       <dl class="stat-list">
         <div class="stat"><dt>Spell save DC</dt><dd>${s.saveDC}</dd></div>
         <div class="stat"><dt>Spell attack</dt><dd>${signed(s.attackBonus)}</dd></div>
@@ -166,9 +169,13 @@ WASD.registerCard({
           <ul class="plain-list">${WASD.lastRoll.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
           ${WASD.lastRoll.total ? `<p class="roll-result__total">${esc(WASD.lastRoll.total)}</p>` : ''}
         </div>` : ''}
+      </div>
+      <div class="spell-main">
       <${h}>Spells</${h}>
       ${counts}
       ${change}
-      ${spells || '<p class="muted">No spells chosen yet. Press Change spells to choose them.</p>'}`;
+      ${spells || '<p class="muted">No spells chosen yet. Press Change spells to choose them.</p>'}
+      </div>
+      </div></div>`;
   },
 });

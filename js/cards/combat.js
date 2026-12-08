@@ -61,6 +61,24 @@
     if (undo.length > UNDO_LIMIT) undo.shift();
   }
 
+  /** Heal yourself from a power (js/powers.js): can be undone like any healing. Returns the HP gained. */
+  function healSelf(n, label) {
+    const before = WASD.raw.combat.hp.current;
+    remember(label);
+    WASD.updateCharacter((raw) => {
+      if (raw.combat.hp.current === 0 && n > 0) resetSaves(raw);
+      raw.combat.hp.current = Math.min(raw.combat.hp.max, raw.combat.hp.current + n);
+    });
+    return WASD.raw.combat.hp.current - before;
+  }
+  function setTemp(n, label) {
+    remember(label);
+    WASD.updateCharacter((raw) => { raw.combat.hp.temp = Math.max(raw.combat.hp.temp, n); }); // temporary HP don't add up
+  }
+  /** Show a result under "Last roll" and read it out. */
+  function showRoll(roll, said) { WASD.lastRoll = { note: '', total: '', ...roll }; WASD.refresh(); WASD.announce(said); }
+  WASD.combat = { healSelf, setTemp, showRoll, isCrit: () => ui.crit, setUsed: (raw, id, n) => { raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [id]: n }; } };
+
   // ---------- HP ----------
 
   /** kind: 'damage' | 'heal'. amountText comes from the input (or '1' for the quick buttons). */
@@ -125,12 +143,14 @@
         concNote = ` To keep concentrating on ${conc}, make a Constitution saving throw, DC ${Math.max(10, Math.floor(n / 2))}.`;
       }
     }
+    // Falling unconscious ends a rage, unless a feature may still keep you up (js/powers.js).
+    const rageNote = kind === 'damage' && hp.current === 0 && before.current > 0 ? WASD.powers.onDown(undo[undo.length - 1]) : '';
     let msg;
     if (kind === 'damage') {
       msg = `${name} took ${n} damage.`;
       if (absorbed) msg += ` ${absorbed} absorbed by temporary HP.`;
       msg += hp.current === 0 ? ` ${name} is down at 0 HP.` : ` HP ${hp.current} of ${hp.max}.`;
-      msg += deathNote + concNote;
+      msg += deathNote + concNote + rageNote;
     } else {
       msg = before.current === 0
         ? `${name} healed ${hp.current - before.current} and is back up. HP ${hp.current} of ${hp.max}.`
@@ -179,6 +199,7 @@
       raw.combat.hp = { ...last.hp };
       raw.combat.deathSaves = { ...last.deathSaves };
       raw.combat.hitDiceUsed = last.hitDiceUsed;
+      if (last.before) { raw.combat.active = last.before.active; raw.combat.exhaustion = last.before.exhaustion; } // the rage this damage ended
     });
     const hp = WASD.raw.combat.hp;
     WASD.announce(`Undid ${last.label}. HP ${hp.current} of ${hp.max}${hp.temp ? `, ${hp.temp} temporary` : ''}.`);
@@ -274,7 +295,8 @@
     return v && v > 0 ? v : null;
   };
   WASD.inputs['res-amount'] = (el) => { resUi[el.dataset.res] = el.value; };
-  WASD.actions['res-use'] = (el) => changeResource(el.dataset.res, 1);
+  // Some resources do something when used (Second Wind heals, Rage starts a rage): see js/powers.js.
+  WASD.actions['res-use'] = (el) => { if (!WASD.powers.runFor(el.dataset.res, el)) changeResource(el.dataset.res, 1); };
   WASD.actions['res-regain'] = (el) => changeResource(el.dataset.res, -1);
   WASD.actions['res-spend'] = (el) => {
     const n = amountOf(el.dataset.res);
@@ -290,9 +312,13 @@
   function refillResources(raw, kind) {
     const list = WASD.character.combat.resources.filter((x) => kind === 'long' || x.recharge === 'short');
     const back = list.filter((x) => x.used > 0).map((x) => x.name);
+    // Sorcerous Restoration (Sorcerer 20): 4 sorcery points on a short rest.
+    const part = kind === 'short' ? WASD.character.combat.resources.filter((x) => x.shortRegain && x.used > 0 && x.recharge !== 'short') : [];
     // A long rest brings everything back, so it also clears uses of spells you no longer have.
     const used = kind === 'long' ? {} : raw.combat.resourcesUsed || {};
     list.forEach((x) => { delete used[x.id]; });
+    delete used.relentlessrage; // Relentless Rage: the DC is 10 again
+    part.forEach((x) => { used[x.id] = Math.max(0, x.used - x.shortRegain); back.push(`${Math.min(x.used, x.shortRegain)} ${x.name.toLowerCase()}`); });
     raw.combat.resourcesUsed = used;
     return back;
   }
@@ -301,12 +327,14 @@
     const sc = WASD.character.spellcasting;
     const pact = sc && sc.slots.find((x) => x.pact);
     let back = [];
+    let ended = '';
     WASD.updateCharacter((raw) => {
       if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.level).used = 0;
       back = refillResources(raw, 'short');
+      ended = WASD.powers.endAll(raw); // rage and other 1-minute powers are over
     });
     const slots = pact ? (pact.used ? ' Pact Magic slots restored.' : ' Pact Magic slots were already full.') : '';
-    WASD.announce(`Short rest finished.${slots}${back.length ? ` Back: ${back.join(', ')}.` : ''}`);
+    WASD.announce(`Short rest finished.${slots}${back.length ? ` Back: ${back.join(', ')}.` : ''}${ended ? ` ${ended}` : ''}`);
   };
 
   WASD.actions['long-rest'] = async (el) => {
@@ -332,9 +360,10 @@
       c.hp.temp = 0;
       c.hitDiceUsed = Math.max(0, (c.hitDiceUsed || 0) - regain);
       resetSaves(raw);
+      WASD.powers.endAll(raw);
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
       refillResources(raw, 'long');
-      if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; });
+      if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; delete s.extra; });
     });
     const c = WASD.character.combat;
     WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${WASD.raw.spellcasting ? ' Spell slots restored.' : ''}`);
@@ -425,6 +454,9 @@
     const parts = WASD.dice.rollParts(a.damage, { crit }).map((p) => ({ ...p, total: Math.max(0, p.total) }));
     const notes = [];
     if (crit) notes.push('Critical hit: damage dice rolled twice, bonus added once.');
+    // Brutal Critical and Savage Attacks: extra weapon dice, already in the first line.
+    const extra = crit ? (a.critFrom || []).map((x) => `${x.name}: ${plural(x.dice, 'extra weapon die').replace('dies', 'dice')}`) : [];
+    if (extra.length) notes.push(`${extra.join('. ')} (included).`);
     if (ui.crit && a.noCrit) notes.push('Not an attack roll, so it can’t be a critical hit.');
     if (parts.length > 1) notes.push('Apply resistance per damage type.');
     const rerolled = parts.flatMap((p) => p.rerolls || []);
@@ -441,7 +473,7 @@
     // e.g. "Shortsword damage: rolled 6, +3, total 9 piercing."
     const diceList = (r) => (r.length === 1 ? `${r[0]}` : `${r.slice(0, -1).join(', ')} and ${r[r.length - 1]}`);
     const said = parts.map((p) => `rolled ${diceList(p.rolls)}${p.bonus ? `, ${signed(p.bonus)}` : ''}, total ${p.total} ${p.type}`);
-    WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.${rerolled.length ? ` Great Weapon Fighting rerolled ${rerolled.map((x) => `a ${x.from}`).join(', ')}.` : ''}`);
+    WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.${extra.length ? ` ${extra.join('. ')}.` : ''}${rerolled.length ? ` Great Weapon Fighting rerolled ${rerolled.map((x) => `a ${x.from}`).join(', ')}.` : ''}`);
   };
 
   // Inspiration (SRD 5.1): the DM gives it; you have it or you don't. Spend it for advantage on
@@ -476,6 +508,7 @@
       const c = ch.combat;
       const conds = c.conditions.map((id) => WASD.rules.CONDITIONS.find((x) => x.id === id).name);
       if (c.exhaustion) conds.push(`Exhaustion ${c.exhaustion}`);
+      conds.unshift(...c.active.map((x) => x.name));
       return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
     },
 
@@ -561,10 +594,12 @@
       const level = ch.identity.level;
       // Resources: counts and recharge in words; the pips only repeat the count.
       const resRows = c.resources.map((x) => {
+        const own = WASD.powers.forResource(x.id); // { label, off } when Use does more than count
         if (x.unlimited) {
           return `
           <li class="resource-row">
-            <span class="resource-row__info"><strong>${esc(x.name)}</strong> <span class="tag tag--on">Unlimited</span><br>No uses to track at this level.</span>
+            <span class="resource-row__info"><strong>${esc(x.name)}</strong> <span class="tag tag--on">Unlimited</span><br>No uses to track at this level.${own && own.text ? `<br><span class="muted">${esc(own.text)}</span>` : ''}</span>
+            ${own ? `<span class="resource-row__buttons"><button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}"${own.off ? ' aria-disabled="true"' : ''}>${esc(own.label)}</button></span>` : ''}
           </li>`;
         }
         const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : 'Long rest'}</span>`;
@@ -575,17 +610,21 @@
             <input class="input input--narrow" type="number" inputmode="numeric" min="1" max="${x.max}" step="1" id="res-amount-${x.id}" data-input="res-amount" data-res="${x.id}" value="${esc(resUi[x.id] || '1')}">
             <button type="button" class="btn btn--small" id="res-spend-${x.id}" data-action="res-spend" data-res="${x.id}" aria-label="Spend ${esc(x.name)}"${x.left ? '' : ' aria-disabled="true"'}>Spend</button>
             <button type="button" class="btn btn--small" id="res-restore-${x.id}" data-action="res-restore" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>` : `
-            <button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}" aria-label="Use ${esc(x.name)}"${x.left ? '' : ' aria-disabled="true"'}>Use</button>
+            <button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}" aria-label="${own ? esc(own.name) : `Use ${esc(x.name)}`}"${own ? (own.off ? ' aria-disabled="true"' : '') : x.left ? '' : ' aria-disabled="true"'}>${own ? esc(own.label) : 'Use'}</button>
             <button type="button" class="btn btn--small" id="res-regain-${x.id}" data-action="res-regain" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>`;
         return `
           <li class="resource-row">
-            <span class="resource-row__info"><strong>${esc(x.name)}</strong> ${tag}<br>${count}${pips}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ''}</span>
+            <span class="resource-row__info"><strong>${esc(x.name)}</strong> ${tag}<br>${count}${pips}${x.note || (own && own.text) ? `<br><span class="muted">${esc([own && own.text, x.note].filter(Boolean).join(' '))}</span>` : ''}</span>
             <span class="resource-row__buttons">${buttons}</span>
           </li>`;
       }).join('');
       const resourcesHtml = resRows ? `
         <${h}>Resources</${h}>
         <ul class="resource-list">${resRows}</ul>` : '';
+      const powersHtml = WASD.powers.listHTML(h);
+      // What is switched on now (rage...), near the top so it isn't forgotten.
+      const activeHtml = c.active.length ? `
+        <div class="callout active-powers"><ul class="plain-list">${c.active.map((x) => `<li><strong>${esc(x.name)}:</strong> ${esc(x.text)}</li>`).join('')}</ul></div>` : '';
 
       const rests = `
         <${h}>Rest</${h}>
@@ -638,9 +677,11 @@
           </fieldset>
         </details>`;
 
+      // Blocks in reading order: staying alive, your turn, conditions, then resources and rests.
+      // css/components.css puts them in one or two columns, and in three in a wide card in Compact mode.
       return `
         <div class="combat-layout"><div class="combat-cols">
-        <div class="combat-col">
+        <div class="combat-col combat-health">
         <dl class="stat-list stat-list--two">
           <div class="stat stat--big"><dt>${icon('shield')} Armor Class</dt><dd>${c.armorClass}</dd><dd class="stat__note">${esc(c.armorName)}</dd></div>
           <div class="stat stat--big"><dt>${icon('heart')} Hit Points</dt>
@@ -648,6 +689,7 @@
             ${hp.temp ? `<dd class="stat__note">+${hp.temp} temporary</dd>` : ''}</div>
         </dl>
         ${state}
+        ${activeHtml}
         ${ch.spellcasting ? WASD.concentrationHTML('end-conc-combat') : ''}
         ${deathSaves}
         <div class="hp-stepper" role="group" aria-label="Adjust hit points by 1">
@@ -693,11 +735,10 @@
           </div>
         </div>
         ${ui.tempError ? `<p class="field-error" id="temp-error">${icon('warning')} ${esc(ui.tempError)}</p>` : ''}
-        ${resourcesHtml}
-        ${rests}
         </div>
 
-        <div class="combat-col">
+        <div class="combat-col combat-right">
+        <div class="combat-turn">
         <${h}>Attacks</${h}>
         ${WASD.rollModeHTML('combat')}
         <div class="crit-toggle">
@@ -707,7 +748,14 @@
         </div>
         <ul class="attack-list">${attacks || '<li>No weapons equipped. Equip a weapon on the Equipment card.</li>'}</ul>
         ${lastRoll}
-        ${conditions}
+        ${powersHtml}
+        </div>
+        <div class="combat-conditions">${conditions}</div>
+        </div>
+
+        <div class="combat-col combat-rest">
+        ${resourcesHtml}
+        ${rests}
         </div>
         </div></div>`;
     },

@@ -17,9 +17,12 @@
    *   opts.effects  { adv, dis, fail } from the rules (conditions, exhaustion, load, untrained armor)
    *   opts.always   armor that always gives disadvantage on this check (Stealth)
    *   opts.minRoll  Reliable Talent
+   *   opts.minTotal Indomitable Might: the lowest a Strength check total can be
    */
   WASD.rollCheck = function (what, mod, opts) {
-    const { effects, always, minRoll } = opts || {};
+    const { effects, always, minRoll, minTotal } = opts || {};
+    const prefix = (opts && opts.prefix) || '';
+    const again = { what, mod, opts: { ...opts, prefix: '' }, mode: WASD.rollMode, skip: WASD.rollSkip }; // for rerolls (Indomitable, Diamond Soul)
     // Stunned, paralyzed...: Strength and Dexterity saves fail without a roll.
     if (effects && effects.fail.length && !WASD.rollSkip) {
       WASD.lastCheck = { what, failed: WASD.listNames(effects.fail) };
@@ -31,34 +34,37 @@
     // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10.
     if (minRoll && d.roll < minRoll) { d.text += `, counts as ${minRoll} (Reliable Talent)`; d.roll = minRoll; }
     const roll = d.roll;
-    const total = roll + mod;
-    const note = roll === 20 ? 'Natural 20.' : roll === 1 ? 'Natural 1.' : '';
-    WASD.lastCheck = { what, roll, rollText: d.text, mod, total, note };
+    const total = Math.max(roll + mod, minTotal || 0);
+    const notes = [roll === 20 ? 'Natural 20.' : roll === 1 ? 'Natural 1.' : '', total > roll + mod ? `Indomitable Might: ${roll + mod} counts as your Strength score, ${total}.` : ''];
+    if (what === 'Initiative' && WASD.powers) notes.push(WASD.powers.onInitiative()); // Perfect Self, Superior Inspiration
+    const note = notes.filter(Boolean).join(' ');
+    WASD.lastCheck = { what, roll, rollText: d.text, mod, total, note, again, save: /saving throw$/.test(what) };
     WASD.refresh();
-    WASD.announce(`${what}: rolled ${d.text}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
+    WASD.announce(`${prefix}${what}: rolled ${d.text}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
   };
 
-  /** "Last roll" line for the Abilities and Skills cards. */
-  WASD.lastCheckHTML = function () {
+  /** "Last roll" line for the Abilities and Skills cards, with powers that change it (key keeps ids unique per card). */
+  WASD.lastCheckHTML = function (key) {
     const c = WASD.lastCheck;
     if (!c) return '';
     if (c.failed) return `<p class="check-result"><strong>Last roll:</strong> ${WASD.esc(c.what)} <strong>fails automatically</strong> (${WASD.esc(c.failed)}). No roll.</p>`;
-    return `<p class="check-result"><strong>Last roll:</strong> ${WASD.esc(c.what)} <strong>${c.total}</strong>
-      (d20 rolled ${WASD.esc(c.rollText || String(c.roll))}, ${WASD.signed(c.mod)})${c.note ? ` ${c.note}` : ''}</p>`;
+    return `<p class="check-result" id="last-check-${key}" tabindex="-1"><strong>Last roll:</strong> ${WASD.esc(c.what)} <strong>${c.total}</strong>
+      (d20 rolled ${WASD.esc(c.rollText || String(c.roll))}, ${WASD.signed(c.mod)})${c.note ? ` ${WASD.esc(c.note)}` : ''}</p>${WASD.powers.afterRollHTML(key)}`;
   };
 
   /** A bonus you can press to roll it (opts as for rollCheck). The visible "+3" is part of the button's name. */
   WASD.rollButton = function (id, what, mod, opts) {
-    const { effects, always, minRoll } = opts || {};
+    const { effects, always, minRoll, minTotal } = opts || {};
     const active = effects && (effects.adv.length || effects.dis.length || effects.fail.length);
     return `<button type="button" class="btn btn--small roll-chip" id="${id}" data-action="roll-check"
-      data-what="${WASD.esc(what)}" data-mod="${mod}"${always ? ` data-always="${WASD.esc(always)}"` : ''}${active ? ` data-effects="${WASD.esc(JSON.stringify(effects))}"` : ''}${minRoll ? ` data-min="${minRoll}"` : ''} aria-label="Roll ${WASD.esc(what)}, ${WASD.signed(mod)}">${WASD.icon('dice')}<span>${WASD.signed(mod)}</span></button>`;
+      data-what="${WASD.esc(what)}" data-mod="${mod}"${always ? ` data-always="${WASD.esc(always)}"` : ''}${active ? ` data-effects="${WASD.esc(JSON.stringify(effects))}"` : ''}${minRoll ? ` data-min="${minRoll}"` : ''}${minTotal ? ` data-min-total="${minTotal}"` : ''} aria-label="Roll ${WASD.esc(what)}, ${WASD.signed(mod)}">${WASD.icon('dice')}<span>${WASD.signed(mod)}</span></button>`;
   };
 
   WASD.actions['roll-check'] = (el) => WASD.rollCheck(el.dataset.what, Number(el.dataset.mod), {
     effects: el.dataset.effects ? JSON.parse(el.dataset.effects) : null,
     always: el.dataset.always || '',
     minRoll: Number(el.dataset.min || 0),
+    minTotal: Number(el.dataset.minTotal || 0),
   });
 
   WASD.registerCard({
@@ -79,7 +85,7 @@
         <tr>
           <th scope="row">${esc(a.name)}</th>
           <td>${a.score} <span class="muted">(${WASD.signed(a.mod)})</span></td>
-          <td>${WASD.rollButton(`check-${a.key}`, `${a.name} check`, a.check, { effects: a.checkEffects })}</td>
+          <td>${WASD.rollButton(`check-${a.key}`, `${a.name} check`, a.check, { effects: a.checkEffects, minTotal: a.minTotal })}</td>
           <td>${WASD.rollButton(`save-${a.key}`, `${a.name} saving throw`, a.save, { effects: a.saveEffects })}${a.saveProficient ? ' <span class="tag">proficient</span>' : ''}</td>
         </tr>`).join('');
 
@@ -95,7 +101,7 @@
           <tbody>${rows}</tbody>
         </table>
         </div>
-        ${WASD.lastCheckHTML()}`;
+        ${WASD.lastCheckHTML('abilities')}`;
     },
   });
 })(window.WASD);

@@ -56,11 +56,13 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-30 (branch): all 82 SRD spells of 6th-9th level (SRD text word for word, hand-checked rolls); multiclassing and content pack design note (`docs/design-multiclass-and-content-packs.md`) |
 | ✅ | 2026-11-30 (branch): languages and tools, the Acolyte background, the Grappler feat (optional feats rule), Inspiration, optional carrying weight and encumbrance |
 | ✅ | 2026-12-08: merged into `main`; conditions, exhaustion, heavy load and untrained armor applied to d20 rolls; once-per-rest spells tracked; Primal Champion hit points |
+| ✅ | 2026-12-08: class powers as buttons (`js/powers.js`: Rage, Divine Smite, ki, Metamagic, Flexible Casting, Arcane and Natural Recovery...), Brutal Critical and Savage Attacks dice, Compact mode |
 | ⬜ | Next: content packs (subclasses and spells first), then multiclassing |
 | ⬜ | Not started: Book of Ancient Secrets rituals as spells |
 | ⬜ | Not started: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
-| ⬜ | Not started: adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
-| ⬜ | Not started: Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
+| ⬜ | Not started: adventuring gear list, ammunition counting |
+| ⬜ | Not started: replacing a known spell on level up |
+| ⬜ | Powers still left to the player: Twinned Spell's cost (use Spend), Elemental Affinity, Empowered Evocation, Overchannel, Potent Cantrip, Disciple of Life, Blessed Healer, Foe Slayer, Halfling Lucky, Danger Sense, halving damage while raging, Wild Shape beast stats |
 
 ## Original build plan (November 2026, kept for the record)
 
@@ -155,20 +157,21 @@ Notes:
 
 ### Themes (added)
 
-A **Settings** panel opens from the gear icon in the header. It holds a theme picker and the Large text toggle.
+A **Settings** panel opens from the gear icon in the header. It holds a theme picker (radio buttons with swatches, in two columns) and the Large text and Compact mode toggles.
 Implementation: CSS custom properties on `:root`, overridden by `[data-theme="..."]` on `<html>`. The choice is saved in `localStorage`.
-The first visit follows `prefers-color-scheme`. Changing the theme is announced in the live region.
+The first visit uses High contrast, or Dark when the device is set to dark (`prefers-color-scheme`). Changing the theme is announced in the live region.
 Every theme must pass WCAG AA (4.5:1 text, 3:1 UI components and focus ring) **before it ships**. Check each with a contrast checker.
 
 | Theme | Intent |
 |---|---|
-| **Parchment** (default) | Since 2026-11-25: white page, cream cards (`#fffaf0`), light brown header and bar (`#ecd3ad`), brown primary (`#7a4219`). |
+| **Parchment** (the default until 2026-12-08) | Since 2026-11-25: white page, cream cards (`#fffaf0`), light brown header and bar (`#ecd3ad`), brown primary (`#7a4219`). |
 | **Volcanic** | The original slide palette above: warm paper background, crimson primary. |
-| **Dark** | Dark warm-gray background, light text, brighter crimson. For low-light tables. |
-| **High contrast** | Pure black on white (and a white-on-black variant), thick borders, no tinted fills. For low vision. |
+| **Dark** | Since 2026-12-08 the opposite of High contrast: white text and a white primary on neutral dark gray. For low-light tables. |
+| **High contrast** (default since 2026-12-08) | Pure black on white, thick borders, no tinted fills. For low vision. |
 | **Forest** | Same layout with a green primary for people who dislike red. Keeps text and error colors distinct. |
 | **Arcane** | Deep blue or indigo primary on a cool light background, a "wizard" feel. |
 | **Large text** (toggle, not a theme) | Raises the base font size to about 125%. Works with any theme. |
+| **Compact mode** (toggle, not a theme, added 2026-12-08) | Less space between things, and the lists on every card side by side when there is room (same reading order). In a wide card Combat has three columns (health; attacks and powers; conditions, resources and rests) and Spellcasting keeps the slots and last roll beside the spells. Text keeps its size; buttons are 36px tall. Works with any theme and with Large text. |
 
 Rules for all themes:
 - Error, warning and success keep a text label or icon in every theme. Color is never the only signal.

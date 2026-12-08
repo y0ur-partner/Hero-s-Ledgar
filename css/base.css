@@ -26,7 +26,7 @@
 }
 
 :root {
-  /* Colors: the Parchment theme (default): white page, cream cards, light brown bars, brown primary.
+  /* Colors: the Parchment theme, which the other themes override (the default theme is High contrast): white page, cream cards, light brown bars, brown primary.
      The team style guide's original red palette is now the Volcanic theme (themes.css). */
   --color-bg: #ffffff;
   --color-surface: #fffaf0;

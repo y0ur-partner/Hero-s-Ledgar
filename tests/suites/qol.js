@@ -28,14 +28,19 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     document.documentElement.setAttribute('data-theme', 'parchment'); await tick();
     ok(bg() === 'rgb(255, 255, 255)', 'Parchment page background is white: ' + bg());
     ok(getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim() === '#fffaf0', 'Parchment cards are cream');
-    ok([...document.querySelectorAll('#theme-list input')].map((i) => i.value).join() === 'parchment,dark,contrast,volcanic,forest,arcane', 'theme order: Volcanic above Forest');
+    ok([...document.querySelectorAll('#theme-list input')].map((i) => i.value).join() === 'contrast,dark,parchment,volcanic,forest,arcane', 'theme order: High contrast, Dark, then the colored themes');
     ok(getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() === '#7a4219', 'Parchment primary is brown');
     await click('#settings-btn');
     ok(!!$('#theme-volcanic') && /Volcanic/.test($('label[for="theme-volcanic"]').textContent), 'Volcanic is in the theme list');
+    const spot = (id) => $(`#theme-${id}`).closest('.choice').getBoundingClientRect();
+    ok(spot('contrast').top === spot('dark').top && spot('dark').left > spot('contrast').left && spot('parchment').top > spot('dark').top && $('label[for="theme-contrast"]').offsetHeight === $('label[for="theme-dark"]').offsetHeight, 'themes in two columns, each on one line');
+    ok(/High contrast \(default\)/.test($('label[for="theme-contrast"]').textContent) && document.querySelectorAll('#theme-list .muted').length === 1, 'High contrast is marked as the default, in words');
     await click('#theme-volcanic');
     ok(document.documentElement.dataset.theme === 'volcanic' && bg() === 'rgb(250, 247, 242)'
       && getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() === '#9b1c1c', 'Volcanic has the old crimson palette');
     ok(/Volcanic theme on/.test($('#settings-live').textContent), 'theme change announced');
+    await click('#theme-dark');
+    ok(getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() === '#ffffff', 'Dark has a white primary');
     await click('#theme-parchment'); await click('#close-settings');
 
     // ---------- Back to hub ----------

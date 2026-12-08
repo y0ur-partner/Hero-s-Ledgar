@@ -27,6 +27,8 @@ reorder cards. The visual order is also the screen-reader reading order.
 - **Combat:** AC, hit points (damage, heal, temporary HP, undo), death saves, short and long rests,
   initiative roll, attacks (roll to hit and damage, split by damage type, critical hits),
   limited-use resources (Rage, Ki, Second Wind...), conditions and exhaustion.
+- **Class powers as buttons:** Rage, Second Wind, Divine Smite, Stunning Strike, Arcane Recovery, Metamagic and more
+  spend their use and do the math. Indomitable and similar powers appear after the roll they can change.
 - **Click to roll** every check, save and skill. Advantage and disadvantage for the next d20 roll.
   Conditions, exhaustion and a heavy load change the rolls for you, and can be ignored for one roll.
 - **Spellcasting:** every SRD spell from cantrips to 9th level (full SRD text), spell slots,
@@ -38,7 +40,7 @@ reorder cards. The visual order is also the screen-reader reading order.
 
 **For every player**
 - Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `ACCESSIBILITY.md`).
-- 6 themes (Parchment, Volcanic, Dark, High contrast, Forest, Arcane) and Large text.
+- 6 themes (High contrast by default, Dark, Parchment, Volcanic, Forest, Arcane), Large text and Compact mode.
 - Works offline after one visit, and can be installed on a phone or tablet.
 - Everything is saved in the browser. Nothing is sent anywhere.
 
@@ -78,7 +80,7 @@ css/
   cards.css                  Card shell + shared content patterns (stat tiles, tables, lists)
   components.css             Combat, tabs, equipment, dialogs, dice, spells, choices, practice panel
   quick-page.css             Quick Page overlay
-  themes.css                 Volcanic, Dark, High contrast, Forest and Arcane themes + Large text
+  themes.css                 Volcanic, Dark, High contrast, Forest and Arcane themes + Large text, Compact mode
 js/
   registry.js                window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
   dialog.js                  WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
@@ -99,6 +101,7 @@ js/
   spell-picker.js            Choosing spells (New character, Level Up, Change spells)
   spell-cast.js              Casting a spell, concentration
   class-choices.js           Choice pickers: Features card section, Level Up step, New character
+  powers.js                  Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
   practice.js                Guided practice: practice character (never saved), guide panel, checked tasks
   cards/                     One file per card module
     combat.js  abilities.js  skills.js  spellcasting.js
@@ -106,7 +109,7 @@ js/
   hub.js                     Hub screen: renders cards, collapse/expand, Edit layout (Up/Down), Full width
   router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/help; moves focus on navigation
   quick-page.js              Quick Page overlay: open/close, keys 1–7, focus in/out, Escape
-  settings.js                Settings dialog: theme, Large text, header stats
+  settings.js                Settings dialog: theme, Large text, Compact mode, header stats
   actions/roll.js            Roll button: dice roller dialog
   actions/level-up.js        Level Up wizard
   actions/new-character.js   New character wizard

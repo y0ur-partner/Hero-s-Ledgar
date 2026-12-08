@@ -5,6 +5,21 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Class powers as buttons, Compact mode, and a new default theme',
+    items: [
+      'High contrast is now the default theme. If you already chose a theme, you keep it. Parchment is in Settings with the other colored themes.',
+      'The Dark theme uses white instead of red for its buttons and highlights.',
+      'Brutal Critical (Barbarian 9, 13 and 17) and the Half-Orc’s Savage Attacks: a critical hit with a melee weapon now rolls the extra weapon dice for you.',
+      'Rage: Start rage adds your rage damage and gives advantage on Strength checks and saves until you end it, rest or drop to 0 hit points. Frenzy, Reckless Attack and Relentless Rage have buttons too.',
+      'Healing powers roll and heal you: Second Wind, Wholeness of Body, Survivor, and Lay on Hands on yourself.',
+      'New “Class powers” list on the Combat card, with the cost and save DC of each: Divine Smite, Sacred Weapon, Channel Divinity, ki powers, Cutting Words, Metamagic and more.',
+      'Get spell slots back with Arcane Recovery and Natural Recovery, and turn sorcery points into spell slots or slots into points.',
+      'After a check or save, Indomitable, Diamond Soul, Dark One’s Own Luck, Peerless Skill and Stroke of Luck appear under “Last roll” when you can use them.',
+      'Compact mode (Settings): information closer together on every card. Spells, items, features, skills and powers sit side by side when there is room. On a wide screen, Combat has three columns, and your spell slots and last roll stay beside your spells. Text stays the same size.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Conditions change your rolls',
     items: [
       'Conditions, exhaustion, a heavy load (encumbrance variant) and armor you aren’t trained in now change your d20 rolls for you: attacks, checks, saves, initiative, spell attacks and death saves. The result says why, for example “disadvantage, from Poisoned”.',

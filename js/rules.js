@@ -101,7 +101,7 @@
   const ALL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   /**
    * What changes your d20 rolls right now: [{ name, text, attack, check, saveDis, saveFail, abilities }].
-   * abilities: only rolls that use one of these (missing = every roll).
+   * abilities: only rolls that use one of these (missing = every roll). melee: only melee attacks.
    */
   function rollSources(conditions, exhaustion, heavyLoad, untrained) {
     const list = CONDITIONS.filter((c) => c.rolls && conditions.includes(c.id)).map((c) => ({ name: c.name, ...c.rolls }));
@@ -113,10 +113,10 @@
     return list;
   }
   /** The sources that touch one roll. kind: 'attack' | 'check' | 'save' -> { adv: [names], dis: [names], fail: [names] }. */
-  function rollEffects(sources, kind, ability) {
-    const on = sources.filter((s) => !s.abilities || s.abilities.includes(ability));
+  function rollEffects(sources, kind, ability, melee) {
+    const on = sources.filter((s) => (!s.abilities || s.abilities.includes(ability)) && (!s.melee || melee));
     const names = (test) => on.filter(test).map((s) => s.name);
-    if (kind === 'save') return { adv: [], dis: names((s) => (s.saveDis || []).includes(ability)), fail: names((s) => (s.saveFail || []).includes(ability)) };
+    if (kind === 'save') return { adv: names((s) => (s.saveAdv || []).includes(ability)), dis: names((s) => (s.saveDis || []).includes(ability)), fail: names((s) => (s.saveFail || []).includes(ability)) };
     return { adv: names((s) => s[kind] === 'adv'), dis: names((s) => s[kind] === 'dis'), fail: [] };
   }
 
@@ -302,8 +302,42 @@
     // Conditions, exhaustion, a heavy load and armor you aren't proficient with change your d20 rolls.
     const conditions = (raw.combat.conditions || []).filter((id) => CONDITIONS.some((c) => c.id === id));
     const exhaustion = Math.max(0, Math.min(6, raw.combat.exhaustion || 0));
-    const sources = rollSources(conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
+    // Powers that are switched on (js/powers.js): rage, reckless attack, sacred weapon.
+    const on = raw.combat.active || {};
+    const heavyArmor = !!armorItem && armorItem.armor.addDex === false;
+    const raging = !!(on.rage && cd && cd.rageFrom && level >= cd.rageFrom);
+    const rageHelps = raging && !heavyArmor; // no benefits in heavy armor
+    const reckless = !!(on.reckless && cd && cd.recklessFrom && level >= cd.recklessFrom);
+    const sacred = on.sacred && sub && sub.sacredWeapon && level >= sub.sacredWeapon ? on.sacred : null; // the weapon's attack id
+    const mindless = raging && sub && sub.mindlessRage && level >= sub.mindlessRage;
+    const rageDamage = rageHelps ? Number(((cd.track || {})['Rage damage'] || [])[level - 1]) || 0 : 0;
+    const active = [];
+    if (raging) {
+      active.push({ id: 'rage', name: on.frenzy ? 'Raging (frenzy)' : 'Raging', text: `${rageHelps
+        ? `+${rageDamage} damage with Strength melee weapon attacks, advantage on Strength checks and saves (both added for you), and resistance to bludgeoning, piercing and slashing damage (halve it yourself)`
+        : 'no benefits while you wear heavy armor'}. No spells or concentration.${mindless ? ' You can’t be charmed or frightened.' : ''}${on.frenzy ? ' One melee weapon attack as a bonus action each turn after the first.' : ''}` });
+    }
+    if (reckless) active.push({ id: 'reckless', name: 'Reckless Attack', text: 'advantage on your Strength melee weapon attacks this turn; attacks against you have advantage until your next turn.' });
+    const sources = rollSources(mindless ? conditions.filter((c) => c !== 'frightened') : conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
       lacks.length ? `Not proficient with ${lacks.join(' or ')}` : '');
+    if (rageHelps) sources.push({ name: 'Rage', check: 'adv', saveAdv: ['str'], abilities: ['str'], text: 'advantage on Strength checks and Strength saves' });
+    if (reckless) sources.push({ name: 'Reckless Attack', attack: 'adv', abilities: ['str'], melee: true, text: 'advantage on Strength melee weapon attacks' });
+    // Indomitable Might (Barbarian 18): a Strength check total is at least the Strength score.
+    const minStr = cd && cd.indomitableMight && level >= cd.indomitableMight ? scores.str : 0;
+    abilities.forEach((a) => { if (a.key === 'str') a.minTotal = minStr; });
+    skills.forEach((s) => { if (s.ability === 'str') s.minTotal = minStr; });
+    // Extra weapon dice on a melee critical hit: Brutal Critical (Barbarian), Savage Attacks (Half-Orc).
+    const atStep = (steps) => steps.reduce((n, [l, v]) => (level >= l ? v : n), 0);
+    const critDice = [cd && cd.critDice, raceDef && raceDef.critDice].filter(Boolean)
+      .map((x) => ({ name: x.name, dice: atStep(x.steps) })).filter((x) => x.dice > 0);
+    const critExtra = critDice.reduce((n, x) => n + x.dice, 0);
+    /** Rage damage, Sacred Weapon and extra critical dice for one weapon attack. */
+    const boosts = (id, strength, melee) => {
+      const holy = sacred === id ? Math.max(1, mods.cha) : 0;
+      const rage = melee && strength ? rageDamage : 0;
+      return { hit: holy, damage: rage, part: melee && critExtra ? { critExtra } : {}, critFrom: melee ? critDice : [],
+        notes: [rage && `Rage +${rage} damage`, holy && `Sacred Weapon +${holy} to hit`].filter(Boolean) };
+    };
     abilities.forEach((a) => { a.checkEffects = rollEffects(sources, 'check', a.key); a.saveEffects = rollEffects(sources, 'save', a.key); });
     skills.forEach((s) => { s.effects = rollEffects(sources, 'check', s.ability); });
 
@@ -313,11 +347,14 @@
     const lightMelee = equippedWeapons.map(weaponOf).filter((w) => w && w.kind === 'melee' && w.props.includes('light'));
     const twoWeapons = lightMelee.length >= 2; // Two-weapon fighting: a bonus-action attack with the other light weapon
     /** Finesse uses the better of Strength and Dexterity. */
-    const attackEffects = (ability) => rollEffects(sources, 'attack', ability === 'finesse' ? (mods.dex > mods.str ? 'dex' : 'str') : ability);
+    const usedAbility = (ability) => (ability === 'finesse' ? (mods.dex > mods.str ? 'dex' : 'str') : ability);
+    const attackEffects = (ability, melee) => rollEffects(sources, 'attack', usedAbility(ability), melee);
     function weaponRows(a, w) {
       const finesse = w.props.includes('finesse');
       const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
-      const effects = attackEffects(finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str');
+      const ability = finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str';
+      const effects = attackEffects(ability, w.kind === 'melee');
+      const boost = boosts(a.id, usedAbility(ability) === 'str', w.kind === 'melee');
       // Small creatures have disadvantage with heavy weapons, whatever else is going on.
       const always = w.props.includes('heavy') && raceDef && raceDef.small ? 'a heavy weapon (Small creature)' : '';
       const prof = a.proficient !== false && knowsWeapon(w);
@@ -333,25 +370,25 @@
       const dueling = melee && !twoHanded && hasStyle('Dueling') && equippedWeapons.length <= 1;
       const gwf = melee && hasStyle('Great Weapon Fighting');
       const range = !melee ? `${w.range} ft` : w.props.includes('thrown') ? `reach 5 ft or thrown ${w.range} ft` : w.props.includes('reach') ? 'reach 10 ft' : undefined;
-      const toHit = mod + (prof ? pb : 0) + b('toHit') + (archery ? 2 : 0);
+      const toHit = mod + (prof ? pb : 0) + b('toHit') + (archery ? 2 : 0) + boost.hit;
       const rest = a.damage.slice(1).map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
       const first = a.damage[0] || { dice: w.dice, type: w.type };
       // Paladin 11, Improved Divine Smite: every melee weapon hit deals an extra 1d8 radiant.
       const smite = melee && cd && cd.meleeDamage && level >= cd.meleeDamage.level ? cd.meleeDamage : null;
       if (smite) rest.push({ dice: smite.dice, bonus: 0, type: smite.type });
       if (smite) notes.push(`${smite.name}: +${smite.dice} ${smite.type}`);
-      const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s'].filter(Boolean);
+      const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes].filter(Boolean);
       const rows = [{
-        id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range,
-        damage: [{ dice: first.dice, bonus: mod + b('damage') + (dueling ? 2 : 0), type: first.type, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
+        id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range, critFrom: boost.critFrom,
+        damage: [{ dice: first.dice, bonus: mod + b('damage') + (dueling ? 2 : 0) + boost.damage, type: first.type, ...boost.part, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
         note: [...style, ...notes].join('. '),
       }];
       // Versatile: a second row for the two-handed damage (not while holding a shield).
       if (melee && w.versatile && !shieldOn) {
         rows.push({
-          id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, effects, disadvantage: always, range,
-          damage: [{ dice: w.versatile, bonus: mod + b('damage'), type: first.type, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
-          note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
+          id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
+          damage: [{ dice: w.versatile, bonus: mod + b('damage') + boost.damage, type: first.type, ...boost.part, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
+          note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes, `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
         });
       }
       // Two-weapon fighting: the bonus-action attack adds no ability modifier to damage (unless it is
@@ -359,9 +396,9 @@
       if (melee && twoWeapons && w.props.includes('light')) {
         const twf = hasStyle('Two-Weapon Fighting');
         rows.push({
-          id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, effects, disadvantage: always, range,
-          damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + b('damage'), type: first.type }, ...rest],
-          note: twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative',
+          id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
+          damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + b('damage') + boost.damage, type: first.type, ...boost.part }, ...rest],
+          note: (boost.notes.length ? `${boost.notes.join('. ')}. ` : '') + (twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative'),
         });
       }
       return rows;
@@ -384,7 +421,7 @@
           const mod = Math.max(mods.str, mods.dex);
           const die = level >= 17 ? 'd10' : level >= 11 ? 'd8' : level >= 5 ? 'd6' : 'd4';
           return {
-            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), effects: attackEffects('finesse'), note: 'Martial Arts',
+            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), effects: attackEffects('finesse', true), note: 'Martial Arts',
             damage: [{ dice: `1${die}`, bonus: mod, type: 'bludgeoning' }],
           };
         }
@@ -398,18 +435,32 @@
         if (w) return weaponRows(a, w);
         // Not an SRD weapon: finesse uses the better of Str and Dex.
         const mod = a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability];
+        const boost = boosts(a.id, usedAbility(a.ability) === 'str', !a.range);
         return {
           id: a.id,
           name: a.name,
-          effects: attackEffects(a.ability),
+          effects: attackEffects(a.ability, !a.range),
+          critFrom: boost.critFrom,
           // Archery: +2 to hit with ranged weapons (attacks with a range are bows and crossbows).
-          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + (a.range && hasStyle('Archery') ? 2 : 0),
+          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + (a.range && hasStyle('Archery') ? 2 : 0) + boost.hit,
           // The ability modifier and item damage bonus go on the FIRST part only.
-          damage: a.damage.map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') : 0, type: p.type })),
+          damage: a.damage.map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') + boost.damage : 0, type: p.type, ...(i === 0 ? boost.part : {}) })),
           range: a.range,
-          note: a.note,
+          note: [...boost.notes, a.note].filter(Boolean).join('. '),
         };
       });
+    if (sacred && equippedWeapons.length) {
+      const held = attacks.find((a) => a.id === sacred);
+      if (held) active.push({ id: 'sacred', name: 'Sacred Weapon', text: `${held.name}: +${Math.max(1, mods.cha)} to hit (added for you), counts as magical, sheds bright light.` });
+    }
+    // Extra damage you can add to one weapon hit per turn, rolled on its own like Sneak Attack.
+    if (equippedWeapons.length) {
+      const strike = sub && sub.strike ? atStep(sub.strike.steps) : 0;
+      if (strike) attacks.push({ id: 'divine-strike', name: sub.strike.name, toHit: null, note: 'once on each of your turns, when a weapon attack hits', damage: [{ dice: `${strike}${sub.strike.die}`, bonus: 0, type: sub.strike.type }] });
+      if (((choices.picked || {}).huntersPrey || []).includes('colossus-slayer')) {
+        attacks.push({ id: 'colossus-slayer', name: 'Colossus Slayer', toHit: null, note: 'once per turn, when a weapon hits a creature below its hit point maximum', damage: [{ dice: '1d8', bonus: 0, type: 'same type as the weapon' }] });
+      }
+    }
 
     // Spellcasting. Slot totals, cantrips known, spells known and the prepared count come from
     // the class table at this level (js/data/classes.js); the saved character only keeps which
@@ -437,9 +488,15 @@
         : (sc.ability || (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || 'cha');
       const mod = mods[ability];
       const usedAt = (n) => ((sc.slots || []).find((x) => x.level === n) || {}).used || 0;
+      // Flexible Casting (Sorcerer): slots made from sorcery points, up to 5th level, gone after a long rest.
+      const extraAt = (n) => (cd.flexibleCasting && n <= 5 ? Math.max(0, Math.min(9, Math.floor(Number(((sc.slots || []).find((x) => x.level === n) || {}).extra) || 0))) : 0);
+      const totalsWithExtra = (list) => {
+        const all = cd.flexibleCasting ? [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => list.find((t) => t.level === n) || { level: n, total: 0 }) : list;
+        return all.map((t) => ({ ...t, extra: extraAt(t.level), total: t.total + extraAt(t.level) })).filter((t) => t.total > 0);
+      };
       const totals = castsNow ? WASD.slotTotals(raw.identity.className, level) : null;
       const slots = totals
-        ? totals.filter((t) => t.total > 0).map((t) => ({ level: t.level, total: t.total, used: Math.min(t.total, usedAt(t.level)), pact: !!t.pact }))
+        ? totalsWithExtra(totals).map((t) => ({ level: t.level, total: t.total, extra: t.extra, used: Math.min(t.total, usedAt(t.level)), pact: !!t.pact }))
         : (sc.slots || []);
       const i = Math.min(level, WASD.CLASS_MAX_LEVEL || 20) - 1;
       // The character's spells with their SRD details. Subclass spells that are always prepared
@@ -490,7 +547,7 @@
         spellBonus: choices.agonizing ? { 'Eldritch Blast': { bonus: mods.cha, from: 'Agonizing Blast' } } : {},
         // Signature Spells (Wizard 20) are always prepared and don't count.
         preparedCount: spells.filter((x) => !x.always && !x.signature && x.level > 0 && x.prepared).length,
-        maxSpellLevel: slots.reduce((m, x) => (x.total > 0 ? Math.max(m, x.level) : m), 0),
+        maxSpellLevel: slots.reduce((m, x) => (x.total - (x.extra || 0) > 0 ? Math.max(m, x.level) : m), 0),
         type: ct ? ct.type : null,                                    // 'full' | 'half' | 'pact'
         cantripsKnown: ct && ct.cantrips ? ct.cantrips[i] : null,
         spellsKnown: ct && ct.known ? ct.known[i] : null,             // Bard, Ranger, Sorcerer, Warlock
@@ -518,7 +575,9 @@
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       const recharge = d.recharge === 'short' || (d.shortFrom && level >= d.shortFrom) ? 'short' : 'long';
-      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, note: d.note || '' };
+      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge,
+        shortRegain: d.shortRegain && level >= d.shortRegain.level ? d.shortRegain.amount : 0,
+        note: d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][level - 1]}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
       .concat(((spellcasting || {}).spells || []).filter((x) => x.limit).map((x) => ({
         id: x.limit.id, name: `${x.name} (${x.source})`, max: 1, used: x.limit.used ? 1 : 0, left: x.limit.used ? 0 : 1,
@@ -529,8 +588,7 @@
     const sb = cd && cd.speedBonus;
     let classSpeed = 0;
     if (sb) {
-      const heavy = !!armorItem && armorItem.armor.addDex === false;
-      if ((sb.needs === 'noArmor' && !armorItem && !shieldOn) || (sb.needs === 'noHeavyArmor' && !heavy)) {
+      if ((sb.needs === 'noArmor' && !armorItem && !shieldOn) || (sb.needs === 'noHeavyArmor' && !heavyArmor)) {
         classSpeed = sb.values[Math.min(level, sb.values.length) - 1] || 0;
       }
     }
@@ -558,7 +616,8 @@
         armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
         hp: { ...raw.combat.hp },
         initiative: mods.dex + half('dex'), // initiative is a Dexterity check
-        initiativeEffects: rollEffects(sources, 'check', 'dex'),
+        // Feral Instinct (Barbarian 7): advantage on initiative.
+        initiativeEffects: (() => { const e = rollEffects(sources, 'check', 'dex'); return cd && cd.feralInstinct && level >= cd.feralInstinct ? { ...e, adv: [...e.adv, 'Feral Instinct'] } : e; })(),
         deathSaveEffects: rollEffects(sources, 'save', 'death'),
         rollSources: sources, // what changes your d20 rolls now: [{ name, text, ... }]
         speed: speed.speed,
@@ -569,6 +628,8 @@
         deathSaves: { successes: ds.successes || 0, failures: ds.failures || 0 },
         conditions,
         exhaustion,
+        active,      // powers switched on: [{ id, name, text }]
+        raging,
         critOn, // a d20 roll to hit of this or higher is a critical hit
         inspiration: !!raw.combat.inspiration, // the DM's Inspiration (you have it or you don't)
         resources, // [{ id, name, max, used, left, pool, unit, recharge: 'short'|'long', note }]

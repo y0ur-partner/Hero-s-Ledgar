@@ -32,25 +32,27 @@
   /**
    * parts: [{ dice:'1d6', bonus:3, type:'piercing' }, ...]
    * returns: [{ type, dice, bonus, rolls:[4], total:7 }, ...]  (one entry per damage type)
-   * With { crit: true }, '1d6' is rolled as 2d6 and `dice` says '2d6'.
+   * With { crit: true }, '1d6' is rolled as 2d6 and `dice` says '2d6'. A part's critExtra adds that many
+   * more dice on a critical hit (Brutal Critical, Savage Attacks): 1d12 with critExtra 1 is 3d12.
    */
   function rollParts(parts, opts) {
     const times = opts && opts.crit ? 2 : 1;
     return parts.map((p) => {
       const { count, sides } = parse(p.dice);
-      let rolls = (p.rerollLow ? WASD.dice.roll : roll)(count * times, sides); // WASD.dice.roll so tests can set the dice
+      const n = count * times + (times > 1 ? p.critExtra || 0 : 0);
+      let rolls = (p.rerollLow || p.critExtra ? WASD.dice.roll : roll)(n, sides); // WASD.dice.roll so tests can set the dice
       const bonus = p.bonus || 0;
       // Great Weapon Fighting (2014): reroll each 1 or 2 once and use the new roll.
       const rerolls = [];
       if (p.rerollLow) {
         rolls = rolls.map((r) => {
           if (r > 2) return r;
-          const n = WASD.dice.roll(1, sides)[0];
-          rerolls.push({ from: r, to: n });
-          return n;
+          const now = WASD.dice.roll(1, sides)[0];
+          rerolls.push({ from: r, to: now });
+          return now;
         });
       }
-      return { type: p.type, dice: `${count * times}d${sides}`, bonus, rolls, rerolls, total: sum(rolls) + bonus };
+      return { type: p.type, dice: `${n}d${sides}`, bonus, rolls, rerolls, total: sum(rolls) + bonus };
     });
   }
 

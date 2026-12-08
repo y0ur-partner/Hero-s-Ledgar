@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <meta name="theme-color" content="#ecd3ad">
+  <meta name="theme-color" content="#eeeeee">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Hero's Ledger">
   <link rel="stylesheet" href="css/base.css">
@@ -19,16 +19,17 @@
   <link rel="stylesheet" href="css/themes.css">
   <script>
     /* Apply the saved theme before the page is drawn (no flash). First visit:
-       follow the device's "more contrast" or "dark" setting. See js/settings.js. */
+       High contrast, or Dark if the device is set to dark. See js/settings.js. */
     (function () {
       var s = {};
       try { s = JSON.parse(localStorage.getItem('wasd.settings.v1')) || {}; } catch (e) {}
       var mq = function (q) { return window.matchMedia && window.matchMedia(q).matches; };
       var known = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane'];
       var theme = known.indexOf(s.theme) >= 0 ? s.theme
-        : mq('(prefers-contrast: more)') ? 'contrast' : mq('(prefers-color-scheme: dark)') ? 'dark' : 'parchment';
+        : mq('(prefers-color-scheme: dark)') && !mq('(prefers-contrast: more)') ? 'dark' : 'contrast';
       document.documentElement.setAttribute('data-theme', theme);
       if (s.largeText) document.documentElement.setAttribute('data-text', 'large');
+      if (s.compact) document.documentElement.setAttribute('data-density', 'compact');
     })();
   </script>
 </head>
@@ -179,12 +180,17 @@
       <h2 id="settings-title">Settings</h2>
       <fieldset class="choices">
         <legend>Color theme</legend>
-        <div id="theme-list"></div>
+        <div id="theme-list" class="theme-list"></div>
       </fieldset>
       <div class="choice">
         <input type="checkbox" id="large-text">
         <label for="large-text"><strong>Large text</strong>
           <span class="choice__desc">Makes all text and controls 25% bigger.</span></label>
+      </div>
+      <div class="choice">
+        <input type="checkbox" id="compact-mode">
+        <label for="compact-mode"><strong>Compact mode</strong>
+          <span class="choice__desc">Puts information closer together, with more columns on wide screens. Text stays the same size.</span></label>
       </div>
       <fieldset class="choices">
         <legend>Header stats</legend>
@@ -218,6 +224,7 @@
   <script src="js/spell-picker.js"></script>
   <script src="js/spell-cast.js"></script>
   <script src="js/class-choices.js"></script>
+  <script src="js/powers.js"></script>
   <script src="js/practice.js"></script>
 
   <script src="js/cards/combat.js"></script>

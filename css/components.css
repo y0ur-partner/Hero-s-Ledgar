@@ -232,7 +232,11 @@
 .combat-layout { container-type: inline-size; }
 .combat-cols { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--space-4); }
 @container (min-width: 40rem) {
-  .combat-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* Left: health, then resources and rests. Right: attacks, powers, conditions. The second row takes
+     any spare height, so there is no gap above the resources. */
+  .combat-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
+  .combat-right { grid-area: 1 / 2 / span 2; }
+  .combat-rest { grid-area: 2 / 1; }
 }
 .card-view-body:has(.combat-layout) { max-width: 72rem; }
 
@@ -265,7 +269,7 @@
 .character-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
 .character-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
   padding: var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
-.character-row__info { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 12rem; }
+.character-row__info { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; flex: 1 1 12rem; }
 .character-row .item-row__buttons { flex-wrap: wrap; }
 
 /* ---- Help page: What's new ---- */
@@ -291,6 +295,7 @@
 .spell-facts dt { font-weight: 700; }
 .spell-facts dd { margin: 0; }
 .spell-row__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.spell-layout { container-type: inline-size; } /* Compact mode: two columns in a wide card (themes.css) */
 .concentration { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
 /* ---- Condensed conditions ---- */
@@ -309,6 +314,9 @@
 .resource-row__info { flex: 1 1 12rem; }
 .resource-row__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .input--narrow { width: 5rem; }
+
+/* What is switched on now (rage, sacred weapon...) */
+.active-powers .plain-list { margin-bottom: 0; }
 
 /* Multi-line text (Edit details) */
 textarea.input { min-height: 0; height: auto; resize: vertical; font: inherit; line-height: 1.5; }

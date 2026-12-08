@@ -1,5 +1,5 @@
 /*
- * themes.css: color themes and the Large text setting.
+ * themes.css: color themes, the Large text setting and Compact mode.
  *
  * Each theme only overrides the color tokens from base.css. The theme is set
  * on <html data-theme="..."> by the small script in index.html's <head>
@@ -10,7 +10,7 @@
  * icons and the focus ring, on every background the UI uses.
  */
 
-/* Parchment (default): white page, cream cards, light brown header and bar, brown primary. Values live in base.css :root. */
+/* Parchment: white page, cream cards, light brown header and bar, brown primary. Values live in base.css :root. */
 
 /* Volcanic: the team style guide's original palette, warm paper with a crimson primary. */
 :root[data-theme="volcanic"] {
@@ -30,26 +30,26 @@
   --color-warning: #92400e;
 }
 
-/* Dark: warm dark gray, light text, soft coral primary. For low-light tables. */
+/* Dark: the opposite of High contrast, white on neutral dark gray with a white primary. For low-light tables. */
 :root[data-theme="dark"] {
   color-scheme: dark; /* dark scrollbars and form controls */
-  --color-bg: #1b1815;
-  --color-surface: #262220;
-  --color-text: #f4efe9;
-  --color-muted: #cbc2b8;
-  --color-border: #8f857a;
-  --color-accent: #ff9b8f;
-  --color-accent-hover: #ffb8ae;
-  --color-accent-soft: #3b2623;
-  --color-tile: #4a2c28;
-  --color-on-accent: #1b1815;
+  --color-bg: #161616;
+  --color-surface: #212121;
+  --color-text: #ffffff;
+  --color-muted: #cccccc;
+  --color-border: #949494;
+  --color-accent: #ffffff;
+  --color-accent-hover: #d6d6d6;
+  --color-accent-soft: #2e2e2e;
+  --color-tile: #404040;
+  --color-on-accent: #000000;
   --color-focus: #8ab4ff;
   --color-success: #7dd99a;
   --color-error: #ffb4a8;
   --color-warning: #f6c177;
 }
 
-/* High contrast: black on white, thick borders, no tinted fills. For low vision. */
+/* High contrast (default): black on white, thick borders, no tinted fills. For low vision. */
 :root[data-theme="contrast"] {
   --color-bg: #ffffff;
   --color-surface: #ffffff;
@@ -101,6 +101,99 @@
 /* Large text: everything is sized in rem, so one change scales the whole app. Works with any theme. */
 :root[data-text="large"] { font-size: 125%; }
 
+/* Compact mode: less space between things and more columns on wide screens. Text keeps its size.
+   Buttons stay 36px tall (WCAG 2.2 AA asks for 24). Works with any theme and with Large text. */
+:root[data-density="compact"] {
+  --space-1: 0.1875rem;
+  --space-2: 0.375rem;
+  --space-3: 0.5rem;
+  --space-4: 0.875rem;
+  --radius: 0.5rem;
+  --target-min: 2.25rem;
+}
+[data-density="compact"] body { line-height: 1.35; }
+[data-density="compact"] h1 { font-size: 1.375rem; }
+[data-density="compact"] h2 { font-size: 1.125rem; }
+[data-density="compact"] .card__icon { width: 2rem; height: 2rem; }
+[data-density="compact"] .stat--big dd:first-of-type { font-size: 1.5rem; }
+[data-density="compact"] .mode-option,
+[data-density="compact"] .choice--inline,
+[data-density="compact"] .condition-all summary { min-height: 2.25rem; }
+[data-density="compact"] .btn--action { min-height: 2.75rem; }
+[data-density="compact"] .card__open > a { display: inline-flex; align-items: center; min-height: var(--target-min); } /* tighter lines alone make it under 24px */
+/* Lists on every card: as many columns as fit, one in a narrow card or on a phone. They fill row by row,
+   so the reading and Tab order is the order on screen. --col is the narrowest a column can get. */
+[data-density="compact"] :is(.card__body, .card-view-body) :is(.skill-list, .spell-list, .item-list, .coin-list, .attack-list, .resource-list, .pair-list, .plain-list--spaced, .choice-groups, .item-groups),
+[data-density="compact"] .character-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--col, 20rem)), 1fr));
+  gap: var(--space-2) var(--space-4);
+  align-items: start;
+}
+[data-density="compact"] :is(.card__body, .card-view-body) :is(.skill-list, .item-list) { row-gap: 0; align-items: stretch; } /* rows with a line under them */
+[data-density="compact"] :is(.skill-list, .spell-list) { --col: 19rem; }
+[data-density="compact"] :is(.item-list, .attack-list, .character-list) { --col: 26rem; }
+[data-density="compact"] .item-groups { --col: 22rem; }
+[data-density="compact"] :is(.resource-list, .plain-list--spaced, .choice-groups) { --col: 24rem; }
+[data-density="compact"] .coin-list { --col: 14rem; }
+[data-density="compact"] .pair-list { --col: 16rem; }
+[data-density="compact"] .skill-row { align-items: center; }
+[data-density="compact"] :is(.card__body, .card-view-body) :is(.plain-list--spaced, .choice-groups) { column-gap: 2rem; } /* room for the bullets */
+[data-density="compact"] :is(.card__body, .card-view-body) .plain-list--spaced > li { margin-top: 0; }
+[data-density="compact"] .choice-groups > li { margin-top: 0; border-top: 0.0625rem solid var(--color-border); }
+/* A spell: name and Cast, then its facts and "About" on one line if they fit. */
+[data-density="compact"] .card__body .spell-row,
+[data-density="compact"] .card-view-body .spell-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding-block: var(--space-1); }
+[data-density="compact"] .spell-row__head { flex: 1 0 100%; flex-wrap: nowrap; }
+[data-density="compact"] .spell-row > p { margin: 0; }
+[data-density="compact"] .spell-row > .hint { flex-basis: 100%; }
+[data-density="compact"] .spell-row > .spell-details[open] { flex-basis: 100%; }
+/* Wide cards: tiles, tables and sentences stop growing, so what belongs together stays together. */
+[data-density="compact"] :is(.card__body, .card-view-body) .stat-list:not(.stat-list--two, .stat-list--three) { max-width: 44rem; }
+[data-density="compact"] :is(.card__body, .card-view-body) .data-table { max-width: 44rem; }
+[data-density="compact"] :is(.card__body, .card-view-body) p:not(.card__open) { max-width: 48rem; }
+[data-density="compact"] .zone-content { max-width: 110rem; }
+[data-density="compact"] .card-view-body,
+[data-density="compact"] .card-view-body:has(.combat-layout) { max-width: none; }
+/* Combat in a wide card: staying alive | attacks and powers | conditions, resources and rests. */
+@container (min-width: 84rem) {
+  [data-density="compact"] .combat-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+  [data-density="compact"] .combat-right { display: contents; }
+  [data-density="compact"] .combat-health { grid-area: 1 / 1 / span 2; }
+  [data-density="compact"] .combat-turn { grid-area: 1 / 2 / span 2; }
+  [data-density="compact"] .combat-conditions { grid-area: 1 / 3; }
+  [data-density="compact"] .combat-rest { grid-area: 2 / 3; }
+}
+/* Spellcasting in a wide card: DC, slots and last roll beside the spells. They stay in view while the
+   spells scroll, unless the window is too short to show them all. 86rem: three spells still fit in a row. */
+@container (min-width: 86rem) {
+  [data-density="compact"] .spell-cols { display: grid; grid-template-columns: 26rem minmax(0, 1fr); column-gap: var(--space-4); align-items: start; }
+  [data-density="compact"] .spell-side .item-row { padding-block: var(--space-1); margin: 0; } /* nine slot levels and a roll fit */
+  @media (min-height: 50rem) { [data-density="compact"] .spell-side { position: sticky; top: var(--space-2); } }
+}
+@media (min-width: 48rem) {
+  [data-density="compact"] :is(.card__body, .card-view-body) :is(select.input, input[type="file"]) { max-width: 24rem; }
+  /* One line at the top: name, stats, then Help and Settings at the right edge. The stats can't be
+     focused, so the Tab order still matches the screen. */
+  [data-density="compact"] .zone-header { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); }
+  [data-density="compact"] .brand { display: contents; }
+  [data-density="compact"] .brand__text { flex: 1 1 10rem; min-width: 10rem; }
+  [data-density="compact"] .header-stats { flex: 0 1 36rem; order: 1; }
+  [data-density="compact"] :is(.brand__mark, .brand .btn) { flex: none; }
+  [data-density="compact"] .brand .btn { order: 2; }
+  [data-density="compact"] .header-stat { padding-block: var(--space-1); }
+}
+@media (min-width: 64rem) { [data-density="compact"] .card-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 100rem) { [data-density="compact"] .card-list { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Settings: the themes in two columns, one on a narrow phone. Arrow keys go left to right, then down. */
+#settings-dialog { width: min(38rem, calc(100% - 2rem)); }
+.theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2); }
+.theme-list .choice { align-items: center; margin: 0; padding: 0 var(--space-2); }
+.theme-list .choice input { margin: 0; }
+.theme-list .choice label { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-1); min-height: var(--target-min); } /* the whole row is the target */
+.theme-list .swatch { margin-right: var(--space-1); }
+.theme-list .muted { font-size: 0.875rem; }
 /* Theme preview swatches in the Settings dialog (decorative) */
 .swatch { display: inline-flex; gap: 0.125rem; margin-right: var(--space-2); vertical-align: middle; }
 .swatch span { width: 1rem; height: 1rem; border-radius: 0.25rem; border: 0.0625rem solid #000; }

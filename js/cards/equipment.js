@@ -300,19 +300,22 @@
       const e = ch.equipment;
 
       // ----- Items tab -----
-      const group = (title, list) => (list.length
-        ? `<${h}>${title}</${h}><ul class="item-list">${list.map(itemRow).join('')}</ul>` : '');
+      // Each group is one block, so Compact mode can put them side by side. extra: a button under the list.
+      const group = (title, list, extra) => (list.length || extra
+        ? `<div>${list.length ? `<${h}>${title}</${h}><ul class="item-list">${list.map(itemRow).join('')}</ul>` : ''}${extra || ''}</div>` : '');
+      const addShield = e.items.some((i) => i.kind === 'shield') ? '' : '<div class="button-row"><button type="button" class="btn btn--small" id="shield-add" data-action="shield-add">Add a shield (+2 AC)</button></div>';
       const gear = e.items.filter((i) => !EQUIPPABLE.includes(i.kind) && !i.consumable);
       load = ch.equipment.load;
       const items = `
         <p class="hint">Only equipped items count toward your stats.</p>
         <div class="button-row"><button type="button" class="btn btn--small" id="item-new" data-action="item-new" aria-haspopup="dialog">Add an item</button></div>
-        ${group('Armor', e.items.filter((i) => i.kind === 'armor'))}
+        <div class="item-groups">
+        ${group('Armor', e.items.filter((i) => i.kind === 'armor'), addShield)}
         ${group('Shield', e.items.filter((i) => i.kind === 'shield'))}
-        ${e.items.some((i) => i.kind === 'shield') ? '' : `<div class="button-row"><button type="button" class="btn btn--small" id="shield-add" data-action="shield-add">Add a shield (+2 AC)</button></div>`}
         ${group('Weapons', e.items.filter((i) => i.kind === 'weapon'))}
         ${group('Accessories', e.items.filter((i) => i.kind === 'accessory'))}
         ${group('Gear', gear)}
+        </div>
         ${loadSection(h, ch)}`;
 
       // ----- Modifiers tab -----
