@@ -6,11 +6,11 @@ How Hero's Ledger was checked, what was fixed, and the known limits.
 
 | Check | How | Result |
 |---|---|---|
-| Automated WCAG 2.2 AA + best practice | axe-core 4.10 on **444 states**: every card page, every tab, every dialog, every wizard step, error states, half HP and 0 HP, death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history, in all **6 themes** | **0 issues** (the audit runs at desktop width; an earlier manual phone-width scan found only the sticky-bar false positive below) |
+| Automated WCAG 2.2 AA + best practice | axe-core 4.10 on **450 states**: every card page, every tab, every dialog, every wizard step, error states, half HP and 0 HP, death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters and Level history, in all **6 themes** | **0 issues** (the audit runs at desktop width; an earlier manual phone-width scan found only the sticky-bar false positive below) |
 | Phone width and zoom | Same scan at 500px wide, and at 640px with Large text (like a laptop at 250% zoom); layout measured at 320, 360 and 640px | No sideways scrolling anywhere |
 | Theme contrast | Every color pair the UI uses, in every theme (text 4.5:1, borders, icons and focus ring 3:1) | All pass |
 | Focus not hidden by the sticky bar | Focused every control on the Combat page at phone width, normal and Large text | 13 of 13 fully visible |
-| Keyboard and focus | Scripted tests of every flow: dialogs move focus in and return it, Escape closes, tabs use the arrow keys, focus survives every redraw | Part of the 781 checks that pass |
+| Keyboard and focus | Scripted tests of every flow: dialogs move focus in and return it, Escape closes, tabs use the arrow keys, focus survives every redraw | Part of the 848 checks that pass |
 | Demo path | `DEMO-SCRIPT.md` run as a test; every number in the script checked | Pass |
 | Random "monkey" testing | Random keyboard actions (buttons, tabs, radios, dropdowns, disclosures, Escape, junk typed into number fields) with checks after every step: no errors, HP in range, no negatives, no duplicate ids, screen and saved data match, focus never lost. 2,400 actions on every full test run; 17,000 in the first pass | 0 failures after fixes |
 | Saved data | Old-format, corrupt and unknown saved data planted before load; page reloaded mid-test | App always loads; changes survive reload |

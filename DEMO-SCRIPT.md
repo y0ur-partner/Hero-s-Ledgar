@@ -98,9 +98,9 @@ Say: "Every Level Up saves the level before it, so a mistake is never permanent.
 
 ## If someone asks
 
-- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all six themes (444 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
+- **Is it accessible?** Every screen, tab, dialog and wizard step was scanned with axe-core in all six themes (450 states, 0 issues). It works keyboard-only, and focus is managed in every dialog. See `ACCESSIBILITY.md`.
 - **Why not drag and drop?** Drag can be added, but buttons work for keyboard, switch and screen-reader users, so they stay either way.
 - **Why can't I click outside a wizard to close it?** So a stray click never throws away your level-up choices. Escape and Cancel still close it.
-- **Which rules?** D&D 5e 2014, checked against the free SRD 5.1. All 9 SRD races and all 12 SRD classes with their SRD subclasses, up to level 10.
+- **Which rules?** D&D 5e 2014, checked against the free SRD 5.1. All 9 SRD races and all 12 SRD classes with their SRD subclasses, up to level 20.
 - **How does a new player learn it?** A short tutorial opens on the first visit, and Help has **guided practice**: seven real tasks (take damage, heal, attack, a save with advantage, level up) with a practice character that is never saved.
 - **Where are characters saved?** In the browser only. Export and Import (Characters page) move them between devices or keep a backup.

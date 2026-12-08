@@ -17,7 +17,8 @@ const status = () => $('#status').textContent;
     const xhr = new XMLHttpRequest(); xhr.open('GET', '../../demo/kira.json', false); xhr.send();
     const dt = new DataTransfer(); dt.items.add(new File([xhr.responseText], 'kira.json', { type: 'application/json' }));
     $('#start-import').files = dt.files; $('#start-import').dispatchEvent(new Event('input', { bubbles: true }));
-    for (let i = 0; i < 30 && !WASD.hasCharacter(); i++) await tick(100);
+    // The message follows the import by 50 ms (WASD.announce), so wait for both.
+    for (let i = 0; i < 30 && !(WASD.hasCharacter() && /Imported/.test(status())); i++) await tick(100);
     ok(WASD.hasCharacter() && WASD.raw.identity.name === 'Kira' && /Imported Kira, a level 4 Human Rogue\. HP 27 of 31/.test(status()), 'demo/kira.json imported: ' + status());
     ok(/Level 4/.test(header()) && /27\s*\/\s*31/.test(header()) && /15/.test(header()), 'start: ' + header());
     // 1 Hub

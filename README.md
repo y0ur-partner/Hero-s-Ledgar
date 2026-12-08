@@ -1,6 +1,7 @@
 # Hero's Ledger
 
-Team WASD (David Valle, Arthur Giffen, Sujal Sharma). HCI semester project, TAMU-CC. Due **December 2, 2026**.
+Team WASD (David Valle, Arthur Giffen, Sujal Sharma). HCI semester project, TAMU-CC, submitted **December 2, 2026**.
+The version that was handed in is the tag `v1.0-submission`; `main` has continued since.
 
 A modular, responsive, accessible redesign of the D&D 5e character sheet. The sheet is a set of
 **cards**, ordered by how often players use them at the table. Players can collapse, open and
@@ -17,7 +18,7 @@ reorder cards. The visual order is also the screen-reader reading order.
 - **New character** (guided build): name, class, race and subrace, class skills, ability scores
   (standard array, 4d6 drop lowest, 3d6, or typed), and spells for 1st-level casters.
 - **Characters** page: several characters, switch, delete, export one or all to a file, import.
-- **Level Up** to level 10: hit points, Ability Score Improvements, every number that changes,
+- **Level Up** to level 20: hit points, Ability Score Improvements, every number that changes,
   new features, class choices and new spells, with a review before anything is saved.
   **Level history** on the Identity card restores an earlier level.
 - **Guided practice**: seven real tasks with a practice character that is never saved.
@@ -40,7 +41,7 @@ reorder cards. The visual order is also the screen-reader reading order.
 - Works offline after one visit, and can be installed on a phone or tablet.
 - Everything is saved in the browser. Nothing is sent anywhere.
 
-All 12 SRD classes (each with its one SRD subclass) and all 9 SRD races are included, up to level 10.
+All 12 SRD classes (each with its one SRD subclass) and all 9 SRD races are included, up to level 20.
 "What's new" on the Help page lists every change in plain words.
 
 ## How to run
@@ -67,6 +68,7 @@ ACCESSIBILITY.md             How accessibility was tested, what was fixed, known
 DEMO-SCRIPT.md               5-minute live demo, click by click
 CLAUDE.md                    Standing rules for AI coding sessions
 demo/kira.json               Demo character to import
+docs/                        Design notes (multiclassing and content packs)
 tests/                       Automated tests + how to test: see tests/README.md
 fonts/                       Atkinson Hyperlegible (bundled, so the page works offline)
 css/
@@ -83,6 +85,8 @@ js/
   dice.js                    Dice rolling, advantage and disadvantage (no DOM)
   wizard.js                  WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
   data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
+  data/classes-high.js       Levels 11 to 20 for every class, spell slots to 9th level
+  data/backgrounds.js        SRD languages, tools, the Acolyte background and the Grappler feat
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
   data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
@@ -209,7 +213,7 @@ The rules data in `js/data/` follows D&D 5th edition **2014** rules and was chec
 System Reference Document 5.1. Class, race, feature, choice and equipment descriptions are our own short
 paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, cantrips to 9th level)
 are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
-Player's Handbook (other subclasses, backgrounds, feats, spells such as *hex*) is not included.
+Player's Handbook (other subclasses, other backgrounds and feats, spells such as *hex*) is not included.
 
 This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC
 and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the
@@ -223,4 +227,4 @@ Hero's Ledger is a student project. It is not affiliated with or endorsed by Wiz
   The alternative was fixed numbers (1 is always Combat) for muscle memory.
 - Card order, open cards, theme and settings are saved per browser in `localStorage`.
   *Edit layout → Reset order* restores the default order (useful between usability-test participants).
-- The app stops at level 10; above that, Level Up says there is no data instead of inventing rules.
+- Carrying weight and encumbrance are optional, per character, and off by default.

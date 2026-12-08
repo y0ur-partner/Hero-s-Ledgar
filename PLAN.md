@@ -1,7 +1,7 @@
 # Hero's Ledger: Build Plan
 
 Team WASD, HCI course, TAMU-CC. Final submission **Dec 2, 2026**. The live demo is done (Nov 2026).
-**Current goal (since 2026-11-26): get the app ready for final submission.** No new features unless asked; fix, polish and keep the docs accurate.
+**Submitted and graded.** The version handed in is the tag `v1.0-submission`. The `levels-and-homebrew` branch was merged into `main` on 2026-12-08, and work continues on `main`.
 
 ## Project context
 
@@ -55,11 +55,11 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-30 (branch `levels-and-homebrew`, after tagging `v1.0-submission`): levels 11-20 for every class and subclass, slots to 9th level, capstone rules, high-level choices |
 | ✅ | 2026-11-30 (branch): all 82 SRD spells of 6th-9th level (SRD text word for word, hand-checked rolls); multiclassing and content pack design note (`docs/design-multiclass-and-content-packs.md`) |
 | ✅ | 2026-11-30 (branch): languages and tools, the Acolyte background, the Grappler feat (optional feats rule), Inspiration, optional carrying weight and encumbrance |
-| ⬜ | Next on the branch: content packs (subclasses and spells first), then multiclassing |
-| ⬜ | After submission (not planned): backgrounds (SRD has only Acolyte), Book of Ancient Secrets rituals as spells, Mystic Arcanum and anything above level 10 |
-| ⬜ | After submission (not planned): **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
-| ⬜ | After submission (not planned): adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
-| ⬜ | After submission (not planned): Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
+| ⬜ | Next: content packs (subclasses and spells first), then multiclassing |
+| ⬜ | Not started: Book of Ancient Secrets rituals as spells |
+| ⬜ | Not started: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
+| ⬜ | Not started: adventuring gear list, ammunition counting, Flexible Casting with sorcery points |
+| ⬜ | Not started: Arcane Recovery / Natural Recovery buttons, replacing a known spell on level up |
 
 ## Original build plan (November 2026, kept for the record)
 
