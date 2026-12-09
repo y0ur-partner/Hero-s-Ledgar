@@ -105,7 +105,7 @@ WASD.registerCard({
       const tags = [];
       if (sp.always) tags.push(sp.source ? `${sp.source}, always known` : 'Always prepared');
       if (sp.atWill) tags.push('At will, no slot');
-      if (sp.arcanum) tags.push('Once per long rest, no slot');
+      if (sp.arcanum || sp.innate) tags.push(sp.withSlots ? 'Once per long rest without a slot' : 'Once per long rest, no slot');
       if (sp.mastery) tags.push('Spell Mastery: no slot at its level');
       if (sp.signature) tags.push('Signature Spell: always prepared');
       if (sp.once) tags.push('Once per long rest, uses a slot');
@@ -114,7 +114,8 @@ WASD.registerCard({
       if (!sp.cls && sp.abilityKey !== s.abilityKey && sp.data && sp.data.roll) tags.push(`Uses ${WASD.rules.abilityName(sp.abilityKey)}: DC ${sp.saveDC}, attack ${signed(sp.attackBonus)}`);
       // One cast per rest, already used: say so, with a way to take it back.
       const usedUp = sp.limit && sp.limit.used;
-      if (usedUp) tags.push(sp.signature ? 'Free cast used' : 'Used');
+      const slotsToo = sp.signature || sp.withSlots; // it can also be cast with a slot
+      if (usedUp) tags.push(slotsToo ? 'Free cast used' : 'Used');
       if (sp.data && sp.data.concentration) tags.push('Concentration');
       if (sp.data && sp.data.ritual) tags.push('Ritual');
       const canCast = sp.data && WASD.spellCast.castable(sp);
@@ -130,7 +131,7 @@ WASD.registerCard({
           <div class="spell-row__head">
             <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${regainBtn ? `<span class="item-row__buttons">${castBtn}${regainBtn}</span>` : castBtn}
           </div>
-          ${usedUp ? `<p class="hint">${sp.signature ? 'Cast it with a spell slot, or without one again after' : 'Comes back after'} ${WASD.spellCast.restText(sp)}.</p>` : ''}
+          ${usedUp ? `<p class="hint">${slotsToo ? 'Cast it with a spell slot, or without one again after' : 'Comes back after'} ${WASD.spellCast.restText(sp)}.</p>` : ''}
           ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : '<p class="hint">The app has no details for this spell. If it is from a content pack, turn the pack on or import it on the <a href="#/content">Content packs page</a>.</p>'}
         </li>`;
     };

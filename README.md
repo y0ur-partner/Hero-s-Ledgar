@@ -36,10 +36,12 @@ reorder cards. The visual order is also the screen-reader reading order.
 - **Spellcasting:** every SRD spell from cantrips to 9th level (full SRD text), spell slots,
   choosing and preparing spells, casting with attack, save, damage and healing rolls, rituals, concentration.
 - **Equipment:** SRD weapons and armor with their properties and proficiency, shields, other gear
-  and consumables, currency, and item modifiers.
+  and consumables, and currency. Magic items with bonuses, extra damage, attunement and charges, and weapons or
+  armor with their own numbers.
 - **Features:** class, subclass and race features, Fighting Style, and every class choice
   (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
-- **Content packs:** add your own subclasses and spells with forms, and export or import them as files.
+- **Content packs:** add your own subclasses, spells, feats, backgrounds and items with forms, and export or
+  import them as files.
 
 **For every player**
 - Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `ACCESSIBILITY.md`).
@@ -95,8 +97,11 @@ js/
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
   data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
-  packs.js                   Content packs: the player's own subclasses and spells, checked and saved (localStorage)
-  pack-forms.js              The dialogs to add or edit them, choosing a subclass, Change subclass
+  packs.js                   Content packs: the player's own subclasses, spells, feats, backgrounds and items, checked and saved
+  form-parts.js              Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
+  pack-forms.js              The subclass and spell forms, choosing a subclass, Change subclass
+  feats.js                   Feats (the list in Level Up, the Feats tab, Add a feat) and the feat and background forms
+  items.js                   Add an item, Edit an item, and the item form: magic items and items with their own numbers
   pack-page.js               Content packs page (#/content): on/off, export, import, delete
   data/changelog.js          "What's new" entries for the Help page
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
@@ -223,7 +228,7 @@ System Reference Document 5.1. Class, race, feature, choice and equipment descri
 paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, cantrips to 9th level)
 are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
 Player's Handbook (other subclasses, other backgrounds and feats, spells such as *hex*) is not included.
-Players can type in subclasses and spells they own as a content pack, which stays in their browser.
+Players can type in content from books they own as a content pack, which stays in their browser.
 Please don't add packs with text from published books to this repository.
 
 This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC

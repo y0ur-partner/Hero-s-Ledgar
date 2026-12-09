@@ -113,7 +113,13 @@
   padding: var(--space-2) 0;
   border-bottom: 0.0625rem solid var(--color-border);
 }
-.item-row__buttons { display: flex; gap: var(--space-2); }
+.item-row__buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.item-about { flex-basis: 100%; }
+/* A long name the player typed wraps instead of making the page wider. */
+:is(.item-row, .resource-row, .attack, .pair-list div) > *, .item-about, .tag, .card__summary, #wizard-body { min-width: 0; overflow-wrap: anywhere; }
+.item-row__buttons, .resource-row__buttons, .attack__buttons, .btn { overflow-wrap: normal; }
+.item-about p { margin: 0; }
+.pre-line { white-space: pre-line; overflow-wrap: anywhere; } /* text the player typed keeps its line breaks */
 
 .coin-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); }
 .coin {
@@ -282,6 +288,9 @@
 .choices.form-group { padding: var(--space-2) var(--space-3) var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); }
 .form-group legend { padding: 0 var(--space-1); margin: 0; }
 .form-group .field { margin: 0 0 var(--space-3); }
+.form-group.skill-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-1) var(--space-2); }
+.form-group.skill-picks .hint { grid-column: 1 / -1; margin: 0; }
+#wizard-body > :is(.field, .choice) + .field { margin-top: var(--space-3); }
 
 /* ---- Help page: What's new ---- */
 .changelog-entry { margin: 0 0 var(--space-4); }

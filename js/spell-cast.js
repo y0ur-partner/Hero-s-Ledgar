@@ -12,7 +12,7 @@
  *   - Attack spells roll d20 + spell attack bonus; a natural 20 doubles the damage dice.
  *     Save spells show the save and your spell save DC.
  *   - Spells with one cast per rest (Mystic Arcanum, Signature Spells without a slot, some
- *     invocations) are marked used when cast. A rest, or Regain, brings them back.
+ *     invocations, a feat's spell) are marked used when cast. A rest, or Regain, brings them back.
  *   - Magic Missile darts, Scorching Ray rays and Eldritch Blast beams are rolled one by one.
  * With several classes each spell uses its own class's ability, save DC and attack bonus, any slot can
  * cast any class's spells, and a Warlock's pact slots are listed beside the shared ones.
@@ -49,15 +49,20 @@
     return !!(sp.data && sp.data.ritual && RITUAL_CLASSES.includes(sp.cls));
   }
 
+  /** The free cast is extra: the spell can also be cast with a slot. */
+  const slotsToo = (sp) => !!(sp.signature || sp.withSlots);
+
   /** Ways to cast: [{ value: '3', label: '3rd-level slot (2 left)' }, { value: 'ritual', ... }]. */
   function castOptions(sp) {
     const sc = WASD.character.spellcasting;
     // At-will invocations (Armor of Shadows...) never use a slot; Mystic Arcanum only once per long rest.
     if (sp.atWill) return [{ value: 'atwill', label: 'At will: no spell slot' }];
-    if (sp.limit && sp.limit.used && !sp.signature) return []; // back after a long rest
+    if (sp.limit && sp.limit.used && !slotsToo(sp)) return []; // back after a long rest
+    if (sp.innate && !sp.withSlots) return [{ value: 'atwill', label: 'From your feat: no spell slot, once per long rest' }];
     if (sp.arcanum) return [{ value: 'atwill', label: 'Mystic Arcanum: no spell slot, once per long rest' }];
     const free = sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
-      : sp.signature && !sp.limit.used ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }] : [];
+      : sp.signature && !sp.limit.used ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }]
+        : sp.innate && !sp.limit.used ? [{ value: 'atwill', label: 'From your feat: no spell slot (once per long rest)' }] : [];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
       .map((s) => ({ value: String(s.key), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
     if (canRitual(sp) || (sp.ritual && sp.data && sp.data.ritual)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
@@ -73,10 +78,10 @@
     return sp.cls === 'Wizard' ? opts.filter((o) => o.value === 'ritual') : [];
   }
   /** Does casting it this way spend its one cast per rest? (A Signature Spell cast with a slot doesn't.) */
-  const spendsUse = (sp, how) => !!sp.limit && (!sp.signature || how === 'atwill');
+  const spendsUse = (sp, how) => !!sp.limit && (!slotsToo(sp) || how === 'atwill');
   const restText = (sp) => (sp.limit.recharge === 'short' ? 'a short or long rest' : 'a long rest');
   /** Why it can't be cast now, in words. */
-  const whyNot = (sp) => (WASD.character.combat.raging ? 'You can’t cast spells while raging.' : sp.limit && sp.limit.used && !sp.signature
+  const whyNot = (sp) => (WASD.character.combat.raging ? 'You can’t cast spells while raging.' : sp.limit && sp.limit.used && !slotsToo(sp)
     ? `${sp.name} is used. It comes back after ${restText(sp)}.`
     : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`);
   /** Can this spell be cast right now? Cantrips always; leveled spells need a slot or a ritual. */
@@ -116,6 +121,8 @@
       if (used) WASD.spellSlots.rawSlot(raw, used.key).used = Math.min(used.used + 1, used.total);
       if (spendsUse(sp, how)) raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [sp.limit.id]: 1 };
       if (d.concentration) {
+        // granted: this character has no spells of its own, only what a feat or race gives.
+        raw.spellcasting = raw.spellcasting || { granted: true, slots: [], spells: [] };
         if (raw.spellcasting.concentrating && raw.spellcasting.concentrating !== name) ended = raw.spellcasting.concentrating;
         raw.spellcasting.concentrating = name;
       }
@@ -123,7 +130,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level ${used.key === 'pact' ? 'pact ' : ''}slot` : '';
+    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : sp.innate ? ' without a slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level ${used.key === 'pact' ? 'pact ' : ''}slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);

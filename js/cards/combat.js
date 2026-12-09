@@ -49,6 +49,9 @@
   };
   const resetSaves = (raw) => { raw.combat.deathSaves = { successes: 0, failures: 0 }; };
 
+  /** The sheet's hit points. Its maximum counts feats and items; the saved one (raw) is what the levels gave. */
+  const hpNow = () => WASD.character.combat.hp;
+
   /** Remember the HP state before a change, so "Undo" can put it back. */
   function remember(label) {
     const c = WASD.raw.combat;
@@ -68,7 +71,7 @@
     remember(label);
     WASD.updateCharacter((raw) => {
       if (raw.combat.hp.current === 0 && n > 0) resetSaves(raw);
-      raw.combat.hp.current = Math.min(raw.combat.hp.max, raw.combat.hp.current + n);
+      raw.combat.hp.current = Math.min(hpNow().max, raw.combat.hp.current + n);
     });
     return WASD.raw.combat.hp.current - before;
   }
@@ -96,13 +99,14 @@
     ui.error = '';
 
     const name = WASD.raw.identity.name;
-    const before = { ...WASD.raw.combat.hp };
+    const before = { ...hpNow() };
+    const { max } = before;
     let absorbed = 0;
     let deathNote = '';
 
-    if (kind === 'heal' && before.current >= before.max) {
+    if (kind === 'heal' && before.current >= max) {
       WASD.refresh();
-      WASD.announce(`${name} is already at full HP, ${before.max} of ${before.max}.`);
+      WASD.announce(`${name} is already at full HP, ${max} of ${max}.`);
       return;
     }
 
@@ -118,21 +122,21 @@
           // Damage at 0 HP: a failed death save, or instant death if it is at least the HP maximum.
           const ds = saves(raw);
           ds.successes = 0; // a stable creature that takes damage is no longer stable
-          if (rest >= hp.max) { ds.failures = 3; deathNote = ' The damage is at least the hit point maximum: instant death.'; }
+          if (rest >= max) { ds.failures = 3; deathNote = ' The damage is at least the hit point maximum: instant death.'; }
           else { ds.failures = Math.min(3, ds.failures + 1); deathNote = ` Damage at 0 HP counts as a failed death save (${ds.failures} of 3). A critical hit counts as two: mark one more.`; }
-        } else if (rest > 0 && rest - hp.current >= hp.max) {
+        } else if (rest > 0 && rest - hp.current >= max) {
           // Massive damage: the damage left over after reaching 0 is at least the HP maximum.
           saves(raw).failures = 3;
           deathNote = ' The damage left over after 0 HP is at least the hit point maximum: instant death.';
         }
         hp.current = Math.max(0, hp.current - rest);
       } else {
-        hp.current = Math.min(hp.max, hp.current + n);
+        hp.current = Math.min(max, hp.current + n);
         if (before.current === 0) resetSaves(raw); // regaining any HP resets death saves
       }
     });
 
-    const hp = WASD.raw.combat.hp;
+    const hp = hpNow();
     // Concentration: damage calls for a Constitution save; 0 hit points ends it.
     let concNote = '';
     const conc = WASD.raw.spellcasting && WASD.raw.spellcasting.concentrating;
@@ -197,13 +201,14 @@
     const last = undo.pop();
     if (!last) { WASD.announce('Nothing to undo.'); return; }
     WASD.updateCharacter((raw) => {
-      raw.combat.hp = { ...last.hp };
+      // Only current and temporary HP go back: the maximum may have changed since (Level Up, Change subclass).
+      raw.combat.hp = { ...last.hp, max: raw.combat.hp.max };
       raw.combat.deathSaves = { ...last.deathSaves };
       raw.combat.hitDiceUsed = last.hitDiceUsed;
       if (last.hitDiceOther) raw.combat.hitDiceOther = { ...last.hitDiceOther }; else delete raw.combat.hitDiceOther;
       if (last.before) { raw.combat.active = last.before.active; raw.combat.exhaustion = last.before.exhaustion; } // the rage this damage ended
     });
-    const hp = WASD.raw.combat.hp;
+    const hp = hpNow();
     WASD.announce(`Undid ${last.label}. HP ${hp.current} of ${hp.max}${hp.temp ? `, ${hp.temp} temporary` : ''}.`);
   };
 
@@ -238,7 +243,7 @@
       // A natural 20 on a death save: regain 1 hit point (and the saves reset).
       remember('death save roll 20');
       WASD.updateCharacter((raw) => { raw.combat.hp.current = 1; resetSaves(raw); });
-      WASD.announce(`Death save: rolled ${d.text}. ${WASD.raw.identity.name} regains 1 hit point and is back up. HP 1 of ${WASD.raw.combat.hp.max}.`);
+      WASD.announce(`Death save: rolled ${d.text}. ${WASD.raw.identity.name} regains 1 hit point and is back up. HP 1 of ${hpNow().max}.`);
       return;
     }
     if (r === 1) markSave(0, 2, r, d.text);
@@ -273,7 +278,7 @@
     WASD.updateCharacter((raw) => {
       setHitDice(raw, die, pool.used + 1);
       if (raw.combat.hp.current === 0 && gain > 0) resetSaves(raw);
-      raw.combat.hp.current = Math.min(raw.combat.hp.max, raw.combat.hp.current + gain);
+      raw.combat.hp.current = Math.min(c.hp.max, raw.combat.hp.current + gain);
     });
     const after = WASD.character.combat;
     WASD.announce(`${several ? `d${die} hit die` : 'Hit die'}: rolled ${r}, ${signed(con)} Constitution, regain ${gain} HP. HP ${after.hp.current} of ${after.hp.max}. ${several ? `${after.hitDicePools.map((p) => `${p.left} d${p.die}`).join(' and ')} hit dice` : hitDice(after.hitDiceLeft)} left.`);
@@ -289,7 +294,8 @@
     const res = findRes(id);
     if (!res) return;
     if (delta > 0 && res.left < delta) {
-      WASD.announce(res.left ? `Only ${res.left} left for ${res.name}.` : `No ${res.name} left. ${res.recharge === 'short' ? 'A short or long rest' : 'A long rest'} brings it back.`);
+      const back = res.recharge === 'none' ? (res.item ? 'Use Regain when its charges come back.' : 'It doesn’t come back with a rest.') : `${res.recharge === 'short' ? 'A short or long rest' : 'A long rest'} brings ${res.item ? 'them' : 'it'} back.`;
+      WASD.announce(res.left ? `Only ${res.left} left for ${res.name}.` : `No ${res.item ? `charges left in ${res.name}` : `${res.name} left`}. ${back}`);
       return;
     }
     if (delta <= 0 && res.used <= 0) { WASD.announce(`${res.name} is already full.`); return; }
@@ -298,7 +304,7 @@
       raw.combat.resourcesUsed[id] = res.used + delta;
     });
     const after = findRes(id);
-    const what = res.pool ? `${delta > 0 ? 'Spent' : 'Regained'} ${Math.abs(delta)} ${res.unit || ''} ${res.name}`.replace(/\s+/g, ' ')
+    const what = res.item ? `${res.name}: ${delta > 0 ? 'spent' : 'regained'} ${plural(Math.abs(delta), 'charge')}` : res.pool ? `${delta > 0 ? 'Spent' : 'Regained'} ${Math.abs(delta)} ${res.unit || ''} ${res.name}`.replace(/\s+/g, ' ')
       : `${delta > 0 ? 'Used' : 'Regained'} ${res.name}`;
     WASD.announce(`${what}. ${after.left} of ${after.max} left.`);
   }
@@ -323,12 +329,15 @@
   };
   /** Refill resources after a rest (inside updateCharacter); returns the names that came back. */
   function refillResources(raw, kind) {
-    const list = WASD.character.combat.resources.filter((x) => kind === 'long' || x.recharge === 'short');
+    const list = WASD.character.combat.resources.filter((x) => x.recharge !== 'none' && (kind === 'long' || x.recharge === 'short'));
     const back = list.filter((x) => x.used > 0).map((x) => x.name);
     // Sorcerous Restoration (Sorcerer 20): 4 sorcery points on a short rest.
     const part = kind === 'short' ? WASD.character.combat.resources.filter((x) => x.shortRegain && x.used > 0 && x.recharge !== 'short') : [];
     // A long rest brings everything back, so it also clears uses of spells you no longer have.
-    const used = kind === 'long' ? {} : raw.combat.resourcesUsed || {};
+    // (Items whose charges don't come back by themselves keep their count, also while they aren't equipped.)
+    const saved = raw.combat.resourcesUsed || {};
+    const stay = raw.equipment.items.filter((i) => i.charges && i.charges.recharge === 'none').map((i) => `item-${i.id}`).filter((id) => saved[id]);
+    const used = kind === 'long' ? Object.fromEntries(stay.map((id) => [id, saved[id]])) : saved;
     list.forEach((x) => { delete used[x.id]; });
     delete used.relentlessrage; // Relentless Rage: the DC is 10 again
     part.forEach((x) => { used[x.id] = Math.max(0, x.used - x.shortRegain); back.push(`${Math.min(x.used, x.shortRegain)} ${x.name.toLowerCase()}`); });
@@ -402,7 +411,7 @@
     undo.length = 0; // cleared before the redraw, so Undo shows as unavailable
     WASD.updateCharacter((raw) => {
       const c = raw.combat;
-      c.hp.current = c.hp.max;
+      c.hp.current = hpNow().max;
       c.hp.temp = 0;
       // Half of all your Hit Dice come back, of any size: the largest first, which heal the most.
       let back = regain;
@@ -656,7 +665,7 @@
             ${own ? `<span class="resource-row__buttons"><button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}"${own.off ? ' aria-disabled="true"' : ''}>${esc(own.label)}</button></span>` : ''}
           </li>`;
         }
-        const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : 'Long rest'}</span>`;
+        const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : x.recharge === 'none' ? 'Doesn’t come back with a rest' : 'Long rest'}</span>`;
         const count = `<strong>${x.left} of ${x.max}</strong>${x.unit ? ` ${esc(x.unit)}` : ''} left`;
         const pips = !x.pool && x.max <= 10 ? ` <span class="pips" aria-hidden="true">${Array.from({ length: x.max }, (_, i) => (i < x.left ? '●' : '○')).join(' ')}</span>` : '';
         const buttons = x.pool ? `

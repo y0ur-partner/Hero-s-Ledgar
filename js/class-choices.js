@@ -78,6 +78,7 @@
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
     if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;
+    if (g.type === 'spell' && d.feat) return `Your feat’s text says which ${d.innate ? 'spells' : 'cantrips'} you can take, for example only from one class’s list.${d.innate ? ' You can cast it once per long rest without a spell slot.' : ''}`;
     if (g.type === 'spell' && d.exactLevel) return `${ordinal(d.exactLevel)}-level spells from the ${d.className.toLowerCase()} list.`;
     if (g.type === 'spell') {
       const from = d.anyClass ? 'any class’s list' : `the ${d.className.toLowerCase()} list`;
@@ -223,16 +224,16 @@
    * A Level Up step for the groups that gain picks. before: the sheet now; afterFor(fields): the sheet
    * after leveling with these fields (it must apply the picks, see applyTo).
    */
-  function levelUpStep(before, afterFor) {
+  function levelUpStep(before, afterFor, { title = 'Class choices', intro = 'New choices at this level. Earlier picks are kept and checked.' } = {}) {
     const had = (id) => { const g = (before.choices || []).find((x) => x.id === id); return g ? g.allowed : 0; };
     const gained = (fields) => (afterFor(fields).choices || []).filter((g) => g.allowed > had(g.id));
     return {
-      title: 'Class choices',
+      title,
       rerenderOnChange: true, // a Pact Boon unlocks more options
       when: (st) => gained(st.fields).length > 0,
       render(state) {
         const after = afterFor(state.fields);
-        return `<p>New choices at this level. Earlier picks are kept and checked.</p>
+        return `<p>${intro}</p>
           ${gained(state.fields).map((g) => picker(g, state, after)).join('')}`;
       },
       actions,

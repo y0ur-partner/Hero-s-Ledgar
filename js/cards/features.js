@@ -2,7 +2,7 @@
  * FEATURES CARD: three scrolling tabs.
  *   Features   Fighting Style picker, Choices (js/class-choices.js), class table numbers
  *              (e.g. Rages 3), then class, subclass and race features
- *   Feats      feats taken
+ *   Feats      feats taken, Add a feat and Remove (js/feats.js)
  *   Backstory  background, personality traits and backstory
  * OWNER: Person C
  */
@@ -46,7 +46,7 @@ WASD.registerCard({
   icon: 'book',
 
   summary(ch) {
-    const feats = ch.feats.length ? ` · ${ch.feats.length} feats` : '';
+    const feats = ch.feats.length ? ` · ${ch.feats.length} ${ch.feats.length === 1 ? 'feat' : 'feats'}` : '';
     return `${ch.features.length} features${feats} · ${ch.features.slice(0, 2).map((f) => f.name).join(', ')}…`;
   },
 
@@ -56,7 +56,7 @@ WASD.registerCard({
     const t = ch.traits;
 
     const li = (f) =>
-      `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span>${f.pack ? ` <span class="tag">From your pack ${esc(f.pack)}</span>` : ''}<br>${esc(f.summary)}</li>`;
+      `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span>${f.pack ? ` <span class="tag">From your pack ${esc(f.pack)}</span>` : ''}<br><span class="pre-line">${esc(f.summary)}</span></li>`;
 
     // Class table numbers at this level, e.g. "Rages 3", "Ki points 5". Not-yet values are left out.
     // Each class has its own table, at its own level.
@@ -92,11 +92,7 @@ WASD.registerCard({
     }
     const choicesHTML = WASD.choiceUI ? WASD.choiceUI.section(ch, h) : '';
     const before = styleHTML + choicesHTML;
-    const features = `${WASD.packForms.missingNote(ch)}${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
-
-    const feats = ch.feats.length
-      ? `<ul class="plain-list plain-list--spaced">${ch.feats.map(li).join('')}</ul>`
-      : `<p>${esc(ch.identity.name)} has no feats yet.</p>`;
+    const features = `${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
 
     const backstory = `
       <dl class="pair-list">
@@ -113,9 +109,9 @@ WASD.registerCard({
       <${h}>Backstory</${h}>
       <p>${esc(ch.backstory)}</p>`;
 
-    return WASD.tabs.render('feat', 'Features sections', [
+    return WASD.packForms.missingNote(ch) + WASD.tabs.render('feat', 'Features sections', [
       { id: 'features', label: 'Features', html: features },
-      { id: 'feats', label: 'Feats', html: feats },
+      { id: 'feats', label: 'Feats', html: WASD.featUI.section(ch) },
       { id: 'backstory', label: 'Backstory', html: backstory },
     ]);
   },

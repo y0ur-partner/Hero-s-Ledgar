@@ -92,7 +92,7 @@
     if (!cls || !cls.skillChoice) return null;
     const race = f.race ? Object.keys(WASD.raceInfo(f.race, raceOpts(f)).skills || {}) : [];
     // A background's skills (Acolyte: Insight, Religion) are left out too: the rules say to pick another.
-    const bgDef = WASD.backgrounds[f.background];
+    const bgDef = WASD.backgroundData(f.background);
     const bg = bgDef ? bgDef.skills.filter((n) => !race.includes(n)) : [];
     const all = WASD.rules.SKILLS.map((x) => x.name);
     const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n) && !bg.includes(n));
@@ -199,12 +199,17 @@
     if (s.armor) items.push({ id: s.armor.id, name: s.armor.name, kind: 'armor', qty: 1, equipped: true, armor: s.armor.armor, modifiers: [] });
     items.push({ id: s.weapon.id, name: s.weapon.name, kind: 'weapon', qty: 1, equipped: true, modifiers: [] });
     items.push({ id: 'pack', name: "Explorer's pack", kind: 'gear', qty: 1 });
-    // Background starting equipment (SRD: Acolyte).
-    const bgDef = WASD.backgrounds[f.background];
-    const slug2 = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    // Background starting equipment (SRD: Acolyte, or a background from a content pack).
+    const bgDef = WASD.backgroundData(f.background);
+    const addGear = (n, more) => {
+      const base = `bg-${n.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      let id = base;
+      for (let i = 2; items.some((x) => x.id === id); i++) id = `${base}-${i}`;
+      items.push({ id, name: n, kind: 'gear', qty: 1, ...more });
+    };
     if (bgDef) {
-      bgDef.equipment.forEach((n) => items.push({ id: `bg-${slug2(n)}`, name: n, kind: 'gear', qty: 1 }));
-      (bgDef.consumables || []).forEach((c) => items.push({ id: `bg-${slug2(c.name)}`, name: c.name, kind: 'gear', qty: c.qty, consumable: true }));
+      (bgDef.equipment || []).forEach((n) => addGear(n));
+      (bgDef.consumables || []).forEach((c) => addGear(c.name, { qty: c.qty, consumable: true }));
     }
 
     const attacks = [{
@@ -220,7 +225,7 @@
       schema: WASD.SCHEMA,
       identity: {
         name: f.charName.trim(), race: race.race, subrace: race.subrace, className: f.className, subclass: sub ? sub.name : '',
-        level: 1, background: WASD.backgrounds[f.background] ? f.background : 'Not chosen yet', alignment: 'Not chosen yet', experience: 0,
+        level: 1, background: bgDef ? f.background : 'Not chosen yet', ...(bgDef && bgDef.pack ? { backgroundPack: true } : {}), alignment: 'Not chosen yet', experience: 0,
       },
       abilityScores,
       proficiencies: { saves: cls.saves.slice(), skills: startSkills(f, cls, race) },
@@ -404,16 +409,17 @@
       rerenderOnChange: true, // the background changes which class skills are offered
       render({ fields: f }) {
         const r = skillPicks(f);
-        const bgNames = Object.keys(WASD.backgrounds);
+        const bgNames = Object.keys(WASD.backgrounds).sort((a, b) => a.localeCompare(b));
+        const bgDef = WASD.backgroundData(f.background);
         const bgPicker = `<div class="field">
           <label for="background">Background</label>
           <select class="input" id="background" name="background" aria-describedby="background-hint">
             <option value="">Choose later (or write your own)</option>
             ${bgNames.map((n) => `<option value="${esc(n)}"${f.background === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}
           </select>
-          <p class="hint" id="background-hint">${f.background && WASD.backgrounds[f.background]
-            ? `${esc(f.background)}: ${esc(WASD.backgrounds[f.background].blurb)} Skills: ${esc(andList(WASD.backgrounds[f.background].skills))}; two languages of your choice (on the Features card); its starting gear and ${WASD.backgrounds[f.background].gold} gp.`
-            : 'The free rules (SRD) have one background, Acolyte. You can also type your own later with Edit details on the Identity card.'}</p>
+          <p class="hint" id="background-hint">${bgDef
+            ? esc(`${f.background}: ${bgDef.blurb ? `${bgDef.blurb} ` : ''}${WASD.featUI.backgroundText(bgDef)}${bgDef.pack ? ` From your pack ${bgDef.pack}.` : ''}`)
+            : `The free rules (SRD) have one background, Acolyte. ${bgNames.length > 1 ? 'The others are from your content packs.' : 'You can add others on the Content packs page.'} You can also type your own later with Edit details on the Identity card.`}</p>
         </div>`;
         const cls = f.className;
         const from = r.any ? 'any skills' : 'the list below';

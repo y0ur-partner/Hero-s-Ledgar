@@ -7,6 +7,17 @@
  *   WASD.TOOLS       { artisan, instruments, gaming, other }
  *   WASD.backgrounds { Acolyte: { skills, choices, feature, equipment, gold, characteristics } }
  *   WASD.FEATS       { Grappler: { prerequisite: { str: 13 }, summary } }
+ * Content packs (js/packs.js) add their own to WASD.backgrounds and WASD.FEATS while they are on (those have `pack`).
+ * Look one up with WASD.backgroundData(name) and WASD.featData(name): null when there is none.
+ *
+ * What a feat can do besides its text (rules.js applies it; Grappler has none of these):
+ *   raise: { from: ['str', 'dex'], by: 1, save: true }   raises one of these scores, to 20 at most (and gives that saving throw)
+ *   modifiers: [{ stat, value }]                          the same bonuses as items (STAT_LABELS in rules.js)
+ *   armorProf, weaponProf, skills, tools, languages, saves: [names]
+ *   resources: [{ id, name, uses | ability | prof, recharge }]
+ *   spells: [names], spellAbility: 'int', spellSlots: true
+ *   choices: [{ group: 'featSkills', level: 1, count: 3 }]   picks (js/data/choices.js)
+ * A background: skills, tools, languages and choices.
  *
  * Races and classes say which languages and tools they give in js/data/classes.js
  * (languages, tools) and which ones the player picks (choices, see js/data/choices.js).
@@ -79,8 +90,39 @@ WASD.backgrounds = {
 
 WASD.FEATS = {
   Grappler: {
+    name: 'Grappler',
     prerequisite: { str: 13 },
     prerequisiteText: 'Strength 13 or higher',
     summary: 'Advantage on attack rolls against a creature you are grappling. You can use your action to try to pin a creature you grapple: make another grapple check, and if you succeed, you and the creature are both restrained until the grapple ends.',
   },
 };
+
+(function (WASD) {
+  const own = (list, name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(list, name) ? list[name] : null);
+  WASD.featData = (name) => own(WASD.FEATS, name);
+  WASD.backgroundData = (name) => own(WASD.backgrounds, name);
+
+  /** Why a character can't take a feat now ('' = it can). Only ability scores can be checked; the rest is text. */
+  WASD.whyNotFeat = function (ch, name) {
+    const def = WASD.featData(name);
+    if (!def) return 'not in the app';
+    if (ch.feats.some((x) => x.name === name)) return 'already taken';
+    const pre = def.prerequisite || {};
+    const low = Object.keys(pre).find((k) => ch.abilities.find((a) => a.key === k).score < pre[k]);
+    return low ? `needs ${WASD.rules.abilityName(low)} ${pre[low]}` : '';
+  };
+  /** Give a raw character a feat (in place). ability: the score to raise, when the feat lets you choose. */
+  WASD.addFeat = function (raw, name, source, ability) {
+    const def = WASD.featData(name);
+    if (!def) return raw;
+    raw.feats = (raw.feats || []).concat({ name, source, summary: def.summary, ...(def.raise && def.raise.from.length > 1 && ability ? { ability } : {}), ...(def.pack ? { pack: true } : {}) });
+    return raw;
+  };
+  /** Set the background (in place) and remember whether it is from a content pack. */
+  WASD.setBackground = function (raw, name) {
+    const def = WASD.backgroundData(name);
+    raw.identity.background = name;
+    if (def && def.pack) raw.identity.backgroundPack = true; else delete raw.identity.backgroundPack;
+    return raw;
+  };
+})(window.WASD);

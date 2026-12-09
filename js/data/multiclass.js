@@ -198,7 +198,7 @@ WASD.changeSubclass = function (raw, className, name, dragonId) {
   const hp = raw.combat.hp;
   const more = ((next.hpPerLevel || 0) - (before.hpPerLevel || 0)) * mine.level;
   hp.max = Math.max(1, hp.max + more);
-  hp.current = Math.min(hp.max, hp.current > 0 ? Math.max(1, hp.current + more) : 0);
+  if (hp.current > 0) hp.current = Math.max(1, hp.current + more); // the store keeps it at or below the sheet's maximum
   if (mine === list[0] && (before.unarmored || next.unarmored)) {
     const rule = next.unarmored || WASD.classData[className].start.unarmored;
     if (rule) raw.combat.unarmored = rule; else delete raw.combat.unarmored;

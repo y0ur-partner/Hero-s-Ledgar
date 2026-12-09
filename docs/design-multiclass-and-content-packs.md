@@ -78,7 +78,8 @@ It is kept only in their browser. The app never includes or uploads that content
 - **Forms first, files for sharing.** Few players would write JSON, so a pack is typed into forms. Export and Import move it.
 - **Text plus simple building blocks.** A subclass is features by level. On top of that the player can fill in what the app
   already applies. A pack is data, never code, so any other rule stays text.
-- **Order:** subclasses and spells (done), then whole classes, then races, backgrounds and feats.
+- **Order:** subclasses and spells (done), feats, backgrounds and items (done), races and lists of options, whole classes,
+  then subclasses that bring spellcasting and packs inside character files.
 
 ### What a pack holds now
 
@@ -86,8 +87,13 @@ It is kept only in their browser. The app never includes or uploads that content
 |---|---|
 | **Subclass** | `class`, `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from) |
 | **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
+| **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), and the shared effects below |
+| **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
+| **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
 
-The full file format is at the top of `js/packs.js`.
+Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
+weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
+player chooses), `resources` (limited uses) and `spells`. The full file format is at the top of `js/packs.js`.
 
 ### How it works
 
@@ -100,6 +106,14 @@ The full file format is at the top of `js/packs.js`.
 - **Features are read from the pack**, so a correction shows up at once. A copy is also saved with the character, and that
   copy is shown when the pack is off or missing. The sheet then says what is missing, and nothing is deleted.
 - **The same name twice:** the SRD wins, then the first pack that is on. The page marks the entry that isn't used.
+- **Feats and backgrounds** are read from the pack by name, like subclasses. Without the pack, a feat's text stays and its
+  effects stop.
+- **Items are copied** to the character, so they keep working without the pack. Editing the pack's item doesn't change them.
+- **Item bonuses** count while the item is equipped and, if it needs it, attuned (three at most). A weapon's bonus to hit and
+  damage is for that weapon only. Items saved before attunement was tracked count as attuned.
+- **Hit points:** the saved maximum is what the levels gave. What feats and items add is worked out each time, so removing one
+  takes its hit points away again.
+- **A feat's spells:** cantrips at will, others once per long rest without a slot, and with slots too if the feat says so.
 - **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs.js`): known fields only, limits on
   length, no `<`, `>` or backticks. Every text is escaped when shown. Saved packs that can't be read are kept, not deleted.
 
@@ -107,6 +121,8 @@ The full file format is at the top of `js/packs.js`.
 
 - A subclass can't bring spellcasting to a class without it (a Fighter or Rogue who learns spells): that is text only.
 - Skills from a subclass are set with Change skills. New groups of choices, extra damage dice and AC rules are text.
+- A spell cast from an item is text plus a charge counter. Of a feat's prerequisites only ability scores are checked.
+- If two feats give spells with different abilities, spells the player picks use the first feat's ability.
 - A character file doesn't include its packs.
 
 ### Next: whole classes

@@ -46,7 +46,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
       ok(location.hash === '#/help' && $('#page-view-title').textContent === 'Help' && document.activeElement.id === 'page-view-title', 'Help page, focus on its heading (' + (document.activeElement && document.activeElement.id) + ', ' + location.hash + ')');
       const entries = document.querySelectorAll('.changelog-entry');
       ok(entries.length === WASD.changelog.length && entries.length >= 5 && entries[0].querySelector('h3').textContent.includes(WASD.changelog[0].title), `What's new lists ${entries.length} entries, newest first`);
-      ok([...document.querySelectorAll('#page-view-body h2')].map((h) => h.textContent).join('|') === "Tutorial|Keyboard|Your own subclasses and spells|Use it offline|What's new", 'sections: Tutorial, Keyboard, Your own subclasses and spells, Use it offline, What\'s new');
+      ok([...document.querySelectorAll('#page-view-body h2')].map((h) => h.textContent).join('|') === "Tutorial|Keyboard|Your own content|Use it offline|What's new", 'sections: Tutorial, Keyboard, Your own content, Use it offline, What\'s new');
       await click('#help-tutorial');
       ok($('#wizard-dialog').open && heading() === 'Step 1 of 6: Welcome', 'tutorial reopens from Help');
       $('#wizard-dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await tick(150);

@@ -121,7 +121,17 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       const wsel = $('#weaponId'); wsel.value = 'longsword'; wsel.dispatchEvent(new Event('change', { bubbles: true })); await tick(); await audit(S('add-item-weapon'));
       await click('#itemKind-armor'); const asel = $('#armorId'); asel.value = 'plate'; asel.dispatchEvent(new Event('change', { bubbles: true })); await tick(); await audit(S('add-item-armor'));
       await click('#itemKind-gear'); await audit(S('add-item-gear'));
-      await click('#wizard-cancel'); await tick(120);
+      // A magic item, armor and a weapon with their own numbers, and the card with Attune, Edit and "About"
+      const put = async (sel, v) => { const el = $(sel); el.value = v; ['input', 'change'].forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true }))); await tick(30); };
+      await click('#itemKind-armor'); await put('#armorId', 'own'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('add-item-own-armor-error'));
+      await click('#wizard-back'); await click('#itemKind-weapon'); await put('#weaponId', 'own'); await click('#wizard-next'); await click('#w-prop-thrown'); await click('#w-prop-versatile'); await audit(S('add-item-own-weapon'));
+      await put('#w-dice', '1d8'); await put('#w-range', '20/60'); await put('#w-versatile', '1d10'); await click('#wizard-next');
+      await put('#itemName', 'Audit Axe'); await put('#plus', '1'); await click('#bonus-add'); await click('#bonus-add'); await put('#bonus2-stat', 'set-str'); await put('#bonus2-value', ''); await click('#attunement'); await put('#itemText', 'It audits.');
+      await click('#wizard-next'); await audit(S('add-item-magic-error')); await put('#bonus2-value', '19'); await put('#chargesMax', '3'); await click('#wizard-next');
+      await click('#equip-audit-axe'); await audit(S('equipment-not-attuned')); await click('#attune-audit-axe'); $('.item-about').open = true; await audit(S('equipment-attuned'));
+      [...document.querySelectorAll('[role=tab]')].find((t) => /Modifiers/.test(t.textContent)).click(); await tick(); await audit(S('equipment-modifiers-magic')); document.querySelectorAll('[role=tab]')[0].click(); await tick();
+      await click('#edit-item-audit-axe'); await click('#wizard-next'); await audit(S('edit-item')); await click('#wizard-cancel'); await tick(120);
+      WASD.updateCharacter((r) => WASD.items.take(r, 'audit-axe')); await tick();
       await click('#remove-shortsword'); await audit(S('remove-item-confirm')); await click('#confirm-no'); await tick(120);
       // Optional weight tracking: the load summary and a weight field on every item
       WASD.updateCharacter((r) => { r.options = { encumbrance: 'variant' }; }); await tick();
@@ -166,7 +176,6 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('[data-action="char-delete"]'); await audit(S('confirm-delete')); await click('#confirm-no');
       location.hash = '#/help'; await tick(150); await audit(S('help'));
       // Content packs: empty, the forms with every step and an error, a pack with entries and warnings, choosing a subclass
-      const put = async (sel, v) => { const el = $(sel); el.value = v; ['input', 'change'].forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true }))); await tick(30); };
       const keep = WASD.getCharacterData();
       location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
       await click('#pack-new-subclass'); await click('#wizard-next'); await audit(S('pack-subclass-1-error'));
@@ -175,11 +184,22 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
       await click('#pack-new-spell'); await audit(S('pack-spell-1')); await put('#entryName', 'Audit Ray'); await click('#for-cleric'); await click('#wizard-next'); await put('#range', 'Self'); await put('#spellText', 'A ray.'); await audit(S('pack-spell-2'));
       await click('#wizard-next'); await audit(S('pack-spell-3')); await click('#wizard-next'); await audit(S('pack-spell-review')); await click('#wizard-next');
+      await click('#pack-new-feat'); await put('#needsAbility', 'str'); await click('#wizard-next'); await audit(S('pack-feat-1-error')); await put('#entryName', 'Auditor'); await put('#featText', 'You audit.'); await click('#wizard-next');
+      await put('#raiseBy', '1'); await click('#raise-str'); await click('#raise-dex'); await click('#bonus-add'); await audit(S('pack-feat-bonuses')); await click('#wizard-next'); await put('#pick-skills', '2'); await audit(S('pack-feat-proficiencies')); await click('#wizard-next');
+      await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#featSpells', 'Bless'); await put('#spellAbility', 'wis'); await audit(S('pack-feat-uses')); await click('#wizard-next'); await audit(S('pack-feat-review')); await click('#wizard-next');
+      await click('#pack-new-background'); await audit(S('pack-background-1')); await put('#entryName', 'Inspector'); await click('#prof-skill-insight'); await click('#wizard-next'); await put('#featureText', 'x'); await click('#wizard-next'); await audit(S('pack-background-2-error'));
+      await put('#featureName', 'Badge'); await click('#wizard-next'); await audit(S('pack-background-3')); await click('#wizard-next'); await audit(S('pack-background-review')); await click('#wizard-next');
+      await click('#pack-new-item'); await put('#weaponId', 'dagger'); await put('#entryName', 'Sharp Pen'); await audit(S('pack-item-1')); await click('#wizard-next'); await audit(S('pack-item-2')); await click('#wizard-next'); await audit(S('pack-item-review')); await click('#wizard-next');
       WASD.packs.change((p) => { p.push({ id: 'two', name: 'Second', on: true, spells: [], subclasses: [{ ...p[0].subclasses[0], spellList: ['Nowhere'] }] }, { id: 'off', name: 'Third', on: false, spells: [], subclasses: [] }); });
       await tick(); await audit(S('packs-list')); await click('#pack-rename-two'); await audit(S('pack-rename')); await click('#wizard-cancel'); await click('#pack-delete-two'); await audit(S('pack-delete')); await click('#confirm-no');
       const priest = { charName: 'Audit', className: 'Cleric', race: 'Human', subclassPick: 'Domain of Audits' }; Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { priest['score-' + k] = String(v); });
       const auditId = WASD.addCharacter(WASD.newCharacter.build(priest));
       location.hash = '#/card/identity'; await tick(150); await click('#change-subclass-cleric'); await audit(S('change-subclass')); await click('#wizard-cancel');
+      location.hash = '#/card/features'; await tick(150); [...document.querySelectorAll('[role=tab]')].find((t) => /Feats/.test(t.textContent)).click(); await tick(); await audit(S('feats-none'));
+      await click('#feat-add'); await put('#featName', 'Auditor'); await click('#wizard-next'); await audit(S('add-feat-error')); await put('#featAbility', 'str'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('add-feat-choices')); await click('#wizard-cancel');
+      WASD.updateCharacter((r) => { WASD.addFeat(r, 'Auditor', 'Feat', 'str'); WASD.setBackground(r, 'Inspector'); }); await tick(); await audit(S('feats-tab')); await click('#feat-remove-0'); await audit(S('feat-remove')); await click('#confirm-no');
+      location.hash = '#/card/equipment'; await tick(150); await click('#item-new'); await click('#itemKind-pack'); await put('#packItem', 'Sharp Pen'); await audit(S('add-item-from-pack')); await click('#wizard-cancel');
+      location.hash = '#/card/identity'; await tick(150);
       WASD.packs.change((p) => { p.length = 0; }); await tick(); await audit(S('identity-missing-pack'));
       location.hash = '#/card/features'; await tick(150); await audit(S('features-missing-pack'));
       WASD.deleteCharacter(auditId); WASD.switchCharacter((WASD.listCharacters().find((c) => c.name === keep.raw.identity.name) || {}).id); await tick();

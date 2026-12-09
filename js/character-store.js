@@ -16,7 +16,7 @@
  *   WASD.restoreLevel(level)          go back to a saved level; the current sheet is saved too
  *   WASD.rederive()                   work the sheet out again after the content packs change (js/packs.js)
  *   WASD.charactersWith(test)         names of the saved characters whose sheet passes test(ch)
- *   WASD.renameContent(...)           a subclass or spell got another name in a content pack
+ *   WASD.renameContent(...)           something in a content pack got another name
  *   WASD.startPractice(raw) / endPractice() / inPractice()
  *                                     guided practice: a character kept in memory only, never saved
  *
@@ -81,6 +81,8 @@
     const entry = activeEntry();
     WASD.raw = entry ? entry.raw : null;
     WASD.character = entry ? WASD.rules.derive(entry.raw) : null;
+    // The maximum can drop (an item taken off, a content pack turned off): current hit points go down with it.
+    if (entry && entry.raw.combat.hp.current > WASD.character.combat.hp.max) entry.raw.combat.hp.current = WASD.character.combat.hp.max;
   }
 
   /** Tell cards that a different character is showing, so they clear typed values, errors and undo. */
@@ -89,8 +91,8 @@
   }
 
   function changed(replaced) {
-    save();
     rebuild();
+    save();
     if (replaced) announceReplaced();
     if (WASD.refresh) WASD.refresh();
   }
@@ -123,7 +125,7 @@
   };
   WASD.charactersWith = (test) => roster.characters.filter((c) => test(WASD.rules.derive(c.raw))).map((c) => c.raw.identity.name);
 
-  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className) or 'spells'. */
+  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className), 'spells', 'feats' or 'backgrounds'. */
   WASD.renameContent = function (kind, from, to, className) {
     roster.characters.flatMap((c) => [c.raw, ...c.history.map((h) => h.raw)]).forEach((raw) => {
       if (kind === 'subclasses') {
@@ -134,6 +136,8 @@
         raw.features.forEach((x) => { if (WASD.fromSubclass(x, from)) x.source = to + x.source.slice(from.length); });
         return;
       }
+      if (kind === 'feats') { (raw.feats || []).forEach((x) => { if (x.name === from) x.name = to; }); return; }
+      if (kind === 'backgrounds') { if (raw.identity.background === from) raw.identity.background = to; return; }
       const sc = raw.spellcasting || {};
       (sc.spells || []).forEach((x) => { if (x.name === from) x.name = to; });
       if (sc.concentrating === from) sc.concentrating = to;
@@ -252,6 +256,10 @@
     if (value && typeof value === 'object') return Object.keys(value).some((k) => unsafeText(k) || unsafeText(value[k]));
     return false;
   }
+  /** Can something other than levels raise this character's hit points (a feat, an item)? */
+  const listIn = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
+  const hpFromMore = (raw) => !!listIn(raw.feats).length
+    || listIn((raw.equipment || {}).items).some((i) => listIn(i.modifiers).some((m) => ['con', 'hp', 'hpPerLevel'].includes(m.stat)));
   function checkRaw(raw) {
     if (!raw || typeof raw !== 'object' || !raw.identity || !raw.combat || !raw.abilityScores) {
       return 'This file does not contain a character.';
@@ -261,7 +269,7 @@
     const hp = raw.combat.hp || {};
     const scoresOk = ['str', 'dex', 'con', 'int', 'wis', 'cha'].every((k) => int(raw.abilityScores[k], 1, 30));
     if (typeof id.name !== 'string' || !id.name.trim() || !int(id.level, 1, 20) || !scoresOk
-      || !int(hp.max, 1, 9999) || !int(hp.current, 0, hp.max) || !int(hp.temp, 0, 9999)) {
+      || !int(hp.max, 1, 9999) || !int(hp.current, 0, hpFromMore(raw) ? 9999 : hp.max) || !int(hp.temp, 0, 9999)) {
       return 'This character file has missing or impossible numbers (level, ability scores or hit points).';
     }
     if (WASD.checkClasses(id)) return `This character file has a class list that doesn’t work (${WASD.checkClasses(id)}).`;

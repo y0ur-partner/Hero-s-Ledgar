@@ -221,7 +221,7 @@ async function levelUp(onChoices) {
       'traits rolled from the SRD tables');
     const bgIn = $('#detail-background'); bgIn.value = 'Sailor'; bgIn.dispatchEvent(new Event('input', { bubbles: true }));
     await click('#roll-traits');
-    ok(/Set the background to Acolyte first/.test($('#wizard-live').textContent), 'another background: told the free rules only have Acolyte tables');
+    ok(/one from the list first, such as Acolyte/.test($('#wizard-live').textContent), 'a background typed as text: told it has no tables');
     await click('#wizard-cancel'); await tick(120);
     // A Bard picks three instruments on the Skills step (several picks: checkboxes).
     await click('#new-character');

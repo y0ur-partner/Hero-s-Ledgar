@@ -1,0 +1,391 @@
+/*
+ * feats.js: feats and backgrounds. The SRD has one of each (js/data/backgrounds.js); content packs add more.
+ *   WASD.featUI.picker(ch, fields) / check(ch, fields)   the feat list in a dialog: Level Up and Add a feat
+ *   WASD.featUI.section(ch, h)                           the Feats tab of the Features card (Add a feat, Remove)
+ *   WASD.featUI.applied(def)                             what the app does for a feat, in words
+ *   WASD.featUI.backgroundText(def)                      what a background gives, in words
+ *   WASD.packForms.feat / background({ opener, entry })  add one to a content pack, or edit `entry`
+ * A feat is text plus what the app can apply (see js/data/backgrounds.js). Anything else stays text.
+ */
+(function (WASD) {
+  'use strict';
+
+  const { esc, slug } = WASD;
+  const K = WASD.packs;
+  const F = WASD.packForms;
+  const E = F.entry;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError } = WASD.formParts;
+  const ABILITIES = WASD.rules.ABILITIES;
+  const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
+  const { abilityName } = WASD.rules;
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
+
+  // ---------- In words ----------
+
+  const PICK_WORDS = {
+    skills: ['skill'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
+    artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
+  };
+  const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])} of your choice`);
+  /** What the app applies for a feat: ['+1 Strength or Dexterity (to 20 at most)', '+5 initiative'...]. */
+  function applied(s) {
+    const prof = F.PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());
+    return [
+      s.raise ? `+${s.raise.by} ${orList(s.raise.from.map(abilityName))} (to 20 at most)${s.raise.save ? `, and proficiency in ${s.raise.from.length > 1 ? 'that ability’s' : 'its'} saving throws` : ''}` : '',
+      ...bonusText(s.modifiers),
+      prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
+      (s.skills || []).length ? `proficiency in ${WASD.listNames(s.skills)}` : '',
+      (s.saves || []).length ? `proficiency in ${WASD.listNames(s.saves.map(abilityName))} saving throws` : '',
+      (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
+      (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
+      ...pickText(s),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
+      (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
+    ].filter(Boolean);
+  }
+  function backgroundText(s) {
+    const groups = (s.choices || []).map((c) => [Object.keys(PICK_WORDS).find((k) => `background${cap(k)}` === c.group), c.count]).filter(([k]) => k);
+    const gear = (s.equipment || []).concat((s.consumables || []).map((x) => `${x.name} ×${x.qty}`));
+    return [
+      (s.skills || []).length ? `Skills: ${WASD.listNames(s.skills)}.` : '',
+      (s.tools || []).length ? `Tools: ${WASD.listNames(s.tools)}.` : '',
+      (s.languages || []).length ? `Languages: ${WASD.listNames(s.languages)}.` : '',
+      groups.length ? `${cap(WASD.listNames(groups.map(([k, n]) => many(n, ...PICK_WORDS[k]))))} of your choice (on the Features card).` : '',
+      s.feature ? `Feature: ${s.feature.name}.` : '',
+      gear.length || s.gold ? `Starting gear: ${WASD.listNames([...gear, ...(s.gold ? [`${s.gold} gp`] : [])])}.` : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  // ---------- Taking a feat ----------
+
+  const needsAbility = (def) => !!(def && def.raise && def.raise.from.length > 1);
+  /** The feat list for a dialog. Fields: featName, and featAbility when the feat raises a score you choose. */
+  function picker(ch, f) {
+    const def = WASD.featData(f.featName);
+    const list = Object.keys(WASD.FEATS).sort((a, b) => a.localeCompare(b));
+    const what = def ? applied(def) : [];
+    return `
+      <div class="field">
+        <label for="featName">Feat</label>
+        <select class="input" id="featName" name="featName" aria-describedby="featName-hint"><option value="">Choose</option>
+          ${list.map((n) => { const why = WASD.whyNotFeat(ch, n); return `<option value="${esc(n)}"${f.featName === n ? ' selected' : ''}${why ? ' disabled' : ''}>${esc(n)}${why ? ` (${esc(why)})` : ''}</option>`; }).join('')}
+        </select>
+        <p class="hint pre-line" id="featName-hint">${def
+          ? esc(`${f.featName} (prerequisite: ${def.prerequisiteText || 'none'}): ${def.summary}${def.pack ? ` From your pack ${def.pack}.` : ''}${what.length ? ` The app adds: ${what.join('; ')}.` : ''}`)
+          : list.length > 1 ? 'Feats from the free rules (SRD) and from your content packs.' : 'The free rules (SRD) have one feat, Grappler. Add others from a book you own on the Content packs page.'}</p>
+      </div>
+      ${needsAbility(def) ? `
+      <div class="field">
+        <label for="featAbility">Ability to raise by ${def.raise.by}</label>
+        <select class="input" id="featAbility" name="featAbility"><option value="">Choose</option>
+          ${def.raise.from.map((k) => { const { base } = ch.abilities.find((a) => a.key === k); return `<option value="${k}"${f.featAbility === k ? ' selected' : ''}>${abilityName(k)} (${base}${base >= 20 ? ', can’t go higher' : ''})</option>`; }).join('')}
+        </select>
+      </div>` : ''}`;
+  }
+  function check(ch, f) {
+    const def = WASD.featData(f.featName);
+    if (!def) return { message: 'Choose a feat.', field: 'featName' };
+    const why = WASD.whyNotFeat(ch, f.featName);
+    if (why) return { message: `${f.featName}: ${why}.`, field: 'featName' };
+    return needsAbility(def) && !def.raise.from.includes(f.featAbility) ? { message: 'Choose the ability to raise.', field: 'featAbility' } : null;
+  }
+
+  const hpText = (before) => { const { hp } = WASD.character.combat; return hp.max !== before.combat.hp.max ? ` Max HP ${hp.max}.` : ''; };
+  // Add a feat outside Level Up: one the DM gives, or one for a character that is already past the level.
+  WASD.actions['feat-add'] = (el) => {
+    const before = WASD.character;
+    const { name, level } = before.identity;
+    const afterRaw = (f) => {
+      const r = JSON.parse(JSON.stringify(WASD.raw));
+      if (f.featName) WASD.addFeat(r, f.featName, `Feat (added at level ${level})`, f.featAbility);
+      WASD.choiceUI.applyAll(r, f);
+      return r;
+    };
+    const step = WASD.choiceUI.levelUpStep(before, (f) => WASD.rules.derive(afterRaw(f)), { title: 'Choices', intro: 'This feat lets you choose. Earlier picks are kept and checked.' });
+    WASD.wizard.open({
+      title: `Add a feat: ${name}`,
+      finishLabel: 'Add feat',
+      opener: el,
+      initial: { featName: '', featAbility: '', ...WASD.choiceUI.initialFields(before) },
+      steps: [
+        {
+          title: 'Choose a feat',
+          rerenderOnChange: true,
+          render: ({ fields: f }) => `<p>Feats are an optional rule. At levels with an Ability Score Improvement, Level Up asks for them. Add one here if your DM gives you a feat.</p>${picker(before, f)}`,
+          validate: ({ fields: f }) => check(before, f),
+        },
+        step,
+      ],
+      onFinish({ fields: f }) {
+        const r = afterRaw(f);
+        WASD.updateCharacter((raw) => { raw.feats = r.feats; raw.choices = r.choices; });
+        WASD.announce(`${f.featName} added.${hpText(before)}`);
+      },
+      onCancel() { WASD.announce('No feat added.'); },
+    });
+  };
+  WASD.actions['feat-remove'] = async (el) => {
+    const before = WASD.character;
+    const x = before.feats[Number(el.dataset.feat)];
+    if (!x) return;
+    if (!await WASD.confirm({ opener: el, title: `Remove ${x.name}?`, message: `${before.identity.name} loses this feat and everything it gives.`, confirmLabel: 'Remove' })) { WASD.announce(`${x.name} was not removed.`); return; }
+    WASD.updateCharacter((raw) => { raw.feats.splice(Number(el.dataset.feat), 1); });
+    WASD.announce(`${x.name} removed.${hpText(before)}`);
+    const next = document.getElementById('feat-add');
+    if (next) next.focus();
+  };
+
+  /** The Feats tab. */
+  function section(ch) {
+    const list = ch.feats.map((x, i) => {
+      const what = x.def ? applied(x.def) : [];
+      return `
+        <li><strong>${esc(x.name)}</strong> <span class="tag">${esc(x.source)}</span>${x.pack ? ` <span class="tag">From your pack ${esc(x.pack)}</span>` : ''}${x.missing ? ' <span class="tag">Its pack isn’t on</span>' : ''}
+          <br><span class="pre-line">${esc(x.summary)}</span>
+          ${x.ability && x.def.raise.from.length > 1 ? `<br>You raised ${esc(abilityName(x.ability))}.` : ''}
+          ${what.length ? `<br><span class="muted">Added for you: ${esc(what.join('; '))}.</span>` : ''}
+          <div class="button-row"><button type="button" class="btn btn--small" id="feat-remove-${i}" data-action="feat-remove" data-feat="${i}" aria-label="Remove ${esc(x.name)}" aria-haspopup="dialog">Remove</button></div></li>`;
+    }).join('');
+    return `${list ? `<ul class="plain-list plain-list--spaced">${list}</ul>` : `<p>${esc(ch.identity.name)} has no feats yet.</p>`}
+      <div class="button-row"><button type="button" class="btn btn--small" id="feat-add" data-action="feat-add" aria-haspopup="dialog">Add a feat</button></div>`;
+  }
+
+  // ---------- Content pack forms: shared fields ----------
+
+  /** Checkboxes whose fields are `${prefix}-${id}`: skills, saving throws. */
+  const boxes = (f, prefix, legend, options, hint) => `<fieldset class="choices form-group skill-picks"><legend>${esc(legend)}</legend>${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${options.map(([v, label]) => tick(f, `${prefix}-${slug(v)}`, label)).join('')}</fieldset>`;
+  const boxed = (f, prefix, values) => values.filter((v) => f[`${prefix}-${slug(v)}`]);
+  const COUNTS = (max) => [['0', 'None'], ...Array.from({ length: max }, (_, i) => [String(i + 1), String(i + 1)])];
+  const picksFrom = (f, keys) => Object.fromEntries(keys.filter((k) => Number(f[`pick-${k}`])).map((k) => [k, Number(f[`pick-${k}`])]));
+  const pickFields = (s) => Object.fromEntries(Object.keys((s && s.pick) || {}).map((k) => [`pick-${k}`, String(s.pick[k])]));
+  const open = ({ kind, one, entry, opener, initial, steps, from, review }) => WASD.wizard.open({
+    title: entry ? `Edit ${entry.name}` : `Add a ${one}`,
+    finishLabel: `Save ${one}`,
+    opener,
+    initial,
+    steps: [...steps, {
+      title: 'Review',
+      render({ fields: f }) { const r = K.checkEntry(kind, from(f)); return r.error ? `<p>${esc(r.error)}</p>` : review(r.value); },
+      validate({ fields: f }) { const r = K.checkEntry(kind, from(f)); return r.error ? { message: r.error } : null; },
+    }],
+    onFinish({ fields: f }) {
+      const { value } = K.checkEntry(kind, from(f));
+      const pack = E.store(kind, f, value, entry);
+      WASD.announce(pack ? `${value.name} saved in ${pack}.` : F.SAVE_FAILED);
+    },
+    onCancel() { WASD.announce(entry ? `${entry.name} not changed.` : `No ${one} added.`); },
+  });
+  const pair = (label, text) => (text ? `<div><dt>${label}</dt><dd>${esc(text)}</dd></div>` : '');
+
+  // ---------- Feat ----------
+
+  function featFields(s) {
+    const f = {
+      entryName: s.name, featText: s.summary, needsText: s.prerequisiteText || '', toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '),
+      raiseBy: String((s.raise || { by: 0 }).by), raiseSave: !!(s.raise && s.raise.save), ...pickFields(s), featSpells: (s.spells || []).join(', '), spellAbility: s.spellAbility || '', spellSlots: !!s.spellSlots,
+    };
+    const needs = Object.keys(s.prerequisite || {});
+    f.needsAbility = needs[0] || '';
+    f.needsScore = needs.length ? String(s.prerequisite[needs[0]]) : '13';
+    ((s.raise && s.raise.from) || []).forEach((k) => { f[`raise-${k}`] = true; });
+    (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
+    (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
+    (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
+    (s.saves || []).forEach((x) => { f[`prof-save-${x}`] = true; });
+    addBonuses(f, s.modifiers);
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge }));
+    return f;
+  }
+  const KEYS = ABILITIES.map((a) => a.key);
+  const featFrom = (f, entry) => {
+    // An imported feat can need several scores; the form shows the first.
+    const more = Object.fromEntries(Object.entries((entry && entry.prerequisite) || {}).slice(1));
+    return {
+      name: val(f, 'entryName'), summary: val(f, 'featText'), prerequisite: { ...(f.needsAbility ? { [f.needsAbility]: whole(f, 'needsScore') } : {}), ...more }, prerequisiteText: val(f, 'needsText'),
+      raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
+      modifiers: bonusesFrom(f),
+      armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
+      weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
+      skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
+      pick: picksFrom(f, ['skills', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
+      spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
+    };
+  };
+  F.feat = ({ opener, entry }) => open({
+    kind: 'feats', one: 'feat', entry, opener,
+    initial: entry ? featFields(entry) : { ...E.firstPack(), entryName: '', featText: '', needsAbility: '', needsScore: '13', needsText: '', raiseBy: '0', spellAbility: '' },
+    from: (f) => featFrom(f, entry),
+    steps: [
+      {
+        title: 'Name and text',
+        rerenderOnChange: onSelect,
+        render: ({ fields: f }) => `
+          ${entry ? '<p>Characters that have it are updated when you save.</p>' : E.packFields(f)}
+          ${input(f, 'entryName', 'Feat name', { max: K.MAX.name })}
+          ${area(f, 'featText', 'What it does', { rows: 5 })}
+          ${group('Prerequisite (optional)', select(f, 'needsAbility', 'Ability score needed', [['', 'None'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })
+            + (f.needsAbility ? number(f, 'needsScore', 'At least', { min: 1, max: 30 }) : '')
+            + input(f, 'needsText', 'Anything else', { hint: 'For example: the ability to cast a spell. The app shows this but can’t check it.' }))}`,
+        validate({ fields: f }) {
+          const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText']);
+          if (e) return e;
+          const n = whole(f, 'needsScore');
+          return f.needsAbility && !(n >= 1 && n <= 30) ? { message: 'Enter the score, a whole number from 1 to 30.', field: 'needsScore' } : null;
+        },
+      },
+      {
+        title: 'Scores and bonuses (optional)',
+        rerenderOnChange: onSelect,
+        actions: rowActions,
+        render: ({ fields: f }) => `
+          <p>The app can add these for you. Skip what your feat doesn’t have. Everything else stays as text.</p>
+          ${select(f, 'raiseBy', 'Raises an ability score', [['0', 'No'], ['1', 'By 1'], ['2', 'By 2']], { narrow: true })}
+          ${Number(f.raiseBy) ? boxes(f, 'raise', 'Which one? Check several if the player chooses', ABILITIES.map((a) => [a.key, a.name]), 'No score can go above 20.')
+            + tick(f, 'raiseSave', 'Also gives proficiency in saving throws with that ability') : ''}
+          <h3>Bonuses</h3>
+          ${bonusRows(f)}`,
+        validate({ fields: f }) {
+          if (Number(f.raiseBy) && !KEYS.some((k) => f[`raise-${k}`])) return { message: 'Check which ability score goes up.', field: 'raise-str' };
+          return bonusError(f);
+        },
+      },
+      {
+        title: 'Proficiencies (optional)',
+        actions: rowActions,
+        render: ({ fields: f }) => `
+          ${group('Armor and weapons', F.PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join(''))}
+          ${boxes(f, 'prof-skill', 'These skills', SKILLS.map((n) => [n, n]))}
+          ${boxes(f, 'prof-save', 'Saving throws', ABILITIES.map((a) => [a.key, a.name]))}
+          ${input(f, 'toolNames', 'These tools', { max: 400, hint: 'Names with commas between them.' })}
+          ${input(f, 'languageNames', 'These languages', { max: 400, hint: 'Names with commas between them.' })}
+          ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }) + select(f, 'pick-expertise', 'Skills for expertise (double proficiency)', COUNTS(4), { narrow: true })
+            + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }))}`,
+        validate: ({ fields: f }) => badText(f, ['toolNames', 'languageNames']),
+      },
+      {
+        title: 'Uses and spells (optional)',
+        rerenderOnChange: onSelect,
+        actions: rowActions,
+        render: ({ fields: f }) => `
+          <h3>Limited uses</h3>
+          <p class="hint">For something you can do a number of times before a rest. It gets a counter on the Combat card.</p>
+          ${rows(f, 'uses', 'Limited use', 'name', { count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + select(f, `${p}count`, 'How many uses', USES)
+            + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
+          <h3>Spells</h3>
+          <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
+          ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}
+          ${select(f, 'pick-cantrips', 'Cantrips the player chooses', COUNTS(4), { narrow: true })}
+          ${select(f, 'pick-spells', '1st-level spells the player chooses', COUNTS(4), { narrow: true })}
+          ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
+          ${tick(f, 'spellSlots', 'They can also be cast with spell slots')}`,
+        validate({ fields: f }) {
+          const e = usesError(f) || E.spellError(f, 'featSpells');
+          if (e) return e;
+          return (names(f.featSpells).length || Number(f['pick-cantrips']) || Number(f['pick-spells'])) && !f.spellAbility ? { message: 'Choose the ability these spells use.', field: 'spellAbility' } : null;
+        },
+      },
+    ],
+    review: (s) => {
+      const what = applied(s);
+      return `
+        <dl class="pair-list review-list">
+          ${pair('Feat', s.name)}
+          ${pair('Prerequisite', [...Object.keys(s.prerequisite || {}).map((k) => `${abilityName(k)} ${s.prerequisite[k]}`), s.prerequisiteText].filter(Boolean).join('; ') || 'None')}
+          ${pair('The app applies', what.length ? cap(what.join('; ')) : 'Nothing: the feat is text')}
+        </dl>
+        <p class="hint">To use it, pick “A feat instead” at an Ability Score Improvement in Level Up, or press Add a feat on the Feats tab of the Features card.</p>`;
+    },
+  });
+
+  // ---------- Background ----------
+
+  const TABLES = [['personality', 'Personality traits'], ['ideal', 'Ideals'], ['bond', 'Bonds'], ['flaw', 'Flaws']];
+  const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  /** "Torch x5, Rope" -> equipment ['Rope'], consumables [{ name: 'Torch', qty: 5 }] */
+  function gearFrom(text) {
+    const out = { equipment: [], consumables: [] };
+    names(text).forEach((x) => { const m = /^(.+?)\s+[x×](\d{1,3})$/i.exec(x); if (m) out.consumables.push({ name: m[1], qty: Number(m[2]) }); else out.equipment.push(x); });
+    return out;
+  }
+  function backgroundFields(s) {
+    const f = {
+      entryName: s.name, blurb: s.blurb || '', toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), ...pickFields(s),
+      featureName: (s.feature || { name: '' }).name, featureText: (s.feature || { summary: '' }).summary, gold: String(s.gold || 0),
+      gear: [...(s.equipment || []), ...(s.consumables || []).map((x) => `${x.name} x${x.qty}`)].join(', '),
+    };
+    (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
+    TABLES.forEach(([k]) => { f[`table-${k}`] = ((s.characteristics || {})[k] || []).join('\n'); });
+    return f;
+  }
+  const backgroundFrom = (f) => ({
+    name: val(f, 'entryName'), blurb: val(f, 'blurb'), skills: boxed(f, 'prof-skill', SKILLS), tools: names(f.toolNames), languages: names(f.languageNames),
+    pick: picksFrom(f, ['languages', 'artisan', 'instruments', 'gaming']),
+    feature: val(f, 'featureName') ? { name: val(f, 'featureName'), summary: val(f, 'featureText') } : null,
+    ...gearFrom(f.gear), gold: whole(f, 'gold') || 0,
+    characteristics: Object.fromEntries(TABLES.map(([k]) => [k, lines(f[`table-${k}`])])),
+  });
+  F.background = ({ opener, entry }) => open({
+    kind: 'backgrounds', one: 'background', entry, opener,
+    initial: entry ? backgroundFields(entry) : { ...E.firstPack(), entryName: '', blurb: '', featureName: '', featureText: '', gear: '', gold: '10' },
+    from: backgroundFrom,
+    steps: [
+      {
+        title: 'Name and proficiencies',
+        rerenderOnChange: (el) => el.id === 'packId',
+        actions: rowActions,
+        render: ({ fields: f }) => `
+          ${entry ? '<p>Characters that have it are updated when you save. Their gear stays as it is.</p>' : E.packFields(f)}
+          ${input(f, 'entryName', 'Background name', { max: K.MAX.name })}
+          ${input(f, 'blurb', 'Short description (optional)', { max: 300, hint: 'Shown when you choose a background.' })}
+          ${boxes(f, 'prof-skill', 'Skills', SKILLS.map((n) => [n, n]), 'Most backgrounds give two.')}
+          ${input(f, 'toolNames', 'Tools (optional)', { max: 400, hint: 'Names with commas between them, for example: Disguise kit, Thieves’ tools.' })}
+          ${input(f, 'languageNames', 'Languages (optional)', { max: 400, hint: 'Only fixed ones. Languages the player picks are below.' })}
+          ${group('The player chooses', select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-artisan', 'Kinds of artisan’s tools', COUNTS(2), { narrow: true })
+            + select(f, 'pick-instruments', 'Musical instruments', COUNTS(2), { narrow: true }) + select(f, 'pick-gaming', 'Gaming sets', COUNTS(2), { narrow: true }))}`,
+        validate: ({ fields: f }) => (!entry && E.packError(f)) || E.nameError(f, 'backgrounds', '', entry) || badText(f, ['blurb', 'toolNames', 'languageNames']),
+      },
+      {
+        title: 'Feature and gear',
+        render: ({ fields: f }) => `
+          ${input(f, 'featureName', 'Feature name (optional)', { max: K.MAX.name })}
+          ${area(f, 'featureText', 'What the feature does', { rows: 4 })}
+          ${area(f, 'gear', 'Starting gear (optional)', { rows: 2, max: 1500, hint: 'Names with commas between them. Write x5 after something that is used up, for example: Torch x5, Common clothes.' })}
+          ${number(f, 'gold', 'Starting gold pieces', { max: 10000 })}`,
+        validate({ fields: f }) {
+          if (val(f, 'featureText') && !slug(val(f, 'featureName'))) return { message: 'Give the feature a name.', field: 'featureName' };
+          if (val(f, 'featureName') && !val(f, 'featureText')) return { message: `Write what ${val(f, 'featureName')} does.`, field: 'featureText' };
+          const g = whole(f, 'gold');
+          if (val(f, 'gold') && !(g >= 0 && g <= 10000)) return { message: 'Enter a whole number from 0 to 10000.', field: 'gold' };
+          return badText(f, ['featureName', 'featureText', 'gear']);
+        },
+      },
+      {
+        title: 'Traits tables (optional)',
+        render: ({ fields: f }) => `
+          <p>Ideas for the character’s traits, one on each line. “Roll traits” in Edit details on the Identity card picks from them.</p>
+          ${TABLES.map(([k, label]) => area(f, `table-${k}`, label, { rows: 3 })).join('')}`,
+        validate({ fields: f }) {
+          const long = TABLES.find(([k]) => lines(f[`table-${k}`]).length > 20 || lines(f[`table-${k}`]).some((x) => x.length > 500));
+          return long ? { message: 'Use at most 20 lines, each up to 500 characters.', field: `table-${long[0]}` } : badText(f, TABLES.map(([k]) => `table-${k}`));
+        },
+      },
+    ],
+    review: (s) => {
+      const gear = [...(s.equipment || []), ...(s.consumables || []).map((x) => `${x.name} ×${x.qty}`), ...(s.gold ? [`${s.gold} gp`] : [])];
+      return `
+        <dl class="pair-list review-list">
+          ${pair('Background', s.name)}
+          ${pair('Skills', WASD.listNames(s.skills || []) || 'None')}
+          ${pair('Tools and languages', cap([...(s.tools || []), ...(s.languages || []), ...pickText(s)].join(', ')) || 'None')}
+          ${pair('Feature', (s.feature || {}).name || 'None')}
+          ${pair('Starting gear', gear.join(', ') || 'None')}
+        </dl>
+        <p class="hint">To use it, choose it in New character, or type its name in Edit details on the Identity card. Starting gear is only given to new characters.</p>`;
+    },
+  });
+
+  WASD.featUI = { picker, check, section, applied, backgroundText };
+})(window.WASD);

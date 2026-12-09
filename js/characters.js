@@ -172,8 +172,11 @@
           <button type="button" class="btn btn--primary" id="characters-new" data-action="characters-new" aria-haspopup="dialog">New character</button>
         </div>
         ${importField('characters-import', 'Import a character file (.json)')}
-        <h2>Your own subclasses and spells</h2>
-        <p>Add content from a book you own, or your homebrew, on the <a href="#/content">Content packs page</a>.</p>
+        <h2>Your own content</h2>
+        <p>Add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew.</p>
+        <div class="button-row">
+          <a href="#/content" class="btn" id="characters-content">Content packs</a>
+        </div>
         <h2>Back up</h2>
         <p>Save every character, with their earlier levels, in one file. Content packs are exported on their own page.</p>
         <div class="button-row">

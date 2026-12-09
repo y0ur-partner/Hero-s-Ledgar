@@ -122,6 +122,7 @@
   text-align: left;
 }
 .data-table thead th { font-size: 0.875rem; color: var(--color-muted); }
+.data-table--items tbody th { width: 40%; overflow-wrap: anywhere; } /* item names can be long */
 /* A bar between columns (e.g. Check | Save), not before the first one. */
 .data-table th + th, .data-table th + td, .data-table td + td, .data-table td + th {
   border-left: 0.125rem solid var(--color-border);

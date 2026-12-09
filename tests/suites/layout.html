@@ -43,6 +43,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         set('className', 'Cleric'); set('entryName', 'Wide'); doc.getElementById('wizard-next').click(); await wait(100);
         out.push((one && fits() && doc.getElementById('feature1-text') ? 'PASS' : 'FAIL') + ' the subclass form fits at ' + w + 'px');
         doc.getElementById('wizard-cancel').click(); await wait(100);
+        // The other forms: every step that has fields, and an item with every button on the Equipment card below.
+        WASD.packs.change((p) => { p[0].feats = [{ name: 'Extraordinarilylongunbrokennameoffeats', summary: 'x', modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'initiative', value: 5 }] }]; p[0].backgrounds = [{ name: 'B', skills: ['Arcana', 'Sleight of Hand'] }]; p[0].items = [{ name: 'Rod of the Extraordinarilylongunbrokenname', kind: 'accessory', attunement: true }]; });
+        const wide = [];
+        for (const kind of ['feats', 'backgrounds', 'items']) {
+          doc.querySelector(`[data-action="pack-edit"][data-kind="${kind}"]`).click(); await wait(80);
+          for (let i = 0; i < 6 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
+        }
+        out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background and item forms fit at ' + w + 'px ' + wide.join(' ; '));
+      }
+      if (!firstrun && r === '#/card/equipment') {
+        const { WASD } = f.contentWindow;
+        WASD.updateCharacter((raw) => { const x = WASD.items.give(raw, { name: 'Sword of the Extraordinarilylongunbrokenname', kind: 'weapon', base: 'longsword', attunement: true, modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 1 }], extra: [{ dice: '2d6', type: 'lightning' }], charges: { max: 3, recharge: 'long' }, text: 'x' }); x.equipped = true; }); await wait(150);
       }
       // Hub: every card open, with the Edit layout buttons showing and all cards full width.
       if (!firstrun && r === '#/') { f.contentDocument.querySelectorAll('.card__toggle[aria-expanded=false]').forEach((b) => b.click()); ['edit-layout', 'wide-all'].forEach((id) => f.contentDocument.getElementById(id).click()); await wait(200); }
@@ -53,8 +65,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const over = d.scrollWidth - d.clientWidth;
         let culprit = '';
         if (over > 0) {
-          const bad = [...f.contentDocument.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > d.clientWidth + 1).slice(0, 3);
-          culprit = bad.map((e) => e.tagName + '.' + e.className + '#' + e.id).join(' ; ');
+          const bad = [...f.contentDocument.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > d.clientWidth + 1 && !e.closest('.table-scroll, .tablist')).slice(0, 3);
+          culprit = bad.map((e) => e.tagName + '.' + e.className + '#' + e.id + ' "' + e.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) + '"').join(' ; ');
+          // Text can stick out of a box that fits: look at the text itself.
+          if (!bad.length) {
+            const walk = f.contentDocument.createTreeWalker(f.contentDocument.body, 4); const range = f.contentDocument.createRange();
+            while (walk.nextNode()) { range.selectNodeContents(walk.currentNode); if (range.getBoundingClientRect().right > d.clientWidth + 1 && !walk.currentNode.parentElement.closest('.table-scroll, .tablist')) culprit += `“${walk.currentNode.textContent.trim().slice(0, 60)}” in ${walk.currentNode.parentElement.tagName} ; `; }
+          }
         }
         out.push((over > 0 ? 'FAIL sideways scroll ' : 'PASS no sideways scroll ') + w + 'px ' + r + ' scrollW=' + d.scrollWidth + ' clientW=' + d.clientWidth + ' ' + culprit);
       } catch (e) { out.push('FAIL ' + e.message); }

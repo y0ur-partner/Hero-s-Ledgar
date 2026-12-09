@@ -79,7 +79,7 @@
     const n = Math.max(0, rolled + add);
     WASD.updateCharacter((raw) => pay(raw, p));
     const got = WASD.combat.healSelf(n, p.name);
-    const hp = WASD.raw.combat.hp;
+    const { hp } = WASD.character.combat;
     WASD.combat.showRoll(
       { title: p.name, lines: [die ? `1d${die} rolled ${rolled}, ${signed(add)}` : 'No roll needed'], total: `${n} hit points` },
       `${p.name}: ${die ? `rolled ${rolled}, ${signed(add)}, ` : ''}regained ${got} HP. HP ${hp.current} of ${hp.max}.${leftText(p)}`,
@@ -319,7 +319,7 @@
             const spend = { res: 'layonhands', cost: Number(f.layAmount) };
             WASD.updateCharacter((raw) => pay(raw, spend));
             WASD.combat.healSelf(spend.cost, 'Lay on Hands');
-            WASD.announce(`Lay on Hands: regained ${spend.cost} HP. HP ${WASD.raw.combat.hp.current} of ${WASD.raw.combat.hp.max}.${leftText(spend)}`);
+            WASD.announce(`Lay on Hands: regained ${spend.cost} HP. HP ${WASD.character.combat.hp.current} of ${WASD.character.combat.hp.max}.${leftText(spend)}`);
           },
         });
       } },

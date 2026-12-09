@@ -103,7 +103,7 @@ async function levelUp(asi) {
     s = await levelUp({ mode: 'split', a: 'str', b: 'con' });
     ok(/Constitution score 15 \(\+2\) 16 \(\+3\)/.test(s['Proficiency and bonuses']) && /Constitution save \+4 \+5/.test(s['Proficiency and bonuses']),
       'changes table shows the new Constitution score and save');
-    ok(/Max HP 28 → 40 \(gain 12, average, \+4 from higher Constitution/.test(s.Review), 'review: ' + (s.Review.match(/Max HP.*?\)/) || [''])[0]);
+    ok(/Max HP 28 → 40 \(gain 12: average \d, \+\d Constitution, \+4 from higher Constitution\)/.test(s.Review), 'review: ' + (s.Review.match(/Max HP.*?\)/) || [''])[0]);
     ok(raw().abilityScores.str === 17 && raw().abilityScores.con === 16 && ch().combat.hp.max === 40, 'Fighter 4: Str 17, Con 16, HP 40');
     ok(/Strength \+1, Constitution \+1/.test(status()), 'ASI announced: ' + status());
     s = await levelUp();

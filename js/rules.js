@@ -38,8 +38,12 @@
   const PROF_MULT = { none: 0, proficient: 1, expertise: 2 };
 
   /** Display names for item modifier stats. */
+  // What an item or a feat can change: modifiers: [{ stat, value }], or { stat: 'str', set: 19 } for a score.
+  // toHit and damage on a weapon count for that weapon only; on anything else, for every weapon attack.
   const STAT_LABELS = {
-    toHit: 'to hit', damage: 'damage', ac: 'AC', speed: 'Speed', save: 'saving throws',
+    toHit: 'to hit', damage: 'damage', ac: 'AC', speed: 'Speed', save: 'saving throws', check: 'ability checks',
+    initiative: 'initiative', passive: 'passive Perception', hp: 'hit point maximum', hpPerLevel: 'hit points per level',
+    spellAttack: 'spell attacks', spellDC: 'spell save DC',
     str: 'Strength', dex: 'Dexterity', con: 'Constitution',
     int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma',
   };
@@ -51,8 +55,16 @@
   /** "1d6" + 3 -> "1d6+3"; "1d6" + 0 -> "1d6"; "1d6" + -1 -> "1d6-1" */
   const withMod = (dice, mod) => (mod === 0 ? dice : `${dice}${WASD.signed(mod)}`);
 
-  /** "+1 to hit", "+5 Speed", "+3 Strength" */
-  const formatModifier = (m) => `${WASD.signed(m.value)} ${STAT_LABELS[m.stat] || m.stat}`;
+  /** "+1 to hit", "+5 Speed", "+3 Strength", "Strength 19" */
+  const formatModifier = (m) => (m.set ? `${STAT_LABELS[m.stat] || m.stat} ${m.set}` : `${WASD.signed(m.value)} ${STAT_LABELS[m.stat] || m.stat}`);
+
+  /** A creature can be attuned to three magic items at most. Items saved before this was tracked count as attuned. */
+  const MAX_ATTUNED = 3;
+  const isAttuned = (item) => !!item.attunement && item.attuned !== false;
+  /** Do an item's magic bonuses count now? Without its attunement it is an ordinary item. */
+  const isActive = (item) => !!item.equipped && (!item.attunement || isAttuned(item));
+  const SHIELD_AC = [{ stat: 'ac', value: 2 }];
+  const activeMods = (item) => (isActive(item) ? item.modifiers || [] : item.equipped && item.kind === 'shield' ? SHIELD_AC : []);
 
   /** One damage part { dice:'1d6', bonus:3, type:'piercing' } -> "1d6+3 piercing" */
   const formatPart = (p) => `${withMod(p.dice, p.bonus)} ${p.type}`;
@@ -152,12 +164,35 @@
     const items = raw.equipment.items;
     const equipped = items.filter((i) => i.equipped);
 
-    // Sum the modifiers of EQUIPPED items only, by stat.
-    const bonus = {};
-    equipped.forEach((i) => (i.modifiers || []).forEach((m) => {
-      bonus[m.stat] = (bonus[m.stat] || 0) + m.value;
-    }));
-    const b = (stat) => bonus[stat] || 0;
+    // Feats (js/data/backgrounds.js and content packs). The character keeps the name, the text and the ability picked;
+    // what the feat does is read from its data, so it stops when its pack is off.
+    const feats = (raw.feats || []).map((x) => {
+      const def = WASD.featData ? WASD.featData(x.name) : null;
+      const from = (def && def.raise && def.raise.from) || [];
+      return { ...x, def, raises: from.length === 1 ? from[0] : from.includes(x.ability) ? x.ability : '' };
+    });
+    const featDefs = feats.map((x) => x.def).filter(Boolean);
+
+    // Add up the modifiers of feats and of the items in use (equipped, and attuned if they need it), by stat.
+    // A magic weapon's own to hit and damage stay with that weapon (ownBonus).
+    const num = (v) => (Number.isFinite(v) ? v : 0);
+    const bonus = {};      // from items
+    const featBonus = {};
+    const setTo = {};      // { str: 19 }: the score becomes 19 unless it is already higher
+    const ofWeapon = (i, m) => i.kind === 'weapon' && (m.stat === 'toHit' || m.stat === 'damage');
+    const addTo = (totals, m) => {
+      if (m.set) setTo[m.stat] = Math.max(setTo[m.stat] || 0, num(m.set));
+      else totals[m.stat] = (totals[m.stat] || 0) + num(m.value);
+    };
+    equipped.forEach((i) => activeMods(i).filter((m) => !ofWeapon(i, m)).forEach((m) => addTo(bonus, m)));
+    featDefs.forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m)));
+    const b = (stat) => (bonus[stat] || 0) + (featBonus[stat] || 0);
+    /** A weapon's own magic: { toHit, damage, extra: [{ dice, type }] }. */
+    const ownBonus = (itemId) => {
+      const i = equipped.find((x) => x.id === itemId);
+      const sum = (stat) => (i ? activeMods(i).filter((m) => ofWeapon(i, m) && m.stat === stat).reduce((n, m) => n + num(m.value), 0) : 0);
+      return { toHit: sum('toHit'), damage: sum('damage'), extra: (i && isActive(i) && i.extra) || [] };
+    };
 
     // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
     const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
@@ -167,8 +202,8 @@
     // A class taken later gives only some of its proficiencies (js/data/multiclass.js).
     const uniq = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
     const profsOf = (c, key) => ((c.first ? c.cd : WASD.MULTICLASS[c.name]) || {})[key] || [];
-    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || [])]);
-    const armorProfs = uniq(classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]));
+    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || []), ...featDefs.flatMap((d) => d.weaponProf || [])]);
+    const armorProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]), ...featDefs.flatMap((d) => d.armorProf || [])]);
     const knowsWeapon = (w) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
     const knowsArmor = (cat) => !main.cd || armorProfs.includes(cat);
     // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
@@ -179,20 +214,29 @@
 
     const scores = {};
     const mods = {};
+    const bases = {}; // the scores without items: what an Ability Score Improvement works with
     // Barbarian 20, Primal Champion: Strength and Constitution +4, maximum 24.
     const capstone = (classWith('scoreBonus') || { cd: {} }).cd.scoreBonus;
+    const withCapstone = (k, n) => (capstone && capstone.scores[k] ? Math.min(capstone.max, n + capstone.scores[k]) : n);
     ABILITIES.forEach((a) => {
-      let base = raw.abilityScores[a.key];
-      if (capstone && capstone.scores[a.key]) base = Math.min(capstone.max, base + capstone.scores[a.key]);
-      scores[a.key] = base + b(a.key);
+      const saved = raw.abilityScores[a.key];
+      // A feat that raises a score stops at 20, like an Ability Score Improvement.
+      const up = feats.reduce((n, x) => n + (x.raises === a.key ? x.def.raise.by : 0), 0);
+      bases[a.key] = withCapstone(a.key, up ? Math.max(saved, Math.min(20, saved + up)) : saved);
+      scores[a.key] = Math.max(bases[a.key] + b(a.key), setTo[a.key] || 0);
       mods[a.key] = abilityMod(scores[a.key]);
     });
+    // Hit points: the saved maximum is what the levels gave. Feats and items come on top while they count:
+    // flat, for each level, and 1 for each level when they raise the Constitution modifier.
+    const hpExtra = (mods.con - abilityMod(withCapstone('con', raw.abilityScores.con))) * level + b('hp') + b('hpPerLevel') * level;
+    const hpMax = Math.max(1, raw.combat.hp.max + hpExtra);
 
     // Save proficiencies: the starting class's two, plus Diamond Soul (Monk 14: all) or Slippery Mind (Rogue 15: Wisdom).
     const saveProfs = (raw.proficiencies.saves || []).slice();
     classes.flatMap((c) => ((c.cd && c.cd.saveProfAt) || []).filter((x) => started(c, x))).forEach((x) => {
       (x.all ? ABILITIES.map((a) => a.key) : [x.ability]).forEach((k) => { if (!saveProfs.includes(k)) saveProfs.push(k); });
     });
+    feats.filter((x) => x.def).forEach((x) => saveProfs.push(...(x.def.saves || []), ...(x.def.raise && x.def.raise.save && x.raises ? [x.raises] : [])));
     // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
     const auraRule = (classWith('saveAura') || { cd: {} }).cd.saveAura;
     const aura = auraRule ? Math.max(auraRule.min, mods[auraRule.ability]) : 0;
@@ -202,8 +246,9 @@
         key: a.key,
         name: a.name,
         score: scores[a.key],
+        base: bases[a.key], // without items
         mod: mods[a.key],
-        check: mods[a.key] + half(a.key), // ability check bonus (modifier + any half proficiency)
+        check: mods[a.key] + half(a.key) + b('check'), // ability check bonus (modifier + any half proficiency)
         // 'save' item bonuses (e.g. Ring of Protection) apply to every saving throw.
         save: mods[a.key] + (saveProficient ? pb : 0) + b('save') + aura,
         saveProficient,
@@ -217,23 +262,31 @@
     const maxSpellOf = (c) => (casters.includes(c) ? WASD.slotTotals(c.name, c.level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0);
     // Background (the SRD has one, Acolyte): skills, a feature and language choices. Any other
     // background is free text and adds nothing by itself.
-    const bgDef = WASD.backgrounds && WASD.backgrounds[raw.identity.background] ? WASD.backgrounds[raw.identity.background] : null;
+    const bgDef = WASD.backgroundData ? WASD.backgroundData(raw.identity.background) : null;
+    const given = [...(bgDef ? [bgDef] : []), ...featDefs]; // both can give skills, languages and tools
     // Languages and tools that need no choice: race, subrace, class, background.
     // (Druidic and Thieves' Cant are class features, so a class taken later gives them too.)
-    const fixedLanguages = uniq([...((raceDef && raceDef.languages) || []), ...((raceSub && raceSub.languages) || []), ...classes.flatMap((c) => (c.cd && c.cd.languages) || [])]);
-    const fixedTools = uniq([...((raceDef && raceDef.tools) || []), ...((raceSub && raceSub.tools) || []), ...classes.flatMap((c) => profsOf(c, 'tools'))]);
+    const fixedLanguages = uniq([...((raceDef && raceDef.languages) || []), ...((raceSub && raceSub.languages) || []), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...given.flatMap((d) => d.languages || [])]);
+    const fixedTools = uniq([...((raceDef && raceDef.tools) || []), ...((raceSub && raceSub.tools) || []), ...classes.flatMap((c) => profsOf(c, 'tools')), ...given.flatMap((d) => d.tools || [])]);
+    // Spells from feats: the ability they use, and whether a spell slot can cast them too.
+    const featCaster = featDefs.find((d) => d.spellAbility) || {};
+    const givenSkills = given.flatMap((d) => d.skills || []);
     const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, bgDef, maxSpellOf, languages: fixedLanguages, tools: fixedTools })
+      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools })
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [] };
+    // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
+    featDefs.forEach((d) => (d.spells || []).forEach((name) => {
+      choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!d.spellSlots });
+    }));
     // Saved skills, then what choices add (a choice never lowers expertise to proficient).
     const skillProfs = { ...(raw.proficiencies.skills || {}) };
-    ((bgDef && bgDef.skills) || []).forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
+    givenSkills.forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
     Object.keys(choices.skills).forEach((n) => {
       if (choices.skills[n] === 'expertise' || !skillProfs[n]) skillProfs[n] = choices.skills[n];
     });
     const skills = SKILLS.map((s) => {
       const proficiency = skillProfs[s.name] || 'none';
-      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0),
+      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0) + b('check'),
         // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10 on proficient checks.
         minRoll: classWith('reliableTalent') && proficiency !== 'none' ? 10 : 0,
         // Heavy and some medium armor: disadvantage on Stealth (filled in below, once armor is known).
@@ -287,7 +340,8 @@
 
     // Armor rules from the SRD table: Strength requirement (speed -10 ft), Stealth disadvantage,
     // and what happens without proficiency. Shown as notes on the Combat card.
-    const armorInfo = armorItem && WASD.armorData ? WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
+    // An item can carry its own numbers (item.stats: a weapon or armor that isn't in the SRD tables).
+    const armorInfo = armorItem && WASD.armorData ? armorItem.stats || WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
     const armorNotes = [];
     let armorSpeed = 0;
     // Optional rule: weight. 'capacity' shows carrying capacity (Strength x 15); 'variant' is the SRD's
@@ -376,7 +430,11 @@
 
     // Weapons: properties from the SRD table (js/data/equipment.js) when the weapon is known.
     const improvedSmite = (classWith('meleeDamage') || { cd: {} }).cd.meleeDamage || null;
-    const weaponOf = (x) => (WASD.weaponData ? WASD.weaponData(x.srd || x.weapon, x.itemId || x.id, x.name) : null);
+    const weaponOf = (x) => {
+      const item = x.kind === 'weapon' ? x : items.find((i) => i.id === x.itemId);
+      if (item && item.stats) return { id: item.id, ...item.stats };
+      return WASD.weaponData ? WASD.weaponData(x.srd || x.weapon, x.itemId || x.id, x.name) : null;
+    };
     const equippedWeapons = equipped.filter((i) => i.kind === 'weapon');
     const lightMelee = equippedWeapons.map(weaponOf).filter((w) => w && w.kind === 'melee' && w.props.includes('light'));
     const twoWeapons = lightMelee.length >= 2; // Two-weapon fighting: a bonus-action attack with the other light weapon
@@ -404,8 +462,10 @@
       const dueling = melee && !twoHanded && hasStyle('Dueling') && equippedWeapons.length <= 1;
       const gwf = melee && hasStyle('Great Weapon Fighting');
       const range = !melee ? `${w.range} ft` : w.props.includes('thrown') ? `reach 5 ft or thrown ${w.range} ft` : w.props.includes('reach') ? 'reach 10 ft' : undefined;
-      const toHit = mod + (prof ? pb : 0) + b('toHit') + (archery ? 2 : 0) + boost.hit;
-      const rest = a.damage.slice(1).map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
+      const own = ownBonus(a.itemId);
+      const toHit = mod + (prof ? pb : 0) + b('toHit') + own.toHit + (archery ? 2 : 0) + boost.hit;
+      const extraDamage = b('damage') + own.damage + boost.damage;
+      const rest = [...a.damage.slice(1), ...own.extra].map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
       const first = a.damage[0] || { dice: w.dice, type: w.type };
       // Paladin 11, Improved Divine Smite: every melee weapon hit deals an extra 1d8 radiant.
       const smite = melee ? improvedSmite : null;
@@ -414,14 +474,14 @@
       const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes].filter(Boolean);
       const rows = [{
         id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range, critFrom: boost.critFrom,
-        damage: [{ dice: first.dice, bonus: mod + b('damage') + (dueling ? 2 : 0) + boost.damage, type: first.type, ...boost.part, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
+        damage: [{ dice: first.dice, bonus: mod + (dueling ? 2 : 0) + extraDamage, type: first.type, ...boost.part, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
         note: [...style, ...notes].join('. '),
       }];
       // Versatile: a second row for the two-handed damage (not while holding a shield).
       if (melee && w.versatile && !shieldOn) {
         rows.push({
           id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
-          damage: [{ dice: w.versatile, bonus: mod + b('damage') + boost.damage, type: first.type, ...boost.part, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
+          damage: [{ dice: w.versatile, bonus: mod + extraDamage, type: first.type, ...boost.part, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
           note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes, `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
         });
       }
@@ -431,7 +491,7 @@
         const twf = hasStyle('Two-Weapon Fighting');
         rows.push({
           id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
-          damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + b('damage') + boost.damage, type: first.type, ...boost.part }, ...rest],
+          damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + extraDamage, type: first.type, ...boost.part }, ...rest],
           note: (boost.notes.length ? `${boost.notes.join('. ')}. ` : '') + (twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative'),
         });
       }
@@ -471,15 +531,16 @@
         // Not an SRD weapon: finesse uses the better of Str and Dex.
         const mod = a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability];
         const boost = boosts(a.id, usedAbility(a.ability) === 'str', !a.range);
+        const own = ownBonus(a.itemId);
         return {
           id: a.id,
           name: a.name,
           effects: attackEffects(a.ability, !a.range),
           critFrom: boost.critFrom,
           // Archery: +2 to hit with ranged weapons (attacks with a range are bows and crossbows).
-          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + (a.range && hasStyle('Archery') ? 2 : 0) + boost.hit,
+          toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + own.toHit + (a.range && hasStyle('Archery') ? 2 : 0) + boost.hit,
           // The ability modifier and item damage bonus go on the FIRST part only.
-          damage: a.damage.map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') + boost.damage : 0, type: p.type, ...(i === 0 ? boost.part : {}) })),
+          damage: [...a.damage, ...own.extra].map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') + own.damage + boost.damage : 0, type: p.type, ...(i === 0 ? boost.part : {}) })),
           range: a.range,
           note: [...boost.notes, a.note].filter(Boolean).join('. '),
         };
@@ -513,18 +574,19 @@
      * resources (combat.resourcesUsed), so rests bring it back and the Combat card lists it.
      */
     const limitOf = (x) => {
-      if (!x.arcanum && !x.once && !x.signature) return null;
+      if (!x.arcanum && !x.once && !x.signature && !x.innate) return null;
       const id = `spell-${spellSlug(x.name)}`;
       return { id, used: (usedMap[id] || 0) > 0, recharge: x.signature ? 'short' : 'long' };
     };
     // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
     const raceCantrips = (raceDef && raceDef.cantrips) || [];
-    if (raw.spellcasting || casters.length || raceCantrips.length || choices.spells.length) {
+    const savedCasting = !!raw.spellcasting && !raw.spellcasting.granted; // granted: only the concentration of a feat's spell
+    if (savedCasting || casters.length || raceCantrips.length || choices.spells.length) {
       const sc = raw.spellcasting || {};
       const raceAbility = (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || '';
       const ability = casters.length ? casters[0].cd.casting.ability : (sc.ability || raceAbility || 'cha');
       /** The save DC and attack bonus that go with a spellcasting ability. */
-      const numbers = (key) => ({ abilityKey: key, saveDC: 8 + pb + mods[key], attackBonus: pb + mods[key] });
+      const numbers = (key) => ({ abilityKey: key, saveDC: 8 + pb + mods[key] + b('spellDC'), attackBonus: pb + mods[key] + b('spellAttack') });
 
       // Slots. key: how the app finds a slot again, its level or 'pact' for a multiclass Warlock's pact slots.
       const saved = (n) => (sc.slots || []).find((x) => x.level === n) || {};
@@ -560,8 +622,9 @@
       const racial = raceCantrips.filter((n) => !always.some((x) => x.name === n));
       // Spells from choices (bonus cantrips, Magical Secrets, invocations, Pact of the Chain). cls '' = from the race.
       const granted = choices.spells.filter((g, k, all) => !within(always, g.name, g.cls) && !racial.includes(g.name) && all.findIndex((x) => x.name === g.name && x.cls === g.cls) === k);
+      // A leveled spell from a feat stays apart from the class's own copy: that one uses slots.
       const own = (sc.spells || []).map((x) => ({ ...x, cls: classOfSpell(x) }))
-        .filter((x) => !within(always, x.name, x.cls) && !racial.includes(x.name) && !within(granted, x.name, x.cls) && !within(granted, x.name, ''));
+        .filter((x) => !within(always, x.name, x.cls) && !racial.includes(x.name) && !within(granted, x.name, x.cls) && !within(granted.filter((g) => !g.innate), x.name, ''));
       const spells = own.map((x) => {
         const d = spellData(x.name);
         const lvl = d ? d.level : (x.level || 0);
@@ -572,7 +635,7 @@
         .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: raceDef.spellSource || split.race, data: spellData(n), cls: '', uses: raceAbility })))
         .concat(granted.map((g) => {
           const d = spellData(g.name);
-          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, data: d, cls: g.cls, uses: g.ability };
+          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, innate: !!g.innate, withSlots: !!g.withSlots, data: d, cls: g.cls, uses: g.ability };
         }))
         // Spell Mastery and Signature Spells mark spells already in the spellbook.
         .map((x) => {
@@ -583,7 +646,7 @@
         // Each spell has the numbers of its class's ability, or its race's (a High Elf's cantrip uses Intelligence).
         .map(({ uses, ...x }) => ({
           ...x,
-          key: multi && x.cls ? `${spellSlug(x.name)}-${x.cls.toLowerCase()}` : spellSlug(x.name),
+          key: x.innate ? `${spellSlug(x.name)}-feat` : multi && x.cls ? `${spellSlug(x.name)}-${x.cls.toLowerCase()}` : spellSlug(x.name),
           ...numbers(uses || (castingOf(x.cls) || {}).ability || ability),
           limit: limitOf(x),
         }))
@@ -617,7 +680,7 @@
         };
       };
       spellcasting = {
-        classCasts: casters.length > 0 || !!raw.spellcasting, // false: only racial spells (a Tiefling Fighter), so there is nothing to choose
+        classCasts: casters.length > 0 || savedCasting, // false: only racial or feat spells (a Tiefling Fighter), so there is nothing to choose
         // The first casting class's numbers: the only one's, for most characters.
         ...(casters.length ? castingIn(casters[0]) : {
           ability: abilityName(ability), ...numbers(ability), ...counts(spells),
@@ -640,6 +703,10 @@
     const resDefs = [
       ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].map((d) => ({ d, lv: c.level, cd: c.cd }))),
       ...((raceDef && raceDef.resources) || []).map((d) => ({ d, lv: level, cd: null })),
+      ...featDefs.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
+      // An item's charges, while you can use it.
+      ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
+        .map((i) => ({ d: { id: `item-${i.id}`, name: i.name, uses: num(i.charges.max), pool: i.charges.max > 1, unit: i.charges.max > 1 ? 'charges' : '', recharge: i.charges.recharge, item: true }, lv: level, cd: null })),
     ];
     const resources = resDefs.filter((x) => x.lv >= (x.d.from || 1)).map(({ d, lv, cd }) => {
       let max;
@@ -654,8 +721,9 @@
       else if (d.prof) max = pb;
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
-      const recharge = d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
-      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge,
+      // 'none' (some items): it doesn't come back with a rest.
+      const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
+      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item,
         shortRegain: d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
         note: d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
@@ -708,6 +776,7 @@
       identity: {
         ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race,
         level, // character level
+        backgroundMissing: !!raw.identity.backgroundPack && !bgDef, // it came from a pack that isn't on
         classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass, pack: (c.sub && c.sub.pack) || '', missing: !!(c.cd && c.subclass && !c.sub) })), // missing: the subclass isn't in the app or a pack that is on
         classLabel: multi ? classes.map((c) => `${c.name} ${c.level}`).join(' / ') : main.name, // "Rogue" or "Fighter 3 / Wizard 2"
       },
@@ -719,8 +788,10 @@
         armorNotes,          // Strength requirement, Stealth disadvantage, missing proficiency
         stealthDisadvantage, // name of the armor that gives it, or ''
         armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
-        hp: { ...raw.combat.hp },
-        initiative: mods.dex + half('dex'), // initiative is a Dexterity check
+        hp: { ...raw.combat.hp, max: hpMax, current: Math.min(hpMax, raw.combat.hp.current) },
+        hpExtra,                       // how much of the maximum comes from feats and items now
+        hpPerLevel: b('hpPerLevel'),   // of that, for each level
+        initiative: mods.dex + half('dex') + b('check') + b('initiative'), // initiative is a Dexterity check
         // Feral Instinct (Barbarian 7): advantage on initiative.
         initiativeEffects: (() => { const e = rollEffects(sources, 'check', 'dex'); return classWith('feralInstinct') ? { ...e, adv: [...e.adv, 'Feral Instinct'] } : e; })(),
         deathSaveEffects: rollEffects(sources, 'save', 'death'),
@@ -746,19 +817,21 @@
       },
       abilities,
       skills,
-      passivePerception: 10 + perception.bonus,
+      passivePerception: 10 + perception.bonus + b('passive'),
       spellcasting,
       equipment: {
         items,
         load,   // optional weight rule (see the Armor Class section)
         coins: raw.equipment.coins,
-        bonus, // totals from equipped items, e.g. { ac: 1, speed: 5 }
+        bonus, // totals from the items in use, e.g. { ac: 1, speed: 5 } (a weapon's own bonus isn't in it)
+        setTo, // { str: 19 }: scores an item sets
+        attuned: items.filter(isAttuned).length,
         weaponProfs: main.cd ? weaponProfs : null, // categories and weapon ids; null = unknown class, everything counts
         armorProfs: main.cd ? armorProfs : null,
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),
       },
       // The background's feature is listed with the class and race features.
-      features: bgDef ? [...features, { ...bgDef.feature, source: `${raw.identity.background} background` }] : features,
+      features: bgDef && bgDef.feature ? [...features, { ...bgDef.feature, source: `${raw.identity.background} background`, ...(bgDef.pack ? { pack: bgDef.pack } : {}) }] : features,
       languages: uniq([...fixedLanguages, ...choices.languages]),
       tools: uniq([...fixedTools, ...choices.tools]),
       // [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options, summary }]
@@ -769,7 +842,8 @@
         slots: fsSlots,
         chosen: fsChosen.map((n) => ({ name: n, summary: WASD.FIGHTING_STYLES[n].summary, applied: !!WASD.FIGHTING_STYLES[n].applied })),
       } : null,
-      feats: raw.feats || [],
+      // [{ name, source, summary, ability, pack, missing, def }]: missing = its content pack isn't on
+      feats: feats.map((x) => ({ name: x.name, source: x.source, summary: x.def ? x.def.summary : x.summary, ability: x.raises, pack: (x.def && x.def.pack) || '', missing: !!x.pack && !x.def, def: x.def })),
       traits: raw.traits,
       backstory: raw.backstory,
     };
@@ -781,6 +855,9 @@
     EXHAUSTION,
     SKILLS,
     STAT_LABELS,
+    MAX_ATTUNED,
+    isAttuned,
+    isActive,
     abilityMod,
     proficiencyBonus,
     abilityName,

@@ -1,7 +1,8 @@
 /*
  * pack-forms.js: the dialogs for content packs (js/packs.js), in the step-by-step wizard (js/wizard.js).
- *   WASD.packForms.subclass({ opener, packId, entry })   add a subclass, or edit `entry`
- *   WASD.packForms.spell({ opener, packId, entry })      add a spell, or edit `entry`
+ *   WASD.packForms.subclass({ opener, entry })           add a subclass, or edit `entry`
+ *   WASD.packForms.spell({ opener, entry })              add a spell, or edit `entry`
+ *   WASD.packForms.entry                                 what every form needs: the pack, the name, saving
  *   WASD.packForms.subclassChoices(class, current, name) radios to choose a subclass, used by New character,
  *                                                        Level Up and Change subclass (Identity card)
  * A subclass is mostly text: features by level. On top of that the player can fill in what the app already
@@ -19,92 +20,15 @@
   const PROFS = [['armor', 'light', 'Light armor'], ['armor', 'medium', 'Medium armor'], ['armor', 'heavy', 'Heavy armor'], ['armor', 'shield', 'Shields'],
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
-  // ---------- Form parts. A field's id is also its name in state.fields. ----------
-
-  const val = (f, id) => String(f[id] ?? '').trim();
-  function input(f, id, label, { hint, max, narrow } = {}) {
-    return `
-      <div class="field${narrow ? ' field--narrow' : ''}">
-        <label for="${id}">${esc(label)}</label>
-        <input class="input" type="text" id="${id}" name="${id}" maxlength="${max || K.MAX.line}" autocomplete="off" value="${esc(f[id] ?? '')}"${hint ? ` aria-describedby="${id}-hint"` : ''}>
-        ${hint ? `<p class="hint" id="${id}-hint">${esc(hint)}</p>` : ''}
-      </div>`;
-  }
-  function area(f, id, label, { hint, rows, max } = {}) {
-    return `
-      <div class="field">
-        <label for="${id}">${esc(label)}</label>
-        <textarea class="input" id="${id}" name="${id}" rows="${rows || 3}" maxlength="${max || K.MAX.text}"${hint ? ` aria-describedby="${id}-hint"` : ''}>${esc(f[id] ?? '')}</textarea>
-        ${hint ? `<p class="hint" id="${id}-hint">${esc(hint)}</p>` : ''}
-      </div>`;
-  }
-  /** options: [[value, label]] */
-  function select(f, id, label, options, { hint, narrow } = {}) {
-    return `
-      <div class="field${narrow ? ' field--narrow' : ''}">
-        <label for="${id}">${esc(label)}</label>
-        <select class="input" id="${id}" name="${id}"${hint ? ` aria-describedby="${id}-hint"` : ''}>${options
-          .map(([v, text]) => `<option value="${esc(v)}"${String(f[id] ?? '') === String(v) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>
-        ${hint ? `<p class="hint" id="${id}-hint">${esc(hint)}</p>` : ''}
-      </div>`;
-  }
-  const tick = (f, id, label) => `
-      <div class="choice choice--inline">
-        <input type="checkbox" id="${id}" data-wiz-action="toggle"${f[id] ? ' checked' : ''}>
-        <label for="${id}">${esc(label)}</label>
-      </div>`;
-  const group = (legend, html) => `<fieldset class="choices form-group"><legend>${esc(legend)}</legend>${html}</fieldset>`;
-  const toggle = (state, el) => { state.fields[el.id] = !state.fields[el.id]; };
-  const onSelect = (el) => el.tagName === 'SELECT' || el.type === 'radio'; // redraw for these, not while leaving a text field
-  const levelsFrom = (lo) => Array.from({ length: 21 - lo }, (_, i) => [lo + i, `Level ${lo + i}`]);
-
-  /** The first of these fields with a character that can't be used, as a wizard error. */
-  const badText = (f, ids) => {
-    const id = ids.find((x) => K.BAD.test(f[x] || ''));
-    return id ? { message: 'Please leave out the characters < > and `.', field: id } : null;
-  };
-
-  /*
-   * Groups of fields that can be added and removed (features, limited uses, spell rows).
-   * f[key] lists the numbers of the groups shown; a field in group 3 is called `${key}3-name`.
-   */
-  const rowIds = (f, key) => f[key] || [];
-  function addRow(f, key, values) {
-    f[`${key}Next`] = (f[`${key}Next`] || 0) + 1;
-    const n = f[`${key}Next`];
-    f[key] = [...rowIds(f, key), n];
-    Object.keys(values || {}).forEach((k) => { f[`${key}${n}-${k}`] = values[k]; });
-    return n;
-  }
-  const rowActions = {
-    toggle,
-    addRow(state, el) {
-      const { key, first, what } = el.dataset;
-      const n = addRow(state.fields, key, JSON.parse(el.dataset.values || '{}'));
-      state.focus = `${key}${n}-${first}`;
-      return `${what} ${rowIds(state.fields, key).length} added.`;
-    },
-    removeRow(state, el) {
-      const { key, what } = el.dataset;
-      state.fields[key] = rowIds(state.fields, key).filter((n) => n !== Number(el.dataset.row));
-      state.focus = `${key}-add`;
-      return `${what} removed.`;
-    },
-  };
-  /** what: "Feature"; draw(prefix): the fields of one group; first: the field that gets focus in a new one. */
-  function rows(f, key, what, first, values, draw) {
-    const list = rowIds(f, key);
-    return `${list.map((n, i) => group(`${what} ${i + 1}`, `${draw(`${key}${n}-`)}
-        <button type="button" class="btn btn--small" id="${key}${n}-remove" data-wiz-action="removeRow" data-key="${key}" data-row="${n}" data-what="${esc(`${what} ${i + 1}`)}">Remove ${esc(what.toLowerCase())} ${i + 1}</button>`)).join('')}
-      <div class="button-row"><button type="button" class="btn" id="${key}-add" data-wiz-action="addRow" data-key="${key}" data-first="${first}" data-what="${esc(what)}" data-values="${esc(JSON.stringify(values))}">Add ${list.length ? 'another' : 'a'} ${esc(what.toLowerCase())}</button></div>`;
-  }
+  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
 
   const packFields = (f) => (K.list().length
     ? select(f, 'packId', 'Pack', [...K.list().map((p) => [p.id, p.name + (p.on ? '' : ' (off)')]), ['new', 'A new pack']])
-    : '') + (f.packId === 'new' ? input(f, 'packName', K.list().length ? 'Name of the new pack' : 'Pack name', { max: K.MAX.name, hint: 'A pack holds subclasses and spells, so you can turn them on and off or share them together.' }) : '');
-  const firstPack = (packId) => ({ packId: packId || (K.list()[0] || { id: 'new' }).id, packName: K.list().length ? '' : 'My pack' });
+    : '') + (f.packId === 'new' ? input(f, 'packName', K.list().length ? 'Name of the new pack' : 'Pack name', { max: K.MAX.name, hint: 'A pack holds what you add, so you can turn it on and off or share it together.' }) : '');
+  let lastPack = ''; // the pack something was last added to is suggested again
+  const firstPack = () => ({ packId: (K.list().find((p) => p.id === lastPack) || K.list()[0] || { id: 'new' }).id, packName: K.list().length ? '' : 'My pack' });
   function packError(f) {
     if (f.packId !== 'new') return null;
     if (!slug(val(f, 'packName'))) return { message: 'Enter a name for the pack.', field: 'packName' };
@@ -127,14 +51,16 @@
       let p;
       if (at) { p = packs[at[0]]; p[kind][at[1]] = value; } else {
         p = packs.find((x) => x.id === f.packId);
-        if (!p) { p = { id: K.newId(), name: val(f, 'packName').replace(/\s+/g, ' '), on: true, subclasses: [], spells: [] }; packs.push(p); }
-        p[kind].push(value);
+        if (!p) { p = { id: K.newId(), name: val(f, 'packName').replace(/\s+/g, ' '), on: true }; packs.push(p); }
+        p[kind] = (p[kind] || []).concat(value);
+        lastPack = p.id;
       }
       packName = p.name;
-      // A spell's new name is followed in the subclasses that list it.
+      // A spell's new name is followed in the subclasses and feats that list it.
       if (kind === 'spells' && was && was.name !== value.name) {
         const swap = (n) => (K.same(n, was.name) ? value.name : n);
-        packs.flatMap((x) => x.subclasses).forEach((s) => {
+        packs.flatMap((x) => x.feats || []).forEach((s) => { if (s.spells) s.spells = s.spells.map(swap); });
+        packs.flatMap((x) => x.subclasses || []).forEach((s) => {
           if (s.spellList) s.spellList = s.spellList.map(swap);
           Object.keys(s.alwaysPrepared || {}).forEach((l) => { s.alwaysPrepared[l] = s.alwaysPrepared[l].map(swap); });
         });
@@ -151,9 +77,6 @@
   // ---------- Subclass ----------
 
   const CLASSES = () => Object.keys(WASD.classData).filter((c) => WASD.classData[c].subclass);
-  const USES = [...Array.from({ length: 10 }, (_, i) => [String(i + 1), `${i + 1} ${i ? 'uses' : 'use'}`]),
-    ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ['prof', 'Your proficiency bonus']];
-  const names = (s) => String(s || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const spellNamed = (n) => WASD.spells.find((s) => K.same(s.name, n));
 
   /** The levels at which the class's SRD subclass gives features: where any subclass of that class does. */
@@ -164,7 +87,7 @@
     Object.keys(s.features).forEach((l) => s.features[l].forEach((x) => addRow(f, 'feature', { level: l, name: x.name, text: x.summary })));
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: r.prof ? 'prof' : r.ability || String(r.uses), rest: r.recharge }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), rest: r.recharge }));
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     return f;
@@ -184,25 +107,21 @@
     f.critFrom = String(lo);
     f.startedFor = f.className;
   }
-  const filled = (f, key, part) => rowIds(f, key).filter((n) => val(f, `${key}${n}-${part}`));
   /** The form's answers as a pack entry (checked by K.checkSubclass before it is saved). */
   function subclassFrom(f) {
     const casts = !!WASD.classData[f.className].casting;
     const features = {};
     filled(f, 'feature', 'name').forEach((n) => { const l = f[`feature${n}-level`]; (features[l] = features[l] || []).push({ name: val(f, `feature${n}-name`), summary: val(f, `feature${n}-text`) }); });
     const always = {};
-    if (casts) filled(f, 'always', 'names').forEach((n) => { const l = f[`always${n}-level`]; always[l] = [...(always[l] || []), ...names(f[`always${n}-names`]).map((x) => (spellNamed(x) || { name: x }).name)]; });
+    if (casts) filled(f, 'always', 'names').forEach((n) => { const l = f[`always${n}-level`]; always[l] = [...(always[l] || []), ...realNames(f[`always${n}-names`])]; });
     return {
       class: f.className, name: val(f, 'entryName'), blurb: val(f, 'blurb'), features,
       armorProf: PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       ...(f.crit !== '20' ? { critOn: { level: Number(f.critFrom), roll: Number(f.crit) } } : {}),
-      resources: filled(f, 'uses', 'name').map((n) => {
-        const c = f[`uses${n}-count`];
-        return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...(c === 'prof' ? { prof: true } : /^\d+$/.test(c) ? { uses: Number(c) } : { ability: c }), recharge: f[`uses${n}-rest`] };
-      }),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
       alwaysPrepared: always,
-      spellList: casts ? names(f.spellList).map((x) => (spellNamed(x) || { name: x }).name) : [],
+      spellList: casts ? realNames(f.spellList) : [],
     };
   }
   /** What the app applies by itself for a subclass, in words. */
@@ -218,17 +137,20 @@
     ].filter(Boolean);
   }
 
-  function subclassForm({ opener, packId, entry }) {
+  /** The first spell name in a list field that isn't a spell, as a wizard error. */
+  const spellError = (f, id) => {
+    const wrong = names(f[id]).find((n) => !spellNamed(n));
+    return wrong ? { message: `“${wrong}” isn’t a spell the app knows. Check the spelling, or add the spell to a pack that is on first.`, field: id } : null;
+  };
+  const realNames = (s) => names(s).map((x) => (spellNamed(x) || { name: x }).name);
+
+  function subclassForm({ opener, entry }) {
     const lo = (f) => WASD.classData[f.className].subclass.level;
-    const spellError = (f, id) => {
-      const wrong = names(f[id]).find((n) => !spellNamed(n));
-      return wrong ? { message: `“${wrong}” isn’t a spell the app knows. Check the spelling, or add the spell to a pack that is on first.`, field: id } : null;
-    };
     WASD.wizard.open({
       title: entry ? `Edit ${entry.name}` : 'Add a subclass',
       finishLabel: 'Save subclass',
       opener,
-      initial: entry ? subclassFields(entry) : { ...firstPack(packId), className: '', entryName: '', blurb: '', crit: '20', critFrom: '1', spellList: '' },
+      initial: entry ? subclassFields(entry) : { ...firstPack(), className: '', entryName: '', blurb: '', crit: '20', critFrom: '1', spellList: '' },
       steps: [
         {
           title: 'Name and class',
@@ -277,16 +199,7 @@
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', USES)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}`,
-          validate({ fields: f }) {
-            const seen = [];
-            for (const n of rowIds(f, 'uses')) {
-              const id = `uses${n}-name`;
-              if (!slug(val(f, id))) return { message: 'Enter a name, or remove this limited use.', field: id };
-              if (seen.includes(slug(val(f, id)))) return { message: 'Two limited uses have the same name.', field: id };
-              seen.push(slug(val(f, id)));
-            }
-            return badText(f, rowIds(f, 'uses').map((n) => `uses${n}-name`));
-          },
+          validate: ({ fields: f }) => usesError(f),
         },
         {
           title: 'Spells (optional)',
@@ -360,14 +273,14 @@
     };
   }
 
-  function spellForm({ opener, packId, entry }) {
+  function spellForm({ opener, entry }) {
     const DICE = /^([1-9]\d?)d(4|6|8|10|12|20)$/i;
     WASD.wizard.open({
       title: entry ? `Edit ${entry.name}` : 'Add a spell',
       finishLabel: 'Save spell',
       opener,
       initial: entry ? spellFields(entry) : {
-        ...firstPack(packId), entryName: '', spellLevel: '1', school: 'evocation', castingTime: '1 action', range: '', components: 'V, S', duration: 'Instantaneous',
+        ...firstPack(), entryName: '', spellLevel: '1', school: 'evocation', castingTime: '1 action', range: '', components: 'V, S', duration: 'Instantaneous',
         spellText: '', higher: '', attack: '', save: '', damageDice: '', damageType: 'fire', healDice: '', upcast: '',
       },
       steps: [
@@ -512,10 +425,17 @@
     });
   };
 
-  /** A note for characters whose subclass isn't in the app or a pack that is on ('' when there is nothing to say). */
-  const missingNote = (ch) => ch.identity.classes.filter((c) => c.missing).map((c) => `
-      <p class="callout">${WASD.icon('warning')} <strong>${esc(c.subclass)}</strong> isn’t in a content pack that is on, so the app can’t apply it. The features you already had are still listed.
+  /** A note for characters whose subclass, feat or background isn't in the app or a pack that is on ('' when there is nothing to say). */
+  const missingNote = (ch) => [
+    ...ch.identity.classes.filter((c) => c.missing).map((c) => [c.subclass, 'The features you already had are still listed.']),
+    ...ch.feats.filter((x) => x.missing).map((x) => [x.name, 'Its text is still listed on the Feats tab.']),
+    ...(ch.identity.backgroundMissing ? [[ch.identity.background, 'Its skills and feature are missing until then.']] : []),
+  ].map(([name, rest]) => `
+      <p class="callout">${WASD.icon('warning')} <strong>${esc(name)}</strong> isn’t in a content pack that is on, so the app can’t apply it. ${rest}
         Turn the pack on or import it on the <a href="#/content">Content packs page</a>.</p>`).join('');
 
-  WASD.packForms = { subclass: subclassForm, spell: spellForm, subclassChoices, firstChoice, wantsDragon, dragonField, missingNote, appliedText, SAVE_FAILED };
+  WASD.packForms = {
+    subclass: subclassForm, spell: spellForm, subclassChoices, firstChoice, wantsDragon, dragonField, missingNote, appliedText, SAVE_FAILED, PROFS,
+    entry: { packFields, firstPack, packError, nameError, store, spellError, realNames },
+  };
 })(window.WASD);

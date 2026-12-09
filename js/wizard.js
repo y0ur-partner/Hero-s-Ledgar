@@ -82,21 +82,20 @@
     }
   }
 
-  /** The title and "Step 2 of 4: ...". Choices can change both (another class has other steps). */
+  /** The title, "Step 2 of 4: ..." and Next or the finish label. Choices can change them (another class has other steps). */
   function labels() {
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    set(nextBtn, index === visible().length - 1 ? cfg.finishLabel : 'Next');
     set(kicker, typeof cfg.title === 'function' ? cfg.title(state) : cfg.title);
     set(heading, `Step ${index + 1} of ${visible().length}: ${step().title}`);
   }
 
   /** Draw the current step. focusHeading: true when arriving at a new step. */
   function render(focusHeading) {
-    const total = visible().length;
     labels();
     body.innerHTML = step().render(state);
     showError(null);
     backBtn.hidden = index === 0;
-    nextBtn.textContent = index === total - 1 ? cfg.finishLabel : 'Next';
     if (focusHeading) heading.focus();
   }
 

@@ -1,6 +1,7 @@
 /*
- * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and
- * delete the player's own subclasses and spells. The data is in js/packs.js, the dialogs in js/pack-forms.js.
+ * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and delete the
+ * player's own subclasses, spells, feats, backgrounds and items. The data is in js/packs.js, the dialogs in
+ * js/pack-forms.js, js/feats.js and js/items.js.
  */
 (function (WASD) {
   'use strict';
@@ -11,22 +12,27 @@
   let importError = '';
 
   const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
-  const countText = (p) => [p.subclasses.length && many(p.subclasses.length, 'subclass', 'subclasses'), p.spells.length && many(p.spells.length, 'spell')].filter(Boolean).join(', ') || 'Empty';
+  const countText = (p) => K.KIND_NAMES.filter((k) => p[k].length).map((k) => many(p[k].length, K.KINDS[k].one, K.KINDS[k].many)).join(', ') || 'Empty';
   const packOf = (el) => K.list().find((p) => p.id === el.dataset.pack);
   const keyOf = (kind, s) => (kind === 'subclasses' ? `${slug(s.class)}-${slug(s.name)}` : slug(s.name));
   const entryOf = (el) => { const p = packOf(el); return p && p[el.dataset.kind].find((s) => keyOf(el.dataset.kind, s) === el.dataset.entry); };
-  /** Characters that use an entry right now. */
-  const usersOf = (kind, s) => (K.clashOf(s) ? [] : WASD.charactersWith((ch) => (kind === 'subclasses'
-    ? ch.identity.classes.some((c) => c.name === s.class && c.subclass === s.name)
-    : ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name))));
-  const packUsers = (p) => [...new Set([...p.subclasses.flatMap((s) => usersOf('subclasses', s)), ...p.spells.flatMap((s) => usersOf('spells', s))])];
+  /** Does a character use an entry? Items aren't here: a character has its own copy, which stays. */
+  const USES = {
+    subclasses: (ch, s) => ch.identity.classes.some((c) => c.name === s.class && c.subclass === s.name),
+    spells: (ch, s) => ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name),
+    feats: (ch, s) => ch.feats.some((x) => x.name === s.name),
+    backgrounds: (ch, s) => ch.identity.background === s.name,
+  };
+  const usersOf = (kind, s) => (K.clashOf(s) || !USES[kind] ? [] : WASD.charactersWith((ch) => USES[kind](ch, s)));
+  const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
   const usedBy = (list) => (list.length ? `${WASD.listNames(list)} ${list.length === 1 ? 'uses' : 'use'} it.` : '');
 
-  WASD.actions['pack-add-subclass'] = (el) => F.subclass({ opener: el, packId: el.dataset.pack });
-  WASD.actions['pack-add-spell'] = (el) => F.spell({ opener: el, packId: el.dataset.pack });
+  /** The dialog for a kind of entry: F.subclass, F.spell, F.feat, F.background or F.item. */
+  const formOf = (kind) => F[K.KINDS[kind].one];
+  WASD.actions['pack-add'] = (el) => formOf(el.dataset.kind)({ opener: el });
   WASD.actions['pack-edit'] = (el) => {
     const entry = entryOf(el);
-    if (entry) F[el.dataset.kind === 'subclasses' ? 'subclass' : 'spell']({ opener: el, entry });
+    if (entry) formOf(el.dataset.kind)({ opener: el, entry });
   };
 
   WASD.actions['pack-remove'] = async (el) => {
@@ -37,7 +43,7 @@
     const ok = await WASD.confirm({
       opener: el,
       title: `Delete ${entry.name}?`,
-      message: `This removes it from ${p.name}. ${usedBy(usersOf(kind, entry))} It can’t be undone. Export the pack first if you want to keep a copy.`,
+      message: `This removes it from ${p.name}. ${kind === 'items' ? 'Characters that have it keep their own copy.' : usedBy(usersOf(kind, entry))} It can’t be undone. Export the pack first if you want to keep a copy.`,
       confirmLabel: 'Delete',
     });
     if (!ok) { WASD.announce(`${entry.name} was not deleted.`); return; }
@@ -127,7 +133,7 @@
     importError = '';
     WASD.refresh();
     const p = K.list().find((x) => x.id === pack.id);
-    const unused = [...p.subclasses, ...p.spells].filter((s) => K.clashOf(s)).length;
+    const unused = K.entriesOf(p).filter((s) => K.clashOf(s)).length;
     WASD.announce(`Imported ${p.name}: ${countText(p)}.${unused ? ` ${many(unused, 'entry', 'entries')} not used, because you already have the same name.` : ''}`);
   }
   WASD.inputs['import-pack'] = (el) => {
@@ -145,15 +151,21 @@
 
   // ---------- The page ----------
 
+  /** One line about an entry. */
+  const ABOUT = {
+    subclasses: (s) => `${s.class} subclass · ${many(Object.values(s.features).flat().length, 'feature')}`,
+    spells: (s) => WASD.spellPicker.facts(s),
+    feats: (s) => { const what = WASD.featUI.applied(s); return what.length ? `The app adds: ${what.join('; ')}` : 'Text only'; },
+    backgrounds: (s) => [(s.skills || []).length ? `Skills: ${WASD.listNames(s.skills)}` : '', s.feature ? `Feature: ${s.feature.name}` : ''].filter(Boolean).join(' · ') || 'Text only',
+    items: (s) => WASD.items.describe(s),
+  };
   function entryRow(p, kind, s) {
     const key = keyOf(kind, s);
     const data = `data-pack="${esc(p.id)}" data-kind="${kind}" data-entry="${esc(key)}"`;
     const id = `${esc(p.id)}-${kind}-${esc(key)}`;
-    const about = kind === 'subclasses'
-      ? `${s.class} subclass · ${many(Object.values(s.features).flat().length, 'feature')}`
-      : WASD.spellPicker.facts(s);
+    const about = ABOUT[kind](s);
     const clash = p.on && K.clashOf(s);
-    const lost = p.on && kind === 'subclasses' ? K.missingSpells(s) : [];
+    const lost = p.on && ['subclasses', 'feats'].includes(kind) ? K.missingSpells(s) : [];
     return `
       <li class="item-row pack-entry">
         <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>
@@ -169,16 +181,14 @@
     const id = esc(p.id);
     const btn = (action, label, more) => `<button type="button" class="btn btn--small" id="${action}-${id}" data-action="${action}" data-pack="${id}" aria-label="${esc(`${label}: ${p.name}`)}"${more || ''}>${label}</button>`;
     const dialog = ' aria-haspopup="dialog"';
-    const list = (kind, title) => (p[kind].length ? `<h4>${title}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
+    const list = (kind) => (p[kind].length ? `<h4>${kind.charAt(0).toUpperCase() + kind.slice(1)}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
     return `
       <section class="pack" aria-labelledby="pack-${id}">
         <h3 id="pack-${id}">${esc(p.name)}</h3>
         <p><span class="tag${p.on ? ' tag--on' : ''}">${p.on ? 'On' : 'Off'}</span> <span class="muted">${esc(countText(p))}</span></p>
-        ${list('subclasses', 'Subclasses')}${list('spells', 'Spells')}
+        ${K.KIND_NAMES.map(list).join('')}
         <div class="button-row">
           ${btn('pack-toggle', p.on ? 'Turn off' : 'Turn on')}
-          ${btn('pack-add-subclass', 'Add a subclass', dialog)}
-          ${btn('pack-add-spell', 'Add a spell', dialog)}
           ${btn('pack-rename', 'Rename', dialog)}
           ${btn('pack-export', 'Export')}
           ${btn('pack-delete', 'Delete pack', dialog)}
@@ -191,14 +201,13 @@
     render() {
       const packs = K.list();
       return `
-        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses and spells from a book you own, or your own homebrew.
+        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses, spells, feats, backgrounds and items from a book you own, or your own homebrew.
           They are saved in this browser only. Nothing is sent anywhere.</p>
         <div class="button-row">
-          <button type="button" class="btn btn--primary" id="pack-new-subclass" data-action="pack-add-subclass" aria-haspopup="dialog">Add a subclass</button>
-          <button type="button" class="btn" id="pack-new-spell" data-action="pack-add-spell" aria-haspopup="dialog">Add a spell</button>
+          ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${K.KINDS[k].one}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${k === 'items' ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
         </div>
         <h2>Your packs</h2>
-        ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. Adding your first subclass or spell makes one.</p>'}
+        ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. The first thing you add makes one.</p>'}
         ${K.unreadableCount() ? `<p class="callout">${WASD.icon('warning')} ${many(K.unreadableCount(), 'saved pack')} can’t be opened by this version of the app. Nothing was deleted.</p>` : ''}
         <h2>Import a pack</h2>
         <div class="field">
@@ -210,7 +219,8 @@
         ${importError ? `<p class="field-error" id="pack-import-error">${WASD.icon('warning')} ${esc(importError)}</p>` : ''}
         <h2>Good to know</h2>
         <ul class="plain-list plain-list--spaced">
-          <li>Character files don’t include packs. To move to another device, export both.</li>
+          <li>Character files don’t include packs. To move to another device, export both. Items are the exception: a character has its own copy.</li>
+          <li>The app adds the bonuses, proficiencies, uses and spells you fill in. Everything else stays as text for you to read at the table.</li>
           <li>Text from a published book belongs to its publisher. Keep it for yourself and share only what you may share.</li>
           <li>Subclasses that give a class its own spellcasting (a Fighter or Rogue who learns spells) can be added as text, but the app doesn’t track their spell slots yet.</li>
         </ul>

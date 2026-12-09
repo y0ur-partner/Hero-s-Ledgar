@@ -1,6 +1,7 @@
 // Monkey test: random keyboard-user actions, invariants checked after every step.
 // ?seed=N&steps=M   &finish=1 pushes dialogs to their last step   &multi=1 plays characters with several classes
-// &packs=1 starts with a content pack (a subclass for every class, two spells) and visits its page more often
+// &packs=1 starts with a content pack (a subclass for every class, two spells, a feat, a background, two items), gives
+// the characters some of it, and visits its page more often
 const out = [];
 const errors = [];
 window.addEventListener('error', (e) => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
@@ -34,7 +35,12 @@ function addPack() {
           resources: [{ name: 'Chaos', from: l, prof: true, recharge: 'short' }, { name: 'Charm', from: l, ability: 'cha', recharge: 'long' }],
           ...(WASD.classData[c].casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
       }),
-      spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })] });
+      spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })],
+      feats: [{ name: 'Feat of Chaos', summary: 'x', raise: { from: ['con', 'str'], by: 1, save: true }, modifiers: [{ stat: 'hpPerLevel', value: 2 }, { stat: 'initiative', value: 5 }], skills: ['Arcana'], pick: { skills: 1, cantrips: 1 },
+        resources: [{ name: 'Chaos feat', uses: 2, recharge: 'long' }], spells: ['Bless'], spellAbility: 'cha', spellSlots: true }],
+      backgrounds: [{ name: 'Chaotic', skills: ['Insight'], pick: { languages: 1, artisan: 1 }, feature: { name: 'Known', summary: 'x' }, equipment: ['Dice'], gold: 5 }],
+      items: [{ name: 'Belt of Chaos', kind: 'accessory', attunement: true, modifiers: [{ stat: 'con', set: 19 }, { stat: 'ac', value: 1 }], charges: { max: 3, recharge: 'long' } },
+        { name: 'Chaos Blade', kind: 'weapon', base: 'longsword', attunement: true, modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 1 }, { stat: 'hp', value: -5 }], extra: [{ dice: '1d6', type: 'fire' }] }] });
   });
 }
 
@@ -48,6 +54,11 @@ function addMix() {
   mine.slice(1).forEach((c) => WASD.gainLevel(raw, c));
   for (let i = Math.floor(rand() * 12); i > 0; i--) WASD.gainLevel(raw, pick(mine));
   raw.combat.hp = { max: 40, current: 20, temp: 0 };
+  if (params.get('packs')) {
+    if (rand() < 0.6) WASD.addFeat(raw, 'Feat of Chaos', 'Feat', 'con');
+    if (rand() < 0.6) WASD.setBackground(raw, 'Chaotic');
+    WASD.packs.items().forEach((x) => { const i = WASD.items.give(raw, x); i.equipped = true; i.attuned = rand() < 0.5; });
+  }
   WASD.addCharacter(raw);
   return WASD.character.identity.classLabel;
 }
@@ -76,7 +87,9 @@ function checkInvariants(lastEl) {
   if (r.identity.level > seen.lastLevel) seen.levelUps++;
   seen.lastLevel = r.identity.level;
   seen.maxLevel = Math.max(seen.maxLevel, r.identity.level); seen.names.add(r.identity.name); seen.classes.add(r.identity.race + ' ' + r.identity.className);
-  const hp = r.combat.hp;
+  const hp = { ...r.combat.hp, max: WASD.character.combat.hp.max }; // the sheet's maximum: feats and items count
+  if (WASD.character.combat.hp.current !== hp.current) fail('hp-current', `${WASD.character.combat.hp.current} on the sheet, ${hp.current} saved`);
+  if (r.equipment.items.filter(WASD.rules.isAttuned).length > 3) fail('attuned-range', '');
   if (!(hp.max >= 1 && hp.current >= 0 && hp.current <= hp.max && hp.temp >= 0)) fail('hp-bounds', JSON.stringify(hp));
   if (Object.values(r.equipment.coins).some((v) => v < 0)) fail('coins-negative', JSON.stringify(r.equipment.coins));
   if (r.equipment.items.some((i) => i.qty < 0)) fail('qty-negative', '');

@@ -5,6 +5,21 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Magic items, and your own feats, backgrounds and items',
+    items: [
+      'Add an item can now make magic items: a +1 sword, a ring that raises Armor Class, a belt that sets Strength to 19, extra damage dice, charges, and your own description.',
+      'Weapons and armor that aren’t in the free rules can be added with their own numbers.',
+      'Every item has an Edit button. Rename it, add a bonus or change how many you have.',
+      'Magic items that need attunement have an Attune button. You can be attuned to three at once, and the bonus counts only while the item is equipped and attuned.',
+      'The Content packs page is easier to find: press Content packs on the Characters page or in Help.',
+      'Content packs can hold feats, backgrounds and items too. Choose your feats in Level Up, or press Add a feat on the Features card if your DM gives you one.',
+      'Your hit point maximum follows your feats and items: it goes up when an item raises your Constitution, and back down when you take the item off.',
+      'Fixed: a magic weapon’s bonus used to count for all your weapons. Now it counts only for that weapon.',
+      'Fixed: pressing Undo after a Level Up put your hit point maximum back to the old level’s.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Add your own subclasses and spells',
     items: [
       'New Content packs page (linked from Characters and Help): type in subclasses and spells from a book you own, or your own homebrew. They are saved in your browser only.',

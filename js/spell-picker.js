@@ -219,7 +219,8 @@
     const spells = (fields.pickSpells || []).map((name) => ({
       name, level: levelOf(name), ...(kind === 'spellbook' ? { prepared: prepared.includes(name) } : {}),
     }));
-    const sc = { ability: abilityKey, slots: [], ...(raw.spellcasting || {}) };
+    const { granted, ...had } = raw.spellcasting || {}; // granted: only a feat's or race's spells until now
+    const sc = { ability: abilityKey, slots: [], ...had };
     const classes = WASD.classesOf(raw);
     const mine = cantrips.concat(spells);
     if (classes.length > 1) {

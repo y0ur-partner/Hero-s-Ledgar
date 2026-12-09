@@ -64,8 +64,10 @@ async function checkingFiles() {
 
 async function subclassForm() {
   WASD.addCharacter(mk('Bard', 2)); await go('#/characters');
-  ok(!!$('main a[href="#/content"]'), 'the Characters page links to Content packs');
-  await go('#/content');
+  ok($('#characters-content') && $('#characters-content').classList.contains('btn') && $('#characters-content').textContent === 'Content packs', 'the Characters page has a Content packs link that looks like a button');
+  await go('#/help'); ok($('#help-content') && $('#help-content').getAttribute('href') === '#/content', 'so does Help');
+  await go('#/characters'); $('#characters-content').click(); await tick(150);
+  ok(location.hash === '#/content' && focusId() === 'page-view-title', 'it opens the page, with focus on its heading: ' + focusId());
   ok(/No packs yet/.test(page()) && document.title.startsWith('Content packs'), 'the page without packs');
   await click('#pack-new-subclass');
   ok(heading() === 'Step 1 of 4: Name and class' && $('#packName').value === 'My pack', 'the form: ' + heading());

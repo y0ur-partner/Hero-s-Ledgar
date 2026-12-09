@@ -23,6 +23,8 @@
     { key: 'flaw', label: 'Flaws' },
   ];
   const BAD = /[<>`]/; // the same rule as Import: these characters are never needed in a character
+  /** A typed background as the app writes it ("acolyte" -> "Acolyte"), or the text itself. */
+  const realBackground = (text) => { const t = String(text || '').trim(); return Object.keys(WASD.backgrounds).find((n) => WASD.packs.same(n, t)) || t; };
   WASD.actions['edit-details'] = (el) => {
     const raw = WASD.raw;
     const t = raw.traits || {};
@@ -36,7 +38,7 @@
         <label for="detail-${x.key}">${x.label}</label>
         <input class="input" type="text" id="detail-${x.key}" name="${x.key}" maxlength="${x.max}" autocomplete="off" value="${WASD.esc(f[x.key] || '')}"${x.key === 'background' ? ' list="background-list" aria-describedby="detail-background-hint"' : ''}>
         ${x.key === 'background' ? `<datalist id="background-list">${Object.keys(WASD.backgrounds).map((n) => `<option value="${WASD.esc(n)}"></option>`).join('')}</datalist>
-        <p class="hint" id="detail-background-hint">Acolyte (from the free rules) adds Insight, Religion, two languages and its feature. Any other background is your own text.</p>` : ''}
+        <p class="hint" id="detail-background-hint">${Object.keys(WASD.backgrounds).length > 1 ? 'The backgrounds in the list (Acolyte from the free rules, and the ones in your content packs) add their skills, languages, tools and feature.' : 'Acolyte (from the free rules) adds Insight, Religion, two languages and its feature. You can add others on the Content packs page.'} Any other background is your own text.</p>` : ''}
       </div>`;
     const area = (f, key, label, rows, max) => `
       <div class="field">
@@ -65,16 +67,18 @@
         actions: {
           // Suggested characteristics (SRD): two personality traits, one ideal, one bond, one flaw.
           rollTraits(state) {
-            const bg = WASD.backgrounds[String(state.fields.background || '').trim()];
-            if (!bg) return 'Set the background to Acolyte first: only it has tables in the free rules.';
-            const t = bg.characteristics;
+            const name = realBackground(state.fields.background);
+            const bg = WASD.backgroundData(name);
+            if (!bg) return 'Set the background to one from the list first, such as Acolyte: your own text has no tables.';
+            const t = bg.characteristics || {}; // a background from a content pack can have some of them, or none
+            if (!Object.keys(t).length) return `${name} has no tables for traits. You can add them on the Content packs page.`;
             const pick = (list) => list[WASD.dice.roll(1, list.length)[0] - 1];
-            let a = pick(t.personality); let b = pick(t.personality);
-            for (let i = 0; i < 10 && b === a; i++) b = pick(t.personality);
-            state.fields.personality = `${a} ${b}`;
-            state.fields.ideal = pick(t.ideal);
-            state.fields.bond = pick(t.bond);
-            state.fields.flaw = pick(t.flaw);
+            if (t.personality) {
+              const a = pick(t.personality); let b = pick(t.personality);
+              for (let i = 0; i < 10 && b === a; i++) b = pick(t.personality);
+              state.fields.personality = b === a ? a : `${a} ${b}`;
+            }
+            ['ideal', 'bond', 'flaw'].filter((k) => t[k]).forEach((k) => { state.fields[k] = pick(t[k]); });
             return 'Traits rolled from the background’s tables. Read them below, change anything, then Save details.';
           },
         },
@@ -90,7 +94,9 @@
       onFinish({ fields: f }) {
         WASD.updateCharacter((r) => {
           r.identity.name = String(f.name).trim();
-          r.identity.background = String(f.background || '').trim() || 'Not chosen yet';
+          const background = realBackground(f.background) || 'Not chosen yet';
+          // One whose pack is off stays marked as coming from a pack.
+          if (background !== r.identity.background || WASD.backgroundData(background)) WASD.setBackground(r, background);
           r.identity.alignment = String(f.alignment || '').trim() || 'Not chosen yet';
           r.identity.experience = Number(f.experience);
           r.traits = { personality: f.personality || '', ideal: f.ideal || '', bond: f.bond || '', flaw: f.flaw || '' };

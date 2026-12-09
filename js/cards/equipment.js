@@ -1,14 +1,15 @@
 /*
  * EQUIPMENT CARD: three tabs.
  *   Items                  what you carry, with an Equipped button on armor, shields, weapons and
- *                          accessories, Remove on every item, and "Add an item" (an SRD weapon or
- *                          armor from js/data/equipment.js, a shield, or any other item)
+ *                          accessories, Attuned on magic items that need it, Edit and Remove on every
+ *                          item, and "Add an item" (the dialogs are in js/items.js)
  *   Modifiers              what equipped items add (+1 AC, +5 Speed, +3 Strength ...)
  *   Currency & consumables coins, and things you use up (arrows, potions)
  * OWNER: Person C
  *
  * Equipping changes the character through WASD.updateCharacter(), and rules.js
- * recalculates AC, attacks, speed and ability scores from the EQUIPPED items.
+ * recalculates AC, attacks, speed, hit points and ability scores from the items in use: equipped, and
+ * attuned if they need it.
  */
 (function (WASD) {
   'use strict';
@@ -25,6 +26,7 @@
 
   WASD.actions['equip-toggle'] = (el) => {
     const id = el.dataset.item;
+    const before = WASD.character;
     let nowEquipped;
     let swapped = '';
     let itemName = '';
@@ -40,8 +42,20 @@
         });
       }
     });
-    const c = WASD.character.combat;
-    WASD.announce(`${itemName} ${nowEquipped ? 'equipped' : 'unequipped'}.${swapped} Armor Class ${c.armorClass}, Speed ${c.speed} feet.`);
+    const item = findItem(WASD.raw, id);
+    const asleep = nowEquipped && item.attunement && !WASD.rules.isAttuned(item) ? ' Its magic needs attunement: press Attune.' : '';
+    WASD.announce(`${itemName} ${nowEquipped ? 'equipped' : 'unequipped'}.${swapped}${WASD.items.changes(before, true)}${asleep}`);
+  };
+  // Attunement (SRD 5.1): takes a short rest, and no more than three items at once.
+  WASD.actions['attune-toggle'] = (el) => {
+    const before = WASD.character;
+    const item = findItem(WASD.raw, el.dataset.item);
+    const on = !WASD.rules.isAttuned(item);
+    const max = WASD.rules.MAX_ATTUNED;
+    if (on && before.equipment.attuned >= max) { WASD.announce(`You can be attuned to ${max} items at most. End another attunement first.`); return; }
+    WASD.updateCharacter((raw) => { findItem(raw, item.id).attuned = on; });
+    const rest = on && item.kind !== 'gear' && !item.equipped ? ' Press Equip to use it.' : '';
+    WASD.announce(`${on ? 'Attuned to' : 'No longer attuned to'} ${item.name}.${WASD.items.changes(before)}${rest} ${WASD.character.equipment.attuned} of ${max} attuned.`);
   };
 
   WASD.actions['coin-minus'] = (el) => changeCoin(el.dataset.coin, -1);
@@ -82,117 +96,6 @@
     WASD.announce(`${item.name}: added one. ${item.qty} now.`);
   };
 
-  /*
-   * Add an item: an SRD weapon (adds its attack too), an SRD armor or shield, or any other item.
-   * Added unequipped; press Equip to use it.
-   */
-  const slugId = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
-  function uniqueId(raw, base) {
-    const taken = (id) => raw.equipment.items.some((i) => i.id === id) || raw.combat.attacks.some((a) => a.id === id);
-    let id = base; let n = 2;
-    while (taken(id)) id = `${base}-${n++}`;
-    return id;
-  }
-  const weaponOptions = (current) => [['simple', 'melee', 'Simple melee'], ['simple', 'ranged', 'Simple ranged'], ['martial', 'melee', 'Martial melee'], ['martial', 'ranged', 'Martial ranged']]
-    .map(([cat, kind, label]) => `<optgroup label="${label}">${WASD.WEAPONS.filter((w) => w.cat === cat && w.kind === kind)
-      .map((w) => `<option value="${w.id}"${current === w.id ? ' selected' : ''}>${WASD.esc(w.name)}</option>`).join('')}</optgroup>`).join('');
-  const armorOptions = (current) => [['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor'], ['shield', 'Shield']]
-    .map(([cat, label]) => `<optgroup label="${label}">${WASD.ARMOR.filter((a) => a.cat === cat)
-      .map((a) => `<option value="${a.id}"${current === a.id ? ' selected' : ''}>${WASD.esc(a.name)}</option>`).join('')}</optgroup>`).join('');
-
-  /** What the chosen weapon or armor does, in words, and whether this character is proficient. */
-  function itemFacts(kind, id) {
-    const ch = WASD.character;
-    const { weaponProfs, armorProfs } = ch.equipment; // null: unknown class, everything counts
-    if (kind === 'weapon') {
-      const w = WASD.weaponData(id);
-      if (!w) return '';
-      const prof = !weaponProfs || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
-      return `${w.dice} ${w.type}. ${w.cat === 'simple' ? 'Simple' : 'Martial'} ${w.kind} weapon.${w.props.length ? ` ${WASD.weaponPropsText(w)}.` : ''}${w.special ? ` ${w.special}` : ''} ${prof ? `${ch.identity.name} is proficient.` : `${ch.identity.name} is not proficient (no proficiency bonus to hit).`}`;
-    }
-    const a = WASD.armorData(id);
-    if (!a) return '';
-    const prof = !armorProfs || armorProfs.includes(a.cat);
-    const ac = a.cat === 'shield' ? '+2 AC while you hold it' : a.cat === 'heavy' ? `AC ${a.base}` : a.maxDex === 2 ? `AC ${a.base} + Dex modifier (max 2)` : `AC ${a.base} + Dex modifier`;
-    return `${ac}.${a.str ? ` Needs Strength ${a.str}, or your speed drops by 10 feet.` : ''}${a.stealth ? ' Disadvantage on Stealth checks.' : ''} ${prof ? `${ch.identity.name} is proficient.` : `${ch.identity.name} is not proficient: disadvantage on Strength and Dexterity rolls, and no spellcasting while wearing it.`}`;
-  }
-
-  WASD.actions['item-new'] = (btn) => {
-    WASD.wizard.open({
-      title: 'Add an item',
-      finishLabel: 'Add item',
-      opener: btn,
-      initial: { itemKind: 'weapon', weaponId: '', armorId: '', gearName: '', gearQty: '1', gearUse: 'gear' },
-      steps: [{
-        title: 'Choose the item',
-        rerenderOnChange: true,
-        render({ fields: f }) {
-          const radio = (v, label) => `<div class="choice choice--inline"><input type="radio" name="itemKind" id="itemKind-${v}" value="${v}"${f.itemKind === v ? ' checked' : ''}><label for="itemKind-${v}">${label}</label></div>`;
-          let body = '';
-          if (f.itemKind === 'weapon') {
-            body = `<div class="field"><label for="weaponId">Weapon</label>
-              <select class="input" id="weaponId" name="weaponId" aria-describedby="item-facts"><option value="">Choose</option>${weaponOptions(f.weaponId)}</select></div>
-              <p class="hint" id="item-facts">${WASD.esc(f.weaponId ? itemFacts('weapon', f.weaponId) : 'Weapons from the free rules (SRD). Its attack appears on the Combat card while it is equipped.')}</p>`;
-          } else if (f.itemKind === 'armor') {
-            body = `<div class="field"><label for="armorId">Armor or shield</label>
-              <select class="input" id="armorId" name="armorId" aria-describedby="item-facts"><option value="">Choose</option>${armorOptions(f.armorId)}</select></div>
-              <p class="hint" id="item-facts">${WASD.esc(f.armorId ? itemFacts('armor', f.armorId) : 'Armor from the free rules (SRD). Only one suit of armor can be equipped at a time.')}</p>`;
-          } else {
-            body = `<div class="field"><label for="gearName">Item name</label>
-              <input class="input" type="text" id="gearName" name="gearName" maxlength="40" autocomplete="off" value="${WASD.esc(f.gearName)}"></div>
-              <div class="field"><label for="gearQty">How many</label>
-              <input class="input" type="number" id="gearQty" name="gearQty" min="1" max="999" step="1" inputmode="numeric" value="${WASD.esc(f.gearQty)}"></div>
-              <fieldset class="choices"><legend>Is it used up?</legend>
-                <div class="choice choice--inline"><input type="radio" name="gearUse" id="gearUse-gear" value="gear"${f.gearUse !== 'consumable' ? ' checked' : ''}><label for="gearUse-gear">No, it is gear (rope, a lantern)</label></div>
-                <div class="choice choice--inline"><input type="radio" name="gearUse" id="gearUse-consumable" value="consumable"${f.gearUse === 'consumable' ? ' checked' : ''}><label for="gearUse-consumable">Yes, it is used up (arrows, potions)</label></div>
-              </fieldset>`;
-          }
-          return `<fieldset class="choices"><legend>Kind of item</legend>${radio('weapon', 'Weapon')}${radio('armor', 'Armor or shield')}${radio('gear', 'Other item')}</fieldset>${body}`;
-        },
-        validate({ fields: f }) {
-          if (f.itemKind === 'weapon' && !WASD.weaponData(f.weaponId)) return { message: 'Choose a weapon.', field: 'weaponId' };
-          if (f.itemKind === 'armor' && !WASD.armorData(f.armorId)) return { message: 'Choose armor or a shield.', field: 'armorId' };
-          if (f.itemKind === 'gear') {
-            const name = String(f.gearName || '').trim();
-            if (!name) return { message: 'Enter the item’s name.', field: 'gearName' };
-            if (/[<>`]/.test(name)) return { message: 'Leave out the characters < > and ` in the name.', field: 'gearName' };
-            const q = Number(f.gearQty);
-            if (!Number.isInteger(q) || q < 1 || q > 999) return { message: 'Enter how many, a whole number from 1 to 999.', field: 'gearQty' };
-          }
-          return null;
-        },
-      }],
-      onFinish({ fields: f }) {
-        let name = '';
-        WASD.updateCharacter((raw) => {
-          if (f.itemKind === 'weapon') {
-            const w = WASD.weaponData(f.weaponId);
-            const id = uniqueId(raw, w.id);
-            name = w.name;
-            raw.equipment.items.push({ id, srd: w.id, name: w.name, kind: 'weapon', qty: 1, equipped: false, modifiers: [] });
-            raw.combat.attacks.push({ id, itemId: id, srd: w.id, name: w.name,
-              ability: w.props.includes('finesse') ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str',
-              damage: [{ dice: w.dice, type: w.type }], ...(w.kind === 'ranged' ? { range: `${w.range} ft` } : {}) });
-          } else if (f.itemKind === 'armor') {
-            const a = WASD.armorData(f.armorId);
-            const id = uniqueId(raw, a.id);
-            name = a.name;
-            if (a.cat === 'shield') raw.equipment.items.push({ id, srd: a.id, name: a.name, kind: 'shield', qty: 1, equipped: false, modifiers: [{ stat: 'ac', value: 2 }] });
-            else raw.equipment.items.push({ id, srd: a.id, name: a.name, kind: 'armor', qty: 1, equipped: false,
-              armor: a.cat === 'heavy' ? { base: a.base, addDex: false } : { base: a.base, maxDex: a.maxDex }, modifiers: [] });
-          } else {
-            name = String(f.gearName).trim();
-            const item = { id: uniqueId(raw, slugId(name)), name, kind: 'gear', qty: Number(f.gearQty) };
-            if (f.gearUse === 'consumable') item.consumable = true;
-            raw.equipment.items.push(item);
-          }
-        });
-        const where = f.itemKind === 'gear' ? (f.gearUse === 'consumable' ? ' It is on the Currency & consumables tab.' : '') : ' Press Equip to use it.';
-        WASD.announce(`${name} added to your items.${where}`);
-      },
-    });
-  };
-
   // Remove an item (and a weapon's attack). Asks first.
   WASD.actions['item-remove'] = async (btn) => {
     const id = btn.dataset.item;
@@ -200,16 +103,16 @@
     if (!item) return;
     const ok = await WASD.confirm({ title: `Remove ${item.name}?`, message: `${item.name}${item.qty > 1 ? ` (all ${item.qty})` : ''} will be taken off this character.${item.kind === 'weapon' ? ' Its attack goes too.' : ''}`, confirmLabel: 'Remove', opener: btn });
     if (!ok) return;
-    WASD.updateCharacter((raw) => {
-      raw.equipment.items = raw.equipment.items.filter((i) => i.id !== id);
-      raw.combat.attacks = raw.combat.attacks.filter((a) => a.itemId !== id);
-    });
-    const c = WASD.character.combat;
-    WASD.announce(`${item.name} removed.${item.equipped && (item.armor || item.kind === 'shield') ? ` Armor Class ${c.armorClass}.` : ''}`);
+    const before = WASD.character;
+    WASD.updateCharacter((raw) => WASD.items.take(raw, id));
+    WASD.announce(`${item.name} removed.${WASD.items.changes(before)}`);
     const next = document.getElementById('item-new');
     if (next) next.focus();
   };
 
+  const editBtn = (item) => `<button type="button" class="btn btn--small" id="edit-item-${item.id}" data-action="item-edit" data-item="${item.id}" aria-haspopup="dialog" aria-label="Edit ${WASD.esc(item.name)}">Edit</button>`;
+  /** The player's own text about an item, in a native disclosure like the spells'. */
+  const about = (item) => (item.text ? `<details class="spell-details item-about"><summary>About ${WASD.esc(item.name)}</summary><p class="pre-line">${WASD.esc(item.text)}</p></details>` : '');
   const removeBtn = (item) => `<button type="button" class="btn btn--small" id="remove-${item.id}" data-action="item-remove" data-item="${item.id}" aria-haspopup="dialog" aria-label="Remove ${WASD.esc(item.name)}">Remove</button>`;
 
   // ---------- Optional rule: carrying weight (SRD 5.1 Lifting and Carrying, Variant: Encumbrance) ----------
@@ -258,7 +161,8 @@
 
   function itemRow(item) {
     const { esc } = WASD;
-    const details = (item.modifiers || []).map(WASD.rules.formatModifier);
+    const details = [...(item.modifiers || []).map(WASD.rules.formatModifier), ...(item.extra || []).map((d) => `+${d.dice} ${d.type} damage`)];
+    if (item.charges) details.push(`${item.charges.max} ${item.charges.max === 1 ? 'charge' : 'charges'}`);
     if (item.attunement) details.push('requires attunement');
     const note = details.length ? ` <span class="muted">${esc(details.join(', '))}</span>` : '';
     // Visible text says what you'll do ("Equip") or what is true ("Equipped", with a CSS check mark).
@@ -267,13 +171,18 @@
       <button type="button" class="btn btn--small btn--toggle" id="equip-${item.id}" data-action="equip-toggle"
               data-item="${item.id}" aria-pressed="${!!item.equipped}" aria-label="Equipped: ${esc(item.name)}">
         ${item.equipped ? 'Equipped' : 'Equip'}</button>` : '';
+    const attuned = WASD.rules.isAttuned(item);
+    const attune = item.attunement ? `
+      <button type="button" class="btn btn--small btn--toggle" id="attune-${item.id}" data-action="attune-toggle"
+              data-item="${item.id}" aria-pressed="${attuned}" aria-label="Attuned: ${esc(item.name)}">
+        ${attuned ? 'Attuned' : 'Attune'}</button>` : '';
     const qty = item.qty > 1 ? ` <span class="tag">×${item.qty}</span>` : '';
     const w = load && load.mode !== 'off' ? load.weightOf[item.id] : undefined;
     const weight = load && load.mode !== 'off' ? `
       <span class="item-weight"><label for="weight-${item.id}">Weight of one, lb<span class="visually-hidden">: ${esc(item.name)}</span></label>
         <input class="input input--narrow" type="number" inputmode="decimal" min="0" max="9999" step="0.25" id="weight-${item.id}"
                data-input="item-weight" data-item="${item.id}" value="${w === null || w === undefined ? '' : w}"></span>` : '';
-    return `<li class="item-row"><span>${esc(item.name)}${qty}${note}</span>${weight}<span class="item-row__buttons">${btn}${removeBtn(item)}</span></li>`;
+    return `<li class="item-row"><span>${esc(item.name)}${qty}${note}</span>${weight}<span class="item-row__buttons">${btn}${attune}${editBtn(item)}${removeBtn(item)}</span>${about(item)}</li>`;
   }
 
   WASD.registerCard({
@@ -300,7 +209,7 @@
       const gear = e.items.filter((i) => !EQUIPPABLE.includes(i.kind) && !i.consumable);
       load = ch.equipment.load;
       const items = `
-        <p class="hint">Only equipped items count toward your stats.</p>
+        <p class="hint">Only equipped items count toward your stats.${e.items.some((i) => i.attunement) ? ` Attuned to ${e.attuned} of ${rules.MAX_ATTUNED} magic items.` : ''}</p>
         <div class="button-row"><button type="button" class="btn btn--small" id="item-new" data-action="item-new" aria-haspopup="dialog">Add an item</button></div>
         <div class="item-groups">
         ${group('Armor', e.items.filter((i) => i.kind === 'armor'), addShield)}
@@ -313,21 +222,24 @@
 
       // ----- Modifiers tab -----
       const withMods = e.items.filter((i) => (i.modifiers || []).length);
-      const totals = Object.keys(e.bonus).filter((k) => e.bonus[k] !== 0)
-        .map((k) => rules.formatModifier({ stat: k, value: e.bonus[k] }));
+      const totals = [...Object.keys(e.bonus).filter((k) => e.bonus[k] !== 0).map((k) => rules.formatModifier({ stat: k, value: e.bonus[k] })),
+        ...Object.keys(e.setTo).map((k) => rules.formatModifier({ stat: k, set: e.setTo[k] }))];
+      // A weapon's own bonus is already in its attack, and counts for no other weapon.
+      const ownOnly = (i) => i.kind === 'weapon' && i.modifiers.some((m) => m.stat === 'toHit' || m.stat === 'damage');
+      const state = (i) => (!i.equipped ? '<span class="tag">Not equipped</span>' : rules.isActive(i) ? '<span class="tag tag--on">Equipped</span>' : '<span class="tag">Equipped, not attuned</span>');
       const modRows = withMods.map((i) => `
         <tr>
           <th scope="row">${esc(i.name)}</th>
-          <td>${i.modifiers.map((m) => esc(rules.formatModifier(m))).join(', ')}</td>
-          <td>${i.equipped ? '<span class="tag tag--on">Equipped</span>' : '<span class="tag">Not equipped</span>'}</td>
+          <td>${i.modifiers.map((m) => esc(rules.formatModifier(m))).join(', ')}${ownOnly(i) ? ' <span class="muted">(to hit and damage: this weapon only)</span>' : ''}</td>
+          <td>${state(i)}</td>
         </tr>`).join('');
       const modifiers = withMods.length ? `
-        <table class="data-table">
+        <table class="data-table data-table--items">
           <caption class="visually-hidden">Item modifiers</caption>
           <thead><tr><th scope="col">Item</th><th scope="col">Modifier</th><th scope="col">Status</th></tr></thead>
           <tbody>${modRows}</tbody>
         </table>
-        <p><strong>Active now:</strong> ${totals.length ? esc(totals.join(', ')) : 'none (nothing with modifiers is equipped)'}</p>`
+        <p><strong>Active now:</strong> ${totals.length ? esc(totals.join(', ')) : withMods.some((i) => rules.isActive(i) && ownOnly(i)) ? 'only on the weapons above' : 'none (nothing with modifiers is equipped)'}</p>`
         : '<p>No items have modifiers yet.</p>';
 
       // ----- Currency & consumables tab -----
@@ -348,8 +260,8 @@
           <span class="item-row__buttons">
             <button type="button" class="btn btn--small" id="use-${i.id}" data-action="item-use" data-item="${i.id}" aria-label="Use one ${esc(i.name)}">Use one</button>
             <button type="button" class="btn btn--small" id="add-${i.id}" data-action="item-add" data-item="${i.id}" aria-label="Add one ${esc(i.name)}">Add one</button>
-            ${removeBtn(i)}
-          </span>
+            ${editBtn(i)}${removeBtn(i)}
+          </span>${about(i)}
         </li>`).join('');
       const money = `
         <${h}>Currency</${h}>

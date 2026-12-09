@@ -97,7 +97,7 @@ const unequipArmor = (raw) => { raw.equipment.items.forEach((i) => { if (i.armor
     location.hash = '#/card/equipment'; await tick(150);
     $('#item-new').focus(); await click('#item-new');
     ok($('#wizard-dialog').open && $('#wizard-kicker').textContent === 'Add an item' && $('#itemKind-weapon').checked && $('label[for="weaponId"]'), 'Add an item opens on Weapon, labelled list');
-    ok(document.querySelectorAll('#weaponId optgroup').length === 4 && document.querySelectorAll('#weaponId option').length === 36, 'weapons grouped: simple/martial, melee/ranged');
+    ok(document.querySelectorAll('#weaponId optgroup').length === 4 && document.querySelectorAll('#weaponId option').length === 37, 'weapons grouped: simple/martial, melee/ranged, and one with your own numbers');
     await click('#wizard-next');
     ok(/Choose a weapon/.test($('#wizard-error').textContent) && document.activeElement.id === 'weaponId', 'must choose one; focus on the list');
     await pick('#weaponId', 'rapier');
