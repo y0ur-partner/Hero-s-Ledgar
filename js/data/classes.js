@@ -786,11 +786,12 @@ WASD.raceData = {
   Halfling: {
     bonuses: { dex: 2 },
     small: true, // Small: disadvantage on attack rolls with heavy weapons
+    lucky: true, // rerolls a 1 on the d20 (js/dice.js)
     speed: 25,
     languages: ['Common', 'Halfling'], // SRD 5.1 race Languages
     blurb: '+2 Dexterity. Small, lucky and brave.',
     features: [
-      { name: 'Lucky', summary: 'When you roll a 1 on an attack, check or save, reroll it and use the new roll.' },
+      { name: 'Lucky', summary: 'When you roll a 1 on an attack, check or save, reroll it and use the new roll. The app does this for you.' },
       { name: 'Brave', summary: 'Advantage on saves against being frightened.' },
       { name: 'Halfling Nimbleness', summary: 'Move through the space of any creature larger than you.' },
     ],

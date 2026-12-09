@@ -72,7 +72,14 @@
    *   effects: { adv: [names], dis: [names] } from the rules (conditions, load...); "Ignore" skips these
    *   always:  a name that always gives disadvantage on this roll (e.g. 'Chain mail' on Stealth)
    * 2014 rules: any advantage and any disadvantage together, however many, make a normal roll.
+   * Halfling Lucky: a 1 is rerolled once and the new roll counts. With two dice, only one of them is rerolled.
    */
+  function luckyReroll(rolls) {
+    const i = WASD.character && WASD.character.combat.lucky ? rolls.indexOf(1) : -1;
+    if (i < 0) return '';
+    rolls[i] = WASD.dice.roll(1, 20)[0];
+    return `, Lucky rerolled a 1 into ${rolls[i]}`;
+  }
   WASD.d20 = function (effects, always) {
     const chosen = WASD.rollMode;
     const now = WASD.rollSkip || !effects ? { adv: [], dis: [] } : effects;
@@ -83,15 +90,18 @@
     const adv = chosen === 'advantage' || advFrom.length > 0;
     const dis = chosen === 'disadvantage' || disFrom.length > 0;
     if (adv === dis) {
-      const r = WASD.dice.roll(1, 20)[0];
+      const one = [WASD.dice.roll(1, 20)[0]];
+      const luck = luckyReroll(one);
+      const r = one[0];
       const why = adv ? `, advantage${advFrom.length ? ` from ${list(advFrom)}` : ''} cancelled by ${disFrom.length ? list(disFrom) : 'disadvantage'}` : '';
-      return { roll: r, rolls: [r], mode: 'normal', text: `${r}${why}` };
+      return { roll: r, rolls: [r], mode: 'normal', text: `${r}${luck}${why}` };
     }
     const mode = adv ? 'advantage' : 'disadvantage';
     const from = adv ? advFrom : disFrom;
     const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
+    const luck = luckyReroll(rolls);
     const kept = adv ? Math.max(...rolls) : Math.min(...rolls);
-    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${from.length ? `, from ${list(from)}` : ''}` };
+    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${luck}${from.length ? `, from ${list(from)}` : ''}` };
   };
   WASD.inputs['roll-skip'] = (el) => {
     WASD.rollSkip = el.checked;

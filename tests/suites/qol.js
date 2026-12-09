@@ -83,6 +83,31 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     await click('#roll-mode-combat-advantage');
     await forceSeq([9, 12], () => click('#roll-initiative'));
     ok(/^Initiative: rolled 12 \(advantage: 9 and 12\), \+3, total 15\.$/.test(status()) && document.activeElement.id === 'roll-initiative', 'initiative with advantage: ' + status());
+    // The total stays for the whole fight.
+    const initBox = () => $('#roll-initiative').closest('.stat').innerText.replace(/\s+/g, ' ');
+    const combatLine = () => WASD.getCard('combat').summary(WASD.character);
+    await forceSeq([2], () => click('#roll-dmg-shortsword')); await click('#hp-minus');
+    ok(/15 Rolled 12 Clear/.test(initBox()) && /Initiative 15 /.test(combatLine()), 'initiative stays after other rolls and damage: ' + initBox());
+    ok(WASD.settings.HEADER_STATS.find((x) => x.id === 'initiative').tile(WASD.character).value === '15', 'header stat shows it');
+    ok(JSON.parse(localStorage.getItem('wasd.roster.v1')).characters.some((x) => x.raw.combat.initiativeRoll && x.raw.combat.initiativeRoll.total === 15), 'saved, so a reload keeps it');
+    WASD.rollCheck('Stealth check', 7, {}); await tick();
+    ok(WASD.character.combat.initiativeRoll.total === 15, 'another check leaves it alone');
+    await click('#initiative-clear');
+    ok(!$('#initiative-clear') && /Initiative \+3 /.test(combatLine()) && status() === 'Initiative cleared.' && document.activeElement.id === 'roll-initiative', 'Clear: back to the bonus, announced, focus on the roll button');
+    // Real dice: type the d20.
+    await click('#initiative-enter'); typeIn('#initiative-d20', '21'); await click('#wizard-next');
+    ok(/from 1 to 20/.test($('#wizard-error').textContent) && document.activeElement.id === 'initiative-d20' && !WASD.character.combat.initiativeRoll, 'typed 21 is refused');
+    typeIn('#initiative-d20', '14'); await click('#wizard-next'); await tick();
+    ok(WASD.character.combat.initiativeRoll.total === 17 && status() === 'Initiative: rolled 14 (your dice), +3, total 17.' && document.activeElement.id === 'roll-initiative' && !$('#initiative-enter'), 'typed 14 + 3 = 17: ' + status());
+    await click('#initiative-clear'); await click('#initiative-enter'); await click('#wizard-cancel');
+    ok(!WASD.character.combat.initiativeRoll && document.activeElement.id === 'initiative-enter', 'Cancel changes nothing, focus back');
+    ok(!/pact|spell slots/i.test($('#rest-hint').textContent), 'a Rogue’s rest hint mentions no slots');
+    await forceSeq([10], () => click('#roll-initiative')); await click('#short-rest');
+    ok(!WASD.character.combat.initiativeRoll, 'a short rest clears it');
+    const realConfirm = WASD.confirm; WASD.confirm = async () => true;
+    await forceSeq([10], () => click('#roll-initiative')); await click('#long-rest'); await tick(); WASD.confirm = realConfirm;
+    ok(!WASD.character.combat.initiativeRoll, 'a long rest clears it');
+    ok(WASD.rules.derive({ ...WASD.raw, combat: { ...WASD.raw.combat, initiativeRoll: { roll: 'x', total: 5 } } }).combat.initiativeRoll === null, 'a damaged saved value is ignored');
     await click('#roll-mode-combat-disadvantage');
     await forceSeq([9, 12], () => click('#roll-hit-shortsword'));
     ok(/to hit: rolled 9 \(disadvantage: 9 and 12\)/.test(status()), 'attack with disadvantage: ' + status());
@@ -236,6 +261,24 @@ const typeIn = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(n
     const review = $('#wizard-body').innerText.replace(/\s+/g, ' ');
     ok(heading() === 'Step 6 of 6: Review' && /Hit points 13/.test(review) && /STR 18/.test(review), 'typed scores used: HP 13, STR 18');
     await click('#wizard-cancel');
+
+    // ---------- Halfling Lucky (SRD 5.1) ----------
+    const build = (className, race) => { const f = { charName: 'Pip', className, race }; Object.entries(WASD.classData[className].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+    const d20 = async (seq, mode) => { let d; WASD.rollMode = mode || 'normal'; await forceSeq(seq, async () => { d = WASD.d20(); }); return d; };
+    WASD.addCharacter(build('Wizard', 'Halfling')); location.hash = '#/card/combat'; await tick(150);
+    let d = await d20([1, 12]);
+    ok(d.roll === 12 && d.text === '12, Lucky rerolled a 1 into 12', 'a 1 is rerolled: ' + d.text);
+    ok((await d20([1, 1, 15])).roll === 1, 'the new roll counts, even another 1');
+    ok((await d20([2, 12])).roll === 2, 'only a 1 is rerolled');
+    d = await d20([1, 13, 17], 'advantage');
+    ok(d.roll === 17 && d.text === '17 (advantage: 17 and 13), Lucky rerolled a 1 into 17', 'with advantage: ' + d.text);
+    ok((await d20([1, 1, 9, 15], 'disadvantage')).roll === 1, 'two 1s: only one die is rerolled');
+    ok(/all spell slots/.test($('#rest-hint').textContent) && !/pact/.test($('#rest-hint').textContent), 'a Wizard’s rest hint: spell slots, no pact slots');
+    WASD.addCharacter(build('Warlock', 'Human')); await tick(150);
+    ok((await d20([1, 12])).roll === 1, 'other races keep their 1');
+    ok(/your pact slots come back/.test($('#rest-hint').textContent), 'a Warlock’s rest hint: pact slots');
+    const bow = WASD.character.combat.attacks.find((a) => a.name === 'Light crossbow');
+    ok(!bow || (bow.range === '80/320 ft' && /^Ammunition, loading, two-handed/.test(bow.note)), 'range shown once: ' + (bow ? `${bow.range} · ${bow.note}` : 'no crossbow'));
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

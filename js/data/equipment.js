@@ -94,8 +94,9 @@ WASD.WEAPON_PROPS = {
   /** The SRD armor (or shield) for an item, or null. */
   WASD.armorData = (...keys) => find(WASD.ARMOR, ...keys);
   /** "Finesse, light, thrown (20/60 ft)" */
-  WASD.weaponPropsText = (w) => w.props.map((p) => {
-    if (p === 'thrown' || p === 'ammunition') return `${WASD.WEAPON_PROPS[p]} (${w.range} ft)`;
+  /** A weapon's properties in words. noRange: for an attack, which already says its range. */
+  WASD.weaponPropsText = (w, noRange) => w.props.map((p) => {
+    if (!noRange && (p === 'thrown' || p === 'ammunition')) return `${WASD.WEAPON_PROPS[p]} (${w.range} ft)`;
     if (p === 'versatile') return `Versatile (${w.versatile})`;
     return WASD.WEAPON_PROPS[p];
   }).join(', ').replace(/^./, (c) => c.toUpperCase()).replace(/, ([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`);

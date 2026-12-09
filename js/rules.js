@@ -394,7 +394,7 @@
       const prof = a.proficient !== false && knowsWeapon(w);
       const melee = w.kind === 'melee';
       const twoHanded = w.props.includes('two-handed');
-      const notes = [WASD.weaponPropsText(w)];
+      const notes = [WASD.weaponPropsText(w, true)];
       if (!prof) notes.push('Not proficient: no proficiency bonus to hit');
       if (w.props.includes('heavy') && raceDef && raceDef.small) notes.push('Heavy: disadvantage on attack rolls for a Small creature');
       if (twoHanded && shieldOn) notes.push('Needs two hands: unequip the shield to use it');
@@ -724,6 +724,9 @@
         active,      // powers switched on: [{ id, name, text }]
         raging,
         critOn, // a d20 roll to hit of this or higher is a critical hit
+        lucky: !!(raceDef && raceDef.lucky), // Halfling: a 1 on an attack, check or save is rerolled (WASD.d20)
+        // This fight's initiative: { roll, total }, or null when it hasn't been rolled.
+        initiativeRoll: ((r) => (r && Number.isInteger(r.roll) && Number.isInteger(r.total) ? { roll: r.roll, total: r.total } : null))(raw.combat.initiativeRoll),
         inspiration: !!raw.combat.inspiration, // the DM's Inspiration (you have it or you don't)
         resources, // [{ id, name, max, used, left, pool, unit, recharge: 'short'|'long', note }]
         attacks,

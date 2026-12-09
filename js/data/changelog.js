@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Your initiative stays on screen, and Halflings get lucky',
+    items: [
+      'After you roll initiative, the total stays next to the button on the Combat card, even if you attack, take damage or reload the page. It also shows on the closed card, and at the top if you chose Initiative as a header stat.',
+      'A short or long rest clears it, or press Clear. Rolling again replaces it.',
+      'Rolling real dice? Press “Enter a roll” under Initiative and type the number on the die. Your bonus is added for you.',
+      'Halfling Lucky: a 1 on an attack, check or save is rerolled for you, and the result says so. Dice you roll with the Roll button are left alone.',
+      'Weapons show their range once, and the rest reminder only mentions spell slots you have.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Multiclassing',
     items: [
       'Level Up can now put a level into another class. Press “Choose another class” on the first step. You see what each class would give you, and why a class isn’t open to you yet (for example “Rogue needs Dexterity 13”).',

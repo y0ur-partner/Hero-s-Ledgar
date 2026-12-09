@@ -279,6 +279,9 @@
 
 /* ---- Click to roll: bonuses on the Abilities and Skills cards ---- */
 .roll-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 4.5rem; justify-content: center; font-weight: 700; }
+.initiative { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); } /* the roll button and this fight's total */
+.initiative__total { font-size: 1.5rem; }
+.initiative ~ .stat__note .btn { margin-top: var(--space-2); }
 .roll-chip .icon { width: 1.125rem; height: 1.125rem; }
 .check-result { margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); border-left: 0.25rem solid var(--color-accent); background: var(--color-bg); }
 

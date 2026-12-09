@@ -336,6 +336,38 @@
     return back;
   }
 
+  // Initiative rolled with real dice: type the d20, the app adds the bonus.
+  WASD.actions['initiative-enter'] = (el) => {
+    const bonus = WASD.character.combat.initiative;
+    const read = (f) => { const n = whole(f.initiativeD20); return n >= 1 && n <= 20 ? n : null; };
+    WASD.wizard.open({
+      title: 'Initiative',
+      finishLabel: 'Save initiative',
+      opener: el,
+      steps: [{
+        title: 'Enter your roll',
+        render: ({ fields: f }) => `
+          <div class="field field--narrow">
+            <label for="initiative-d20">Your d20 roll (1 to 20)</label>
+            <input class="input" type="number" inputmode="numeric" min="1" max="20" step="1" id="initiative-d20" name="initiativeD20" value="${WASD.esc(f.initiativeD20 || '')}" aria-describedby="initiative-d20-hint">
+          </div>
+          <p class="hint" id="initiative-d20-hint">Type the number on the die. Your initiative bonus (${signed(bonus)}) is added for you. With advantage or disadvantage, type the die you keep.</p>`,
+        validate: ({ fields: f }) => (read(f) ? null : { message: 'Enter a whole number from 1 to 20.', field: 'initiative-d20' }),
+      }],
+      onFinish({ fields: f }) {
+        WASD.rollCheck('Initiative', bonus, { typed: read(f) });
+        document.getElementById('roll-initiative').focus(); // "Enter a roll" is now Clear
+      },
+      onCancel() { WASD.announce('Initiative not changed.'); },
+    });
+  };
+  // The initiative rolled for this fight (saved by WASD.showCheck). Rests clear it too.
+  WASD.actions['initiative-clear'] = () => {
+    WASD.updateCharacter((raw) => { delete raw.combat.initiativeRoll; });
+    document.getElementById('roll-initiative').focus(); // the Clear button is gone
+    WASD.announce('Initiative cleared.');
+  };
+
   WASD.actions['short-rest'] = () => {
     const sc = WASD.character.spellcasting;
     const pact = sc && sc.slots.find((x) => x.pact);
@@ -343,6 +375,7 @@
     let ended = '';
     WASD.updateCharacter((raw) => {
       if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.key).used = 0;
+      delete raw.combat.initiativeRoll; // the fight is over
       back = refillResources(raw, 'short');
       ended = WASD.powers.endAll(raw); // rage and other 1-minute powers are over
     });
@@ -362,7 +395,7 @@
     const ok = await WASD.confirm({
       opener: el,
       title: 'Take a long rest?',
-      message: `At least 8 hours of rest. ${name} regains all hit points and up to ${regain} spent ${regain === 1 ? 'hit die' : 'hit dice'}, all spell slots come back, temporary HP and death saves are cleared, and exhaustion drops by 1 (with food and drink). HP undo history is cleared.`,
+      message: `At least 8 hours of rest. ${name} regains all hit points and up to ${regain} spent ${regain === 1 ? 'hit die' : 'hit dice'}, ${((ch.spellcasting || {}).slots || []).length ? 'all spell slots come back, ' : ''}temporary HP and death saves are cleared, and exhaustion drops by 1 (with food and drink). HP undo history is cleared.`,
       confirmLabel: 'Long rest',
     });
     if (!ok) return;
@@ -381,12 +414,13 @@
       resetSaves(raw);
       WASD.powers.endAll(raw);
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
+      delete c.initiativeRoll;
       refillResources(raw, 'long');
       if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; delete s.extra; });
       if (raw.spellcasting && raw.spellcasting.pact) raw.spellcasting.pact.used = 0;
     });
     const c = WASD.character.combat;
-    WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${WASD.raw.spellcasting ? ' Spell slots restored.' : ''}`);
+    WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${((WASD.character.spellcasting || {}).slots || []).length ? ' Spell slots restored.' : ''}`);
   };
 
   // ---------- Conditions ----------
@@ -529,7 +563,7 @@
       const conds = c.conditions.map((id) => WASD.rules.CONDITIONS.find((x) => x.id === id).name);
       if (c.exhaustion) conds.push(`Exhaustion ${c.exhaustion}`);
       conds.unshift(...c.active.map((x) => x.name));
-      return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
+      return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${c.initiativeRoll ? c.initiativeRoll.total : signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
     },
 
     render(ch, ctx) {
@@ -649,6 +683,7 @@
       const several = c.hitDicePools.length > 1; // one button per die size
       const dieButtons = c.hitDicePools.map((p, i) => `
           <button type="button" class="btn btn--small" id="spend-hit-die${i ? `-${p.die}` : ''}" data-action="spend-hit-die" data-die="${p.die}" aria-describedby="rest-hint"${p.left ? '' : ' aria-disabled="true"'}>Spend a ${several ? `d${p.die} ` : ''}hit die</button>`).join('');
+      const slotKinds = (ch.spellcasting || {}).slots || []; // the hint only mentions slots you have
       const rests = `
         <${h}>Rest</${h}>
         <p>Hit dice: ${several ? c.hitDicePools.map((p) => `<strong>${p.left} of ${p.max}</strong> d${p.die}`).join(', ') + ' left' : `<strong>${c.hitDiceLeft} of ${level}</strong> left (d${c.hitDie})`}</p>
@@ -656,7 +691,7 @@
           <button type="button" class="btn btn--small" id="short-rest" data-action="short-rest" aria-describedby="rest-hint">Short rest</button>
           <button type="button" class="btn btn--small" id="long-rest" data-action="long-rest" aria-describedby="rest-hint">Long rest</button>
         </div>
-        <p class="hint" id="rest-hint">Short rest: spend hit dice one at a time (each heals the roll + Constitution modifier), then press Short rest; Warlock pact slots come back. Long rest: all HP, half your hit dice and all spell slots come back.</p>`;
+        <p class="hint" id="rest-hint">Short rest: spend hit dice one at a time (each heals the roll + Constitution modifier), then press Short rest${slotKinds.some((s) => s.pact) ? '; your pact slots come back' : ''}. Long rest: all HP${slotKinds.length ? ', half your hit dice and all spell slots' : ' and half your hit dice'} come back.</p>`;
 
       // Conditions: real checkboxes with names; active ones also listed with a reminder.
       const active = c.conditions.map((id) => rules.CONDITIONS.find((x) => x.id === id));
@@ -720,7 +755,10 @@
           <button type="button" class="btn btn--icon" id="hp-plus" data-action="hp-plus" aria-label="Heal 1 HP">${icon('plus')}</button>
         </div>
         <dl class="stat-list stat-list--three">
-          <div class="stat"><dt>Initiative</dt><dd>${WASD.rollButton('roll-initiative', 'Initiative', c.initiative, { effects: c.initiativeEffects })}</dd></div>
+          <div class="stat"><dt>Initiative</dt><dd class="initiative">${WASD.rollButton('roll-initiative', 'Initiative', c.initiative, { effects: c.initiativeEffects })}${c.initiativeRoll
+            ? `<span class="initiative__total"><span class="visually-hidden">This fight: </span>${c.initiativeRoll.total}</span>` : ''}</dd>${c.initiativeRoll
+            ? `<dd class="stat__note initiative">Rolled ${c.initiativeRoll.roll} <button type="button" class="btn btn--small" id="initiative-clear" data-action="initiative-clear" aria-label="Clear initiative">Clear</button></dd>`
+            : '<dd class="stat__note"><button type="button" class="btn btn--small" id="initiative-enter" data-action="initiative-enter" aria-haspopup="dialog" aria-label="Enter a roll for initiative">Enter a roll</button></dd>'}</div>
           <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>

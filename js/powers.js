@@ -530,7 +530,7 @@
   function changeCheck(p, change, note) {
     const c = WASD.lastCheck;
     WASD.lastCheck = { ...c, ...change, note: [c.note, note].filter(Boolean).join(' '), changed: [...(c.changed || []), p.id] };
-    WASD.refresh();
+    WASD.showCheck();
   }
   const addDie = (sides) => (x, p) => {
     const { what, total } = WASD.lastCheck;

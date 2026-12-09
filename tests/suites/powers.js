@@ -299,6 +299,7 @@ const setCrit = async (on) => { if (($('#crit-toggle').getAttribute('aria-presse
     ok(WASD.lastCheck.total === 20 + ch().skills.find((s) => s.name === 'Arcana').bonus && res('strokeofluck').left === 0, 'Stroke of Luck: the d20 counts as 20');
     await play('Monk', 20, { edit: (r) => { r.combat.resourcesUsed = { ki: 20 }; } });
     WASD.rollCheck('Initiative', 3, {}); await tick();
+    ok(ch().combat.initiativeRoll.total === WASD.lastCheck.total, 'initiative kept when the roll also gives ki back');
     ok(res('ki').left === 4 && /Perfect Self/.test(status()), 'Monk 20 rolling initiative with no ki: 4 back');
 
     // ---------- Compact mode ----------
@@ -371,6 +372,12 @@ const setCrit = async (on) => { if (($('#crit-toggle').getAttribute('aria-presse
     await click('#settings-btn'); await click('#compact-mode');
     ok(!root.hasAttribute('data-density') && $('#settings-live').textContent === 'Compact mode off.', 'and off again');
     await click('#close-settings');
+    // A power that changes an initiative roll changes the kept total too (Dark One's Own Luck, Warlock 6).
+    await play('Warlock', 6, { card: 'abilities' });
+    WASD.rollCheck('Initiative', 2, {}); await tick();
+    const unaided = ch().combat.initiativeRoll.total;
+    await click('#after-darkluck-abilities');
+    ok(ch().combat.initiativeRoll.total > unaided && ch().combat.initiativeRoll.total === WASD.lastCheck.total, 'Dark One’s Own Luck raises the kept initiative');
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 })();

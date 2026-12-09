@@ -62,7 +62,7 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ⬜ | Not started: Book of Ancient Secrets rituals as spells |
 | ⬜ | Not started: adventuring gear list, ammunition counting |
 | ⬜ | Not started: replacing a known spell on level up |
-| ⬜ | Powers still left to the player: Twinned Spell's cost (use Spend), Elemental Affinity, Empowered Evocation, Overchannel, Potent Cantrip, Disciple of Life, Blessed Healer, Foe Slayer, Halfling Lucky, Danger Sense, halving damage while raging, Wild Shape beast stats |
+| ⬜ | Powers still left to the player: Twinned Spell's cost (use Spend), Elemental Affinity, Empowered Evocation, Overchannel, Potent Cantrip, Disciple of Life, Blessed Healer, Foe Slayer, Danger Sense, halving damage while raging, Wild Shape beast stats |
 
 ## Original build plan (November 2026, kept for the record)
 

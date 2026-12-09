@@ -26,6 +26,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         Object.keys(WASD.classData.Barbarian.suggested).forEach((k) => { b['score-' + k] = '15'; });
         const c = WASD.newCharacter.build(b);
         ['Sorcerer', 'Barbarian', 'Warlock', 'Warlock', 'Sorcerer'].forEach((x) => WASD.gainLevel(c, x));
+        c.combat.initiativeRoll = { roll: 18, total: 20 };
         WASD.addCharacter(c); await wait(150);
         if (r === '#/characters') { f.contentDocument.getElementById('level-up-btn').click(); await wait(150); const b2 = f.contentDocument.getElementById('wizard-body');
           out.push((b2.scrollWidth > b2.clientWidth + 1 || !b2.querySelector('input[name=levelClass]') ? 'FAIL' : 'PASS') + ' Class step of Level Up fits at ' + w + 'px'); }

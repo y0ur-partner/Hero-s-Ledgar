@@ -13,14 +13,25 @@
   document.addEventListener('wasd:character-replaced', () => { WASD.lastCheck = null; });
 
   /**
+   * Draw the last check again. An initiative roll is also saved with the character: it counts for the whole
+   * fight, so it stays in the Initiative box until a rest, Clear or a new roll.
+   */
+  WASD.showCheck = function () {
+    const { what, roll, total } = WASD.lastCheck;
+    if (what === 'Initiative') WASD.updateCharacter((raw) => { raw.combat.initiativeRoll = { roll, total }; });
+    else WASD.refresh();
+  };
+
+  /**
    * Roll a d20 for an ability check, saving throw or skill check, then show and announce it.
    *   opts.effects  { adv, dis, fail } from the rules (conditions, exhaustion, load, untrained armor)
    *   opts.always   armor that always gives disadvantage on this check (Stealth)
    *   opts.minRoll  Reliable Talent
+   *   opts.typed    the d20 roll from real dice, instead of rolling here
    *   opts.minTotal Indomitable Might: the lowest a Strength check total can be
    */
   WASD.rollCheck = function (what, mod, opts) {
-    const { effects, always, minRoll, minTotal } = opts || {};
+    const { effects, always, minRoll, minTotal, typed } = opts || {};
     const prefix = (opts && opts.prefix) || '';
     const again = { what, mod, opts: { ...opts, prefix: '' }, mode: WASD.rollMode, skip: WASD.rollSkip }; // for rerolls (Indomitable, Diamond Soul)
     // Stunned, paralyzed...: Strength and Dexterity saves fail without a roll.
@@ -30,7 +41,7 @@
       WASD.announce(`${what}: fails automatically (${WASD.lastCheck.failed}). No roll.`);
       return;
     }
-    const d = WASD.d20(effects, always); // honours Advantage / Disadvantage for this one roll
+    const d = typed ? { roll: typed, text: `${typed} (your dice)` } : WASD.d20(effects, always); // honours Advantage / Disadvantage for this one roll
     // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10.
     if (minRoll && d.roll < minRoll) { d.text += `, counts as ${minRoll} (Reliable Talent)`; d.roll = minRoll; }
     const roll = d.roll;
@@ -39,7 +50,7 @@
     if (what === 'Initiative' && WASD.powers) notes.push(WASD.powers.onInitiative()); // Perfect Self, Superior Inspiration
     const note = notes.filter(Boolean).join(' ');
     WASD.lastCheck = { what, roll, rollText: d.text, mod, total, note, again, save: /saving throw$/.test(what) };
-    WASD.refresh();
+    WASD.showCheck();
     WASD.announce(`${prefix}${what}: rolled ${d.text}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
   };
 

@@ -85,7 +85,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       // Combat states
       location.hash = '#/card/combat'; await tick(150);
       await audit(S('combat'));
-      WASD.updateCharacter((r) => { r.combat.hp.current = 10; r.combat.hp.temp = 3; }); await tick();
+      await click('#initiative-enter'); await click('#wizard-next'); await audit(S('initiative-enter-error')); await click('#wizard-cancel'); await tick(120);
+      WASD.updateCharacter((r) => { r.combat.hp.current = 10; r.combat.hp.temp = 3; r.combat.initiativeRoll = { roll: 18, total: 21 }; }); await tick();
       await audit(S('combat-bloodied'));
       WASD.updateCharacter((r) => { r.combat.hp.current = 0; }); await tick();
       await click('#roll-dmg-shortsword');

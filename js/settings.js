@@ -31,7 +31,7 @@
     { id: 'level', name: 'Level (race and class)', tile: (ch) => ({ label: `${ch.identity.raceLabel} ${ch.identity.classLabel}`, value: `Level ${ch.identity.level}` }) },
     { id: 'hp', name: 'Hit points', tile: (ch) => ({ label: 'Hit points', value: `${ch.combat.hp.current}<span aria-hidden="true">/</span><span class="visually-hidden"> of </span>${ch.combat.hp.max}` }) },
     { id: 'ac', name: 'Armor class', tile: (ch) => ({ label: 'Armor class', value: `${ch.combat.armorClass}` }) },
-    { id: 'initiative', name: 'Initiative', tile: (ch) => ({ label: 'Initiative', value: signed(ch.combat.initiative) }) },
+    { id: 'initiative', name: 'Initiative', tile: (ch) => ({ label: 'Initiative', value: ch.combat.initiativeRoll ? `${ch.combat.initiativeRoll.total}` : signed(ch.combat.initiative) }) },
     { id: 'speed', name: 'Speed', tile: (ch) => ({ label: 'Speed', value: `${ch.combat.speed} ft` }) },
     { id: 'proficiency', name: 'Proficiency bonus', tile: (ch) => ({ label: 'Proficiency', value: signed(ch.proficiencyBonus) }) },
     { id: 'passive', name: 'Passive Perception', tile: (ch) => ({ label: 'Passive Perception', value: `${ch.passivePerception}` }) },
