@@ -15,8 +15,18 @@
  *       columns: [{ label: 'Lantern die', values: { 1: 'd4', 5: 'd6' } }],   the class table: a value lasts until the next
  *       resources: [{ name, from, uses | ability | prof | column: 'Flares', recharge }],
  *       listPicks: [{ list, count, level }],
+ *       casting: CASTING,
  *       multiclass: { needs: [['str', 'dex'], ['wis']], armorProf, weaponProf, tools, skills: 1 } }],
  *                     needs: every group, by any one score in it, at 13
+ *     CASTING, the spellcasting of a class (or of a subclass, for a class that doesn't cast):
+ *       { ability: 'int', type: 'full' | 'half' | 'halfUp' | 'third' | 'pact', from: 1,     the class level it starts at
+ *         prepare: 'known' | 'level' | 'halfLevel',     a table of spells known, or prepare the ability modifier + level (or half)
+ *         cantrips: { 1: 2, 10: 3 }, known: { 1: 2, 2: 3 },               by class level, each lasting until the next
+ *         pactSlots: { 1: 1, 2: 2 }, pactLevel: { 1: 1, 3: 2 },          for 'pact': how many slots, and their level
+ *         lists: ['Wizard'], spells: ['Cure Wounds'], ritual: true }     its spell list: other classes' lists, and more spells
+ *       Slots (WASD.slotsAt in js/data/classes.js): full, the full casters' table; half, the Paladin's; halfUp, the full table at
+ *       half the class level rounded up; third, at a third rounded up. With other classes it counts its level, half (rounded
+ *       down, or up for halfUp) or a third (rounded down). Pact slots are its own and come back on a short rest.
  *     subclasses: [{ class: 'Bard', name, blurb,                       the class can be a pack class
  *       features: { 3: [{ name, summary }] },                          by class level
  *       armorProf: ['medium'], weaponProf: ['martial'],
@@ -24,7 +34,8 @@
  *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true, recharge: 'short' | 'long' }],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
- *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }] }],     choices from an option list, by class level
+ *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
+ *       casting: CASTING }],                                           only for a class that doesn't cast (a Fighter who learns spells)
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
@@ -105,6 +116,8 @@
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
   const HIT_DICE = [6, 8, 10, 12];
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
+  const CASTER_TYPES = ['full', 'half', 'halfUp', 'third', 'pact'];
+  const PREPARE = ['known', 'level', 'halfLevel'];
   const BAD = /[<>`]/; // the same rule as character import
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -226,6 +239,46 @@
   /** Leave out what is empty, so a pack file stays short. */
   const filled = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(isObject(v) && !Object.keys(v).length)));
 
+  /** Whole numbers by class level: { 1: 2, 10: 3 }. */
+  function numbersByLevel(v, what, lo, hi) {
+    const out = {};
+    if (v === undefined || v === null) return out;
+    if (!isObject(v)) fail(`${what} should be numbers by class level.`);
+    Object.keys(v).forEach((k) => {
+      if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > 20) fail(`${what}: “${k}” isn’t a level from 1 to 20.`);
+      out[Number(k)] = int(v[k], lo, hi, `${what} at level ${k}`);
+    });
+    return out;
+  }
+  /** Spellcasting (CASTING above). from: the first class level it can start at (a subclass's level). */
+  function cleanCasting(c, name, from) {
+    if (!isObject(c)) fail(`${name}: the spellcasting can’t be read.`);
+    const type = oneOf(c.type, CASTER_TYPES, `${name}: the kind of spellcaster`);
+    const prepare = oneOf(c.prepare, PREPARE, `${name}: how it gets its spells`);
+    const out = {
+      ability: oneOf(c.ability, ABILITIES, `${name}: the spellcasting ability`), type,
+      from: int(c.from === undefined ? from : c.from, from, 20, `${name}: the level spellcasting starts`), prepare,
+    };
+    const cantrips = numbersByLevel(c.cantrips, `${name}: cantrips known`, 0, 20);
+    if (Object.keys(cantrips).length) out.cantrips = cantrips;
+    if (prepare === 'known') {
+      out.known = numbersByLevel(c.known, `${name}: spells known`, 0, 60);
+      if (!Object.values(out.known).some((n) => n > 0)) fail(`${name}: give the number of spells known by class level.`);
+    }
+    if (type === 'pact') {
+      out.pactSlots = numbersByLevel(c.pactSlots, `${name}: pact slots`, 0, 9);
+      out.pactLevel = numbersByLevel(c.pactLevel, `${name}: the pact slot level`, 1, 9);
+      if (!Object.values(out.pactSlots).some((n) => n > 0)) fail(`${name}: give the number of pact slots by class level.`);
+      if (!Object.keys(out.pactLevel).length) fail(`${name}: give the level of the pact slots by class level.`);
+    }
+    const lists = namesOf(c.lists, `${name}: a class whose spells it can choose`, 12);
+    if (lists.length) out.lists = lists;
+    const spells = namesOf(c.spells, `${name}: a spell on its list`, 600);
+    if (spells.length) out.spells = spells;
+    if (c.ritual) out.ritual = true;
+    return out;
+  }
+
   // ---------- Each kind ----------
 
   function cleanSubclass(s, label) {
@@ -252,9 +305,14 @@
     if (s.critOn) out.critOn = { level: int(s.critOn.level, from, 20, `${name}: the critical hit level`), roll: int(s.critOn.roll, 18, 19, `${name}: the critical hit roll`) };
     const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from, from, 20, `${n}: the level`) }));
     if (resources.length) out.resources = resources;
+    // Spellcasting of its own, for a class that doesn't cast (a pack class is checked when packs are read: rebuild).
+    if (s.casting) {
+      if (cls && cls.casting) fail(`${name}: ${className}s already cast spells. Leave out the spellcasting, and add spells to the class’s list instead.`);
+      out.casting = cleanCasting(s.casting, name, from);
+    }
     const always = byLevel(s.alwaysPrepared, from, `${name}: always prepared spells`, (x, where) => nameOf(x, `${where}: a spell name`));
     const extra = listOf(s.spellList, `${name}: extra spells`, 100).map((x) => nameOf(x, `${name}: a spell name`));
-    if ((Object.keys(always).length || extra.length) && !(cls && cls.casting)) fail(`${name}: ${className}s don’t cast spells in this app, so leave out the spell lists.`);
+    if ((Object.keys(always).length || extra.length) && cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spell lists, or give the subclass spellcasting.`);
     if (Object.keys(always).length) out.alwaysPrepared = always;
     if (extra.length) out.spellList = extra;
     const lists = listPicksOf(s.listPicks, name, from);
@@ -330,6 +388,7 @@
       }),
       columns, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {}), columns),
       listPicks: listPicksOf(s.listPicks, name, 1),
+      casting: s.casting ? cleanCasting(s.casting, name, 1) : null,
       multiclass: filled({
         needs, armorProf: known(mc.armorProf, ARMOR, `${name}: multiclassing armor`), weaponProf: known(mc.weaponProf, [...WEAPONS, ...weaponIds], `${name}: multiclassing weapons`),
         tools: namesOf(mc.tools, `${name}: a multiclassing tool`), skills: mc.skills ? int(mc.skills, 1, 4, `${name}: multiclassing skills`) : 0,
@@ -642,6 +701,21 @@
     }));
     /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
     const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
+    /**
+     * Spellcasting in the shape of js/data/classes.js (`casting`): the numbers as 20 values, one per class level.
+     * null for anything that isn't spellcasting (checked entries always are; this keeps the app working otherwise).
+     */
+    const castingData = (c) => {
+      if (!isObject(c) || !CASTER_TYPES.includes(c.type) || !ABILITIES.includes(c.ability)) return null;
+      const numbers = (v) => (isObject(v) ? tableOf(v) : Array(20).fill(null));
+      return {
+        ability: c.ability, type: c.type, from: Number.isInteger(c.from) ? c.from : 1,
+        cantrips: isObject(c.cantrips) ? tableOf(c.cantrips) : null,
+        ...(c.prepare === 'known' ? { known: numbers(c.known) } : { prepared: c.prepare === 'halfLevel' ? 'halfLevel' : 'level' }),
+        ...(c.type === 'pact' ? { pactCount: numbers(c.pactSlots), pactLevel: numbers(c.pactLevel) } : {}),
+        lists: Array.isArray(c.lists) ? c.lists.slice() : [], spells: names(c.spells), ritual: !!c.ritual,
+      };
+    };
 
     // Classes, in the shape of js/data/classes.js, and their multiclassing rules (js/data/multiclass.js).
     const classes = { ...SRD_CLASSES };
@@ -677,6 +751,7 @@
           return most > 6 ? { ...out, pool: true } : out;
         }),
         choices: listChoices(s),
+        ...(castingData(s.casting) ? { casting: castingData(s.casting) } : {}),
         // The stand-in until a pack has a subclass for it (WASD.subclassesFor leaves it out).
         ...(s.subclass ? { subclass: { level: s.subclass.level, title: s.subclass.title, name: '', features: {}, none: true } } : {}),
       };
@@ -756,6 +831,8 @@
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
         alwaysPrepared: always, spellList: names(s.spellList), choices: listChoices(s),
+        // Its own spellcasting counts only for a class that doesn't cast (WASD.castingOf).
+        casting: cd.casting ? null : castingData(s.casting),
         resources: (s.resources || []).map((r) => ({ ...r, id: `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}` })),
       });
     }));
@@ -776,7 +853,7 @@
   function missingSpells(s) {
     const have = new Set(WASD.spells.map((x) => slug(x.name)));
     return [...Object.values(s.alwaysPrepared || {}).flat(), ...(s.spellList || []), ...(Array.isArray(s.spells) ? s.spells : []),
-      ...(s.cantrips || []), ...Object.values(s.spellsAt || {}).flat()].filter((n) => !have.has(slug(n)));
+      ...(s.cantrips || []), ...Object.values(s.spellsAt || {}).flat(), ...((s.casting || {}).spells || [])].filter((n) => !have.has(slug(n)));
   }
 
   /** The list names in a subclass, feat, race or subrace that no list in use has. */

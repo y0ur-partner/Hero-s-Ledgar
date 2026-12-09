@@ -5,14 +5,24 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Spellcasting for your own classes',
+    items: [
+      'A class in a content pack can now cast spells. Choose the kind of caster (full, half, a third, or Pact Magic like a Warlock), the spellcasting ability, the level it starts at, and whether it prepares spells or knows a set number.',
+      'Type the numbers that change by level, like cantrips known, as a short list: 1: 2, 10: 3.',
+      'Choose its spell list: one or more classes’ lists, plus single spells you check. Spells in your packs made for the class are on its list too.',
+      'The form shows the spell slots the class gets at each level, so you can check them against your book.',
+      'A subclass can bring spellcasting to a class that doesn’t cast, like a fighter or rogue who learns spells.',
+      'Spell slots add up the usual way when you multiclass. Pact slots stay apart.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Your own classes',
     items: [
       'Content packs can hold whole classes, from a book you own or your own homebrew. Choose one in New character, or as another class in Level Up.',
       'A class has its hit die, saving throws, proficiencies, skills, starting gear and features by level. The app also handles its Ability Score Improvement levels, subclass level, fighting style, limited uses and choices from an option list.',
       'Add columns to the class table, like a die that grows with your level. Limited uses can count from a column, so they grow by themselves.',
-      'Add subclasses for your class with Add a subclass. If your character passed the subclass level before the pack had one, press Choose subclass on the Identity card.',
-      'Classes that cast spells aren’t supported yet. Write their spellcasting as a feature for now.',
-    ],
+      'Add subclasses for your class with Add a subclass. If your character passed the subclass level before the pack had one, press Choose subclass on the Identity card.',    ],
   },
   {
     date: '2026-12-08',

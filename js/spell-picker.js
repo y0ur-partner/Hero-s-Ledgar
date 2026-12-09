@@ -10,6 +10,8 @@
  *   spellbook  Wizard: 6 spells in the spellbook at 1st level, 2 more each level,
  *              and prepare some of them (Intelligence modifier + level)
  * With several classes, each class picks its own spells, as if it were the only one (`cls` below).
+ * A class from a content pack (or a subclass that brings spellcasting) is known or prepared like these, and can choose
+ * from other classes' lists too (an Eldritch Knight-style Fighter choosing from the Wizard list).
  * Cantrips are picked separately. Domain and oath spells are always prepared and
  * never count. Spells come from js/data/spells.js (SRD text) and the player's content packs.
  *
@@ -51,9 +53,15 @@
       </details>`;
   }
 
-  /** A class's spells from minLevel to maxLevel, leaving out names in `except`. `extra`: spells the subclass adds to the list. */
-  const listFor = (className, minLevel, maxLevel, except, extra) => WASD.spells.filter((s) => (s.classes.includes(className) || (extra || []).includes(s.name))
-    && s.level >= minLevel && s.level <= maxLevel && !(except || []).includes(s.name));
+  /**
+   * A class's spells from minLevel to maxLevel, leaving out names in `except`. lists: the class's name, or the names of the
+   * classes whose spells it chooses from. `extra`: more spells on its list (from its subclass or its content pack).
+   */
+  const listFor = (lists, minLevel, maxLevel, except, extra) => {
+    const from = [].concat(lists);
+    return WASD.spells.filter((s) => (s.classes.some((c) => from.includes(c)) || (extra || []).includes(s.name))
+      && s.level >= minLevel && s.level <= maxLevel && !(except || []).includes(s.name));
+  };
 
   /** One list of checkboxes, grouped by spell level. `key` is where the chosen names live in the dialog's state. */
   function picker(state, { key, legend, list, max, hint }) {
@@ -119,14 +127,13 @@
    * What a character can pick, from a sheet (rules.derive) and the dialog's purpose:
    *   mode 'create' | 'levelup' | 'manage'; spellbookBefore = spells already in a Wizard's book;
    *   cls = the class to pick for (left out: the first class that casts).
-   * -> { kind, cantripMax, spellMax, preparedMax, maxSpellLevel, always } or null for non-casters.
+   * -> { kind, abilityKey, cantripMax, spellMax, preparedMax, maxSpellLevel, lists, extra, always } or null for non-casters.
    */
   function rulesFor(ch, mode, spellbookBefore, cls) {
     const all = (ch && ch.spellcasting && ch.spellcasting.classes) || [];
     const sc = cls ? all.find((x) => x.name === cls) : all[0];
     if (!sc) return null;
-    const c = WASD.classData[sc.name];
-    const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
+    const { kind } = sc;
     let spellMax;
     if (kind === 'known') spellMax = sc.spellsKnown - (sc.countedGranted || 0); // Magical Secrets use some up
     else if (kind === 'prepared') spellMax = sc.preparedMax;
@@ -134,6 +141,8 @@
     return {
       kind,
       className: sc.name,
+      abilityKey: sc.abilityKey,
+      lists: sc.lists,
       cantripMax: sc.cantripsKnown || 0,
       spellMax,
       several: ch.identity.classes.length > 1,
@@ -173,7 +182,7 @@
         when: (st) => { const r = getRules(st); return can('cantrips') && !!r && r.cantripMax > 0; },
         render: (st) => {
           const r = getRules(st);
-          return picker(st, { key: 'pickCantrips', legend: `Choose ${r.cantripMax} cantrips`, list: listFor(r.className, 0, 0, r.always.filter((n) => !(st.fields.pickCantrips || []).includes(n)), r.extra), max: r.cantripMax, hint: 'Cantrips can be cast at will, without a spell slot' });
+          return picker(st, { key: 'pickCantrips', legend: `Choose ${r.cantripMax} cantrips`, list: listFor(r.lists, 0, 0, r.always.filter((n) => !(st.fields.pickCantrips || []).includes(n)), r.extra), max: r.cantripMax, hint: 'Cantrips can be cast at will, without a spell slot' });
         },
         actions: { pickSpell: toggle },
         validate: (st) => tooMany(st, 'pickCantrips', getRules(st).cantripMax),
@@ -189,7 +198,7 @@
             prepared: `${r.several ? `Up to ${LEVEL_NAME[r.maxSpellLevel]}, the highest your ${r.className.toLowerCase()} level allows. ` : ''}Change them after a long rest. ${alwaysNote(r)}`.trim(),
             spellbook: r.spellMax === Infinity ? 'Add spells you have copied into your book' : 'You prepare some of them on the next step',
           }[r.kind];
-          return picker(st, { key: 'pickSpells', legend: label, list: listFor(r.className, 1, r.maxSpellLevel, r.always, r.extra), max: r.spellMax, hint });
+          return picker(st, { key: 'pickSpells', legend: label, list: listFor(r.lists, 1, r.maxSpellLevel, r.always, r.extra), max: r.spellMax, hint });
         },
         actions: { pickSpell: toggle },
         validate: (st) => tooMany(st, 'pickSpells', getRules(st).spellMax),
@@ -233,7 +242,7 @@
 
   /** Suggested level 1 picks for a class (js/data/classes.js), trimmed to what the rules allow. */
   function suggestedPicks(className, r) {
-    const sug = (WASD.classData[className].casting || {}).suggested || {};
+    const sug = (WASD.castingOf(className) || {}).suggested || {};
     const cantrips = (sug.cantrips || []).filter((n) => !(r && r.always.includes(n))).slice(0, r ? r.cantripMax : undefined);
     const spells = (sug.spells || []).filter((n) => !(r && r.always.includes(n))).slice(0, r && r.spellMax !== Infinity ? r.spellMax : undefined);
     const prepared = (sug.prepared || []).filter((n) => spells.includes(n)).slice(0, r ? r.preparedMax : undefined);

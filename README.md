@@ -104,7 +104,8 @@ js/
   items.js                   Add an item, Edit an item, and the item form: magic items and items with their own numbers
   races.js                   The race and subrace forms for content packs
   lists.js                   The option list form for content packs (lists of choices, like maneuvers)
-  pack-classes.js            The class form for content packs (whole classes, without spellcasting for now)
+  pack-casting.js            Spellcasting fields for pack classes and subclasses: caster type, ability, spell list, slot table
+  pack-classes.js            The class form for content packs (whole classes, with or without spellcasting)
   pack-page.js               Content packs page (#/content): on/off, export, import, delete
   data/changelog.js          "What's new" entries for the Help page
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)

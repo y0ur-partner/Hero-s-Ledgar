@@ -52,11 +52,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           p[0].feats[0].listPicks = [{ list: 'Extraordinarilylongunbrokenlistname', count: 2 }];
           p[0].classes = [{ name: 'Extraordinarilylongunbrokenclassname', hitDie: 10, saves: ['str'], skills: { count: 2 }, start: { weapon: 'club' }, subclass: { level: 3, title: 'Extraordinarilylongunbrokentitle' },
             features: { 1: [{ name: 'Extraordinarilylongunbrokenfeature', summary: 'x' }] }, columns: [{ label: 'Extraordinarilylongunbrokencolumn', values: { 1: 'd4', 5: 'd6' } }, { label: 'Uses', values: { 1: 2 } }],
-            resources: [{ name: 'Burst', column: 'Uses', recharge: 'short' }], fightingStyle: { from: 2, options: ['Defense'] }, multiclass: { needs: [['str'], ['dex']], skills: 1 } }]; });
+            resources: [{ name: 'Burst', column: 'Uses', recharge: 'short' }], fightingStyle: { from: 2, options: ['Defense'] }, multiclass: { needs: [['str'], ['dex']], skills: 1 },
+            casting: { ability: 'int', type: 'full', from: 1, prepare: 'level', cantrips: { 1: 3, 10: 4 }, lists: ['Wizard'], spells: ['Cure Wounds'] } }]; });
         const wide = [];
         for (const kind of ['feats', 'backgrounds', 'items', 'races', 'subraces', 'lists', 'classes']) {
           doc.querySelector(`[data-action="pack-edit"][data-kind="${kind}"]`).click(); await wait(80);
-          for (let i = 0; i < 10 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
+          for (let i = 0; i < 12 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
         }
         out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background, item, race, subrace, option list and class forms fit at ' + w + 'px ' + wide.join(' ; '));
       }

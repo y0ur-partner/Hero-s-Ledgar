@@ -150,7 +150,8 @@
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
       const cd = (WASD.classData && Object.prototype.hasOwnProperty.call(WASD.classData, c.name) && WASD.classData[c.name]) || null;
-      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null };
+      // casting: the class's spellcasting, or its subclass's (WASD.castingOf).
+      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null, casting: cd ? WASD.castingOf(c.name, c.subclass) : null };
     });
     const [main] = classes;
     const multi = classes.length > 1;
@@ -262,9 +263,9 @@
 
     // Class, subclass and race choices (js/data/choices.js): Expertise, Lore skills, invocations,
     // Pact Boon, Metamagic, favored enemy and terrain, land, bonus cantrips, Magical Secrets...
-    const casters = classes.filter((c) => c.cd && c.cd.casting && c.level >= c.cd.casting.from);
+    const casters = classes.filter((c) => c.casting && c.level >= c.casting.from);
     /** The highest spell level a class gives on its own table: what it can learn, whatever the shared slots are. */
-    const maxSpellOf = (c) => (casters.includes(c) ? WASD.slotTotals(c.name, c.level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0);
+    const maxSpellOf = (c) => (casters.includes(c) ? WASD.slotsAt(c.casting, c.level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0);
     // Background (the SRD has one, Acolyte): skills, a feature and language choices. Any other
     // background is free text and adds nothing by itself.
     const bgDef = WASD.backgroundData ? WASD.backgroundData(raw.identity.background) : null;
@@ -605,7 +606,7 @@
     const savedCasting = !!raw.spellcasting && !raw.spellcasting.granted; // granted: only the concentration of a feat's spell
     if (savedCasting || casters.length || raceCantrips.length || choices.spells.length) {
       const sc = raw.spellcasting || {};
-      const ability = casters.length ? casters[0].cd.casting.ability : (sc.ability || raceAbility || 'cha');
+      const ability = casters.length ? casters[0].casting.ability : (sc.ability || raceAbility || 'cha');
       /** The save DC and attack bonus that go with a spellcasting ability. */
       const numbers = (key) => ({ abilityKey: key, saveDC: 8 + pb + mods[key] + b('spellDC'), attackBonus: pb + mods[key] + b('spellAttack') });
 
@@ -629,13 +630,13 @@
 
       // The character's spells with their SRD details. The same spell can be there twice, once per class.
       const classOfSpell = (x) => (x.cls && classes.some((c) => c.name === x.cls) ? x.cls : main.name);
-      const castingOf = (name) => { const c = classes.find((k) => k.name === name); return (c && c.cd && c.cd.casting) || null; };
+      const castingOf = (name) => { const c = classes.find((k) => k.name === name); return (c && c.casting) || null; };
       const within = (list, name, cls) => list.some((x) => x.name === name && x.cls === cls);
       // Subclass spells that are always prepared (Life Domain, Oath of Devotion, Circle of the Land)
-      // are added and don't count against the limits.
+      // are added and don't count against the limits. Only for a class that casts (a pack class may not).
       const always = [];
       const addAlways = (name, cls) => { if (!within(always, name, cls)) always.push({ name, cls }); };
-      classes.forEach((c) => {
+      classes.filter((c) => c.casting).forEach((c) => {
         const table = (c.sub && c.sub.alwaysPrepared) || {};
         Object.keys(table).filter((l) => c.level >= Number(l)).forEach((l) => table[l].forEach((n) => addAlways(n, c.name)));
       });
@@ -667,7 +668,7 @@
         // Each spell has the numbers of its class's ability, or its race's (a High Elf's cantrip uses Intelligence).
         .map(({ uses, ...x }) => ({
           ...x,
-          key: x.innate ? `${spellSlug(x.name)}-feat` : multi && x.cls ? `${spellSlug(x.name)}-${x.cls.toLowerCase()}` : spellSlug(x.name),
+          key: x.innate ? `${spellSlug(x.name)}-feat` : multi && x.cls ? `${spellSlug(x.name)}-${spellSlug(x.cls)}` : spellSlug(x.name),
           ...numbers(uses || (castingOf(x.cls) || {}).ability || ability),
           limit: limitOf(x),
         }))
@@ -684,20 +685,23 @@
       });
       /** What one class can cast, worked out as if it were the only class. */
       const castingIn = (c) => {
-        const t = c.cd.casting;
+        const t = c.casting;
         const i = Math.min(c.level, WASD.CLASS_MAX_LEVEL || 20) - 1;
         return {
           ability: abilityName(t.ability),
           ...numbers(t.ability),
           ...counts(spells.filter((x) => x.cls === c.name)),
           maxSpellLevel: maxSpellOf(c),
-          type: t.type,                              // 'full' | 'half' | 'pact'
+          type: t.type,                              // 'full' | 'half' | 'pact', and for content packs 'halfUp' | 'third'
+          kind: t.spellbook ? 'spellbook' : t.known ? 'known' : 'prepared', // how it gets spells (js/spell-picker.js)
           cantripsKnown: t.cantrips ? t.cantrips[i] : null,
           spellsKnown: t.known ? t.known[i] : null,  // Bard, Ranger, Sorcerer, Warlock
           preparedMax: t.prepared                    // Cleric, Druid, Paladin, Wizard
             ? Math.max(1, mods[t.ability] + (t.prepared === 'halfLevel' ? Math.floor(c.level / 2) : c.level)) : null,
           spellbook: !!t.spellbook,
-          extraSpells: (c.sub && c.sub.spellList) || [], // the subclass adds these to the class's list
+          ritual: !!t.ritual,                        // a pack class that casts its ritual spells as rituals
+          lists: [c.name, ...(t.lists || [])],       // the classes whose spells it chooses from
+          extraSpells: [...((c.sub && c.sub.spellList) || []), ...(t.spells || [])], // more spells on its list (subclass, pack class)
         };
       };
       spellcasting = {

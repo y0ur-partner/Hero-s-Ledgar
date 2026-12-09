@@ -202,12 +202,13 @@
       else if (f.hpMethod === 'manual' && /^\d+$/.test(f.hpManual || '') && Number(f.hpManual) >= 1 && Number(f.hpManual) <= die) dieValue = Number(f.hpManual);
       return dieValue === null ? null : Math.max(1, dieValue + con) + toughness;
     }
-    // New spells at this level: only when the class table gives something new.
+    // New spells at this level: only when the class table gives something new. The spellcasting can be the class's
+    // or its subclass's, maybe taken at this level (a content pack's Fighter who learns spells).
     const P = WASD.spellPicker;
     const spellRules = (st) => {
       const p = plan(st.fields);
       // A new class starts with the spells of a level 1 character (a Wizard's 6 in the spellbook).
-      return p.info && p.info.casting ? P.rulesFor(afterFor(st.fields), p.isNew ? 'create' : 'levelup', p.castBefore ? p.castBefore.spellsChosen : 0, p.cls) : null;
+      return p.info && WASD.castingOf(p.cls, (p.sub || {}).name) ? P.rulesFor(afterFor(st.fields), p.isNew ? 'create' : 'levelup', p.castBefore ? p.castBefore.spellsChosen : 0, p.cls) : null;
     };
     function spellGains(st) {
       const r = spellRules(st);
@@ -517,14 +518,14 @@
       // With several classes the player says which one gains the level; with one it is that class.
       initial: several ? { levelClass: '' } : { levelClass: firstClass, startedWith: firstClass, ...freshFields(firstClass) },
       onFinish({ fields: f }) {
-        const { cls, info, gainsSubclass, sub, takes } = plan(f);
+        const { cls, gainsSubclass, sub, takes } = plan(f);
         const g = total(f);
         const toSave = savedGain(f);
         const feat = featOf(f);
         const bonus = asiBonus(f);
         // Worked out before anything is saved: they compare with the character as it is now.
         const features = newFeatures(f) || [];
-        const spellKind = gainsSpells({ fields: f }) ? spellRules({ fields: f }).kind : '';
+        const spellRule = gainsSpells({ fields: f }) ? spellRules({ fields: f }) : null;
         // Keep the level being left in the character's Level history (Identity card), so it can be restored.
         WASD.saveSnapshot();
         WASD.updateCharacter((r) => {
@@ -533,7 +534,7 @@
           if (feat) WASD.addFeat(r, feat, `Feat (level ${newLevel})`, f.featAbility);
           WASD.choiceUI.applyAll(r, f);
           r.combat.hp.max = Math.max(1, r.combat.hp.max + toSave);
-          if (spellKind) P.apply(r, f, spellKind, info.casting.ability, cls);
+          if (spellRule) P.apply(r, f, spellRule.kind, spellRule.abilityKey, cls);
           const wasDown = r.combat.hp.current === 0;
           r.combat.hp.current += g; // the store keeps it at or below the maximum
           // Gaining hit points at 0 HP ends dying, like any healing: death saves reset.

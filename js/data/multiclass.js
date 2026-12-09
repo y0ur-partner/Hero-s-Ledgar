@@ -168,11 +168,11 @@ WASD.gainLevel = function (raw, className, subclass) {
   if (list.length > 1) id.classes = list;
   if (!isNew) return raw;
 
-  // From one class to two, a Warlock's used Pact Magic slots move out of the shared slot list.
+  // From one class to two, a Warlock's (or another pact caster's) used Pact Magic slots move out of the shared slot list.
   const sc = raw.spellcasting;
-  if (sc && list.length === 2 && ((WASD.classData[list[0].name] || {}).casting || {}).type === 'pact') {
-    const pactLevel = WASD.slotTotals(list[0].name, list[0].level)[0].level;
-    sc.pact = { used: ((sc.slots || []).find((s) => s.level === pactLevel) || {}).used || 0 };
+  if (sc && list.length === 2 && (WASD.castingOf(list[0].name, list[0].subclass) || {}).type === 'pact') {
+    const pact = (WASD.slotTotals(list[0].name, list[0].level, list[0].subclass) || [])[0];
+    sc.pact = { used: (pact && ((sc.slots || []).find((s) => s.level === pact.level) || {}).used) || 0 };
     sc.slots = [];
   }
   const start = (cd && cd.start) || {};
@@ -217,23 +217,28 @@ WASD.changeSubclass = function (raw, className, name, dragonId) {
   return raw;
 };
 
+/** The caster levels a class's levels give for shared spell slots, by its type of spellcasting (pact: none). */
+WASD.CASTER_SHARE = { full: (n) => n, half: (n) => Math.floor(n / 2), halfUp: (n) => Math.ceil(n / 2), third: (n) => Math.floor(n / 3) };
+
 /**
- * Spell slots for a list of classes ([{ name, level }]): { slots: [{ level, total }], pact: { level, total } or null }.
+ * Spell slots for a list of classes ([{ name, level, subclass }]): { slots: [{ level, total }], pact: { level, total } or null }.
  * One class with Spellcasting uses its own table. With more than one, add the Bard, Cleric, Druid,
  * Sorcerer and Wizard levels and half the Paladin and Ranger levels (rounded down), then read the
  * Multiclass Spellcaster table, which is the same as the full casters' table. Pact Magic is separate.
+ * Content pack casters count the same way by their type: full, half (rounded down), halfUp (half, rounded up)
+ * or third (a third, rounded down). Each type's levels are added before rounding, like the Paladin's and Ranger's.
  */
 WASD.slotsFor = function (classes) {
-  const casting = (c) => (WASD.classData[c.name] || {}).casting;
+  const casting = (c) => WASD.castingOf(c.name, c.subclass);
   const casters = classes.filter((c) => casting(c) && c.level >= casting(c).from);
   const pactClass = casters.find((c) => casting(c).type === 'pact');
   const regular = casters.filter((c) => casting(c).type !== 'pact');
   let slots = [];
-  if (regular.length === 1) slots = WASD.slotTotals(regular[0].name, regular[0].level);
+  if (regular.length === 1) slots = WASD.slotTotals(regular[0].name, regular[0].level, regular[0].subclass);
   else if (regular.length > 1) {
     const levels = (type) => classes.filter((c) => casting(c) && casting(c).type === type).reduce((n, c) => n + c.level, 0);
-    const casterLevel = levels('full') + Math.floor(levels('half') / 2);
-    slots = WASD.SLOT_TABLES.full[Math.min(casterLevel, WASD.CLASS_MAX_LEVEL) - 1].map((total, n) => ({ level: n + 1, total }));
+    const casterLevel = Object.keys(WASD.CASTER_SHARE).reduce((n, type) => n + WASD.CASTER_SHARE[type](levels(type)), 0);
+    if (casterLevel > 0) slots = WASD.SLOT_TABLES.full[Math.min(casterLevel, WASD.CLASS_MAX_LEVEL) - 1].map((total, n) => ({ level: n + 1, total }));
   }
-  return { slots, pact: pactClass ? WASD.slotTotals(pactClass.name, pactClass.level)[0] : null };
+  return { slots, pact: pactClass ? (WASD.slotTotals(pactClass.name, pactClass.level, pactClass.subclass) || [])[0] || null : null };
 };

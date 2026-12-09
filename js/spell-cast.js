@@ -7,7 +7,7 @@
  *   - A leveled spell spends a slot of its level or higher. A higher slot adds the
  *     "At Higher Levels" dice (some every two slot levels). If there's a choice (several
  *     slot levels, or casting as a ritual) a small dialog asks; otherwise it casts at once.
- *   - Rituals (Bard, Cleric, Druid, Wizard) take 10 minutes longer and use no slot.
+ *   - Rituals (Bard, Cleric, Druid, Wizard, and content pack classes with ritual casting) take 10 minutes longer and use no slot.
  *     Wizards can ritual-cast any ritual in their spellbook, prepared or not.
  *   - Attack spells roll d20 + spell attack bonus; a natural 20 doubles the damage dice.
  *     Save spells show the save and your spell save DC.
@@ -44,9 +44,10 @@
     return list.find((x) => x.key === id) || list.find((x) => x.name === id);
   };
 
-  /** Can this spell be cast as a ritual by this character? */
+  /** Can this spell be cast as a ritual by this character? (A content pack class says so with `ritual`.) */
   function canRitual(sp) {
-    return !!(sp.data && sp.data.ritual && RITUAL_CLASSES.includes(sp.cls));
+    const pack = ((WASD.character.spellcasting || {}).classes || []).some((c) => c.name === sp.cls && c.ritual);
+    return !!(sp.data && sp.data.ritual && (RITUAL_CLASSES.includes(sp.cls) || pack));
   }
 
   /** The free cast is extra: the spell can also be cast with a slot. */

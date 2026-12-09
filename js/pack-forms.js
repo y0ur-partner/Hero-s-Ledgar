@@ -6,7 +6,8 @@
  *   WASD.packForms.subclassChoices(class, current, name) radios to choose a subclass, used by New character,
  *                                                        Level Up and Change subclass (Identity card)
  * A subclass is mostly text: features by level. On top of that the player can fill in what the app already
- * knows how to apply (proficiencies, critical range, limited uses, spell lists). Anything else stays text.
+ * knows how to apply (proficiencies, critical range, limited uses, spell lists, and spellcasting for a class that
+ * doesn't cast: js/pack-casting.js). Anything else stays text.
  */
 (function (WASD) {
   'use strict';
@@ -61,16 +62,23 @@
         packs.flatMap((x) => [...(x.subclasses || []), ...(x.feats || []), ...(x.races || []), ...(x.subraces || [])])
           .forEach((s) => (s.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
       }
-      // A class's new name is followed by its subclasses.
-      if (kind === 'classes' && was && was.name !== value.name) packs.flatMap((x) => x.subclasses || []).forEach((s) => { if (s.class === was.name) s.class = value.name; });
+      // A class's new name is followed by its subclasses, the spells made for it and the classes that choose from its list.
+      if (kind === 'classes' && was && was.name !== value.name) {
+        const swap = (n) => (n === was.name ? value.name : n);
+        packs.flatMap((x) => x.subclasses || []).forEach((s) => { if (s.class === was.name) s.class = value.name; });
+        packs.flatMap((x) => x.spells || []).forEach((s) => { if (Array.isArray(s.classes)) s.classes = s.classes.map(swap); });
+        packs.flatMap((x) => [...(x.classes || []), ...(x.subclasses || [])]).forEach((s) => { if (s.casting && s.casting.lists) s.casting.lists = s.casting.lists.map(swap); });
+      }
       // A race's new name is followed by the subraces that belong to it.
       if (kind === 'races' && was && was.name !== value.name) packs.flatMap((x) => x.subraces || []).forEach((s) => { if (K.same(s.race, was.name)) s.race = value.name; });
       // A spell's new name is followed in the subclasses, feats and races that list it.
       if (kind === 'spells' && was && was.name !== value.name) {
         const swap = (n) => (K.same(n, was.name) ? value.name : n);
         packs.flatMap((x) => x.feats || []).forEach((s) => { if (s.spells) s.spells = s.spells.map(swap); });
+        packs.flatMap((x) => x.classes || []).forEach((s) => { if (s.casting && s.casting.spells) s.casting.spells = s.casting.spells.map(swap); });
         packs.flatMap((x) => x.subclasses || []).forEach((s) => {
           if (s.spellList) s.spellList = s.spellList.map(swap);
+          if (s.casting && s.casting.spells) s.casting.spells = s.casting.spells.map(swap);
           Object.keys(s.alwaysPrepared || {}).forEach((l) => { s.alwaysPrepared[l] = s.alwaysPrepared[l].map(swap); });
         });
         packs.flatMap((x) => [...(x.races || []), ...(x.subraces || [])]).forEach((s) => {
@@ -108,7 +116,7 @@
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     addListPicks(f, s.listPicks);
-    return f;
+    return { ...f, ...WASD.castingForm.fields(s.casting) };
   }
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
   function startFor(f) {
@@ -126,11 +134,14 @@
       Object.keys((classInfo(f.className).subclass || {}).alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l }));
     }
     f.critFrom = String(lo);
+    if (!(Number(f.castFrom) >= lo)) f.castFrom = String(lo);
     f.startedFor = f.className;
   }
+  /** Can the subclass have spell lists: its class casts, or it brings spellcasting. */
+  const castsWith = (f) => !!classInfo(f.className).casting || !!f.castType;
   /** The form's answers as a pack entry (checked by K.checkSubclass before it is saved). */
   function subclassFrom(f) {
-    const casts = !!classInfo(f.className).casting;
+    const casts = castsWith(f);
     const features = {};
     filled(f, 'feature', 'name').forEach((n) => { const l = f[`feature${n}-level`]; (features[l] = features[l] || []).push({ name: val(f, `feature${n}-name`), summary: val(f, `feature${n}-text`) }); });
     const always = {};
@@ -144,6 +155,7 @@
       alwaysPrepared: always,
       spellList: casts ? realNames(f.spellList) : [],
       listPicks: listPicksFrom(f, true),
+      casting: classInfo(f.className).casting ? null : WASD.castingForm.from(f),
     };
   }
   /** What the app applies by itself for a subclass, in words. */
@@ -157,6 +169,7 @@
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
       ...listPickText(s.listPicks, subLevel(s.class)),
+      WASD.castingForm.words(s.casting),
     ].filter(Boolean);
   }
 
@@ -173,7 +186,7 @@
       title: entry ? `Edit ${entry.name}` : 'Add a subclass',
       finishLabel: 'Save subclass',
       opener,
-      initial: entry ? subclassFields(entry) : { ...firstPack(), className: '', entryName: '', blurb: '', crit: '20', critFrom: '1', spellList: '' },
+      initial: entry ? subclassFields(entry) : { ...firstPack(), className: '', entryName: '', blurb: '', crit: '20', critFrom: '1', spellList: '', ...WASD.castingForm.fields(null) },
       steps: [
         {
           title: 'Name and class',
@@ -226,8 +239,19 @@
           validate: ({ fields: f }) => usesError(f),
         },
         {
+          title: 'Spellcasting (optional)',
+          when: ({ fields: f }) => !!f.className && !classInfo(f.className).casting,
+          rerenderOnChange: onSelect,
+          actions: rowActions,
+          render: ({ fields: f }) => `
+            <p>${esc(f.className)}s don’t cast spells. A subclass can bring spellcasting, like a fighter who learns spells. Skip this if yours doesn’t.</p>
+            ${WASD.castingForm.render(f, { lo: lo(f), unit: `${f.className} level`, lists: true })}
+            ${f.castType && f.castType !== 'pact' ? WASD.castingForm.slotTable(WASD.castingForm.from(f), `${f.className} level`) : ''}`,
+          validate: ({ fields: f }) => WASD.castingForm.error(f),
+        },
+        {
           title: 'Spells (optional)',
-          when: ({ fields: f }) => !!f.className && !!classInfo(f.className).casting,
+          when: ({ fields: f }) => !!f.className && castsWith(f),
           actions: rowActions,
           render: ({ fields: f }) => `
             <p>Type spell names with commas between them, for example: Bless, Cure Wounds.</p>
@@ -237,7 +261,12 @@
             <h3>More spells to choose from</h3>
             ${area(f, 'spellList', `Spells added to the ${f.className} list`, { rows: 2, max: 3000, hint: 'These can be chosen like the class’s own spells, like a Warlock patron’s expanded list.' })}`,
           validate({ fields: f }) {
-            return [...rowIds(f, 'always').map((n) => `always${n}-names`), 'spellList'].reduce((e, id) => e || spellError(f, id), null);
+            const e = [...rowIds(f, 'always').map((n) => `always${n}-names`), 'spellList'].reduce((x, id) => x || spellError(f, id), null);
+            if (e) return e;
+            // Spellcasting it brings needs spells to choose from: a class's list checked on the step before, or spells typed here.
+            const c = !classInfo(f.className).casting && WASD.castingForm.from(f);
+            const any = c && ((c.lists || []).length || (c.spells || []).length || names(f.spellList).length);
+            return c && !any ? { message: `Its spellcasting has no spells to choose from. Type spells under More spells to choose from, or go back and check a spell list on the Spellcasting step.`, field: 'spellList' } : null;
           },
         },
         {
@@ -251,6 +280,7 @@
                 ${Object.keys(s.features).map((l) => `<div><dt>Level ${l}</dt><dd>${esc(s.features[l].map((x) => x.name).join(', '))}</dd></div>`).join('')}
                 <div><dt>The app applies</dt><dd>${applied.length ? esc(cap(applied.join('; '))) : 'Nothing: the features are text'}</dd></div>
               </dl>
+              ${WASD.castingForm.slotTable(s.casting, `${s.class} level`)}
               <p class="hint">To use it, pick it in Level Up at ${esc(s.class)} level ${lo(f)}${lo(f) === 1 ? ' or in New character' : ''}. A character that is already past that level can switch with Change subclass on the Identity card.</p>`;
           },
           validate({ fields: f }) { const r = K.checkSubclass(subclassFrom(f)); return r.error ? { message: r.error } : null; },

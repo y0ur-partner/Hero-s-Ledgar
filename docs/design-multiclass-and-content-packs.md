@@ -1,8 +1,9 @@
 # Design note: multiclassing and your own rules (content packs)
 
 Status: **multiclassing** and **content packs** are built (2026-12-08 and 2026-12-09; both sections describe them as they
-are). Packs hold classes, subclasses, spells, feats, backgrounds, items, races, subraces and option lists. Classes that cast
-spells, and subclasses that bring spellcasting, are still to do.
+are). Packs hold classes, subclasses, spells, feats, backgrounds, items, races, subraces and option lists. Pack classes can
+cast spells, and a subclass can bring spellcasting to a class that doesn't cast (2026-12-09). Packs inside character files
+are still to do.
 
 ## 1. Multiclassing (2014 rules, all in the SRD 5.1)
 
@@ -22,6 +23,7 @@ The SRD 5.1 has the full multiclassing rules (pages 56-58), so no Player's Handb
 | **Spell slots**: add full-caster levels (Bard, Cleric, Druid, Sorcerer, Wizard) and half of Paladin and Ranger levels (rounded down), then read the Multiclass Spellcaster table (the same as the full-caster table) | One slot pool for all classes with Spellcasting |
 | **Spells known and prepared** are worked out per class, each with that class's ability | The Spellcasting card groups spells by class, with each class's save DC and attack bonus |
 | **Pact Magic** slots stay separate, but either kind of slot can cast either class's spells | Warlock pact slots shown next to the shared pool |
+| Content pack casters (not in the SRD) | Counted by their kind: all levels, half rounded down, half rounded up, or a third rounded down (`WASD.CASTER_SHARE`) |
 
 ### How a character is saved
 
@@ -80,15 +82,17 @@ It is kept only in their browser. The app never includes or uploads that content
 - **Text plus simple building blocks.** A subclass is features by level. On top of that the player can fill in what the app
   already applies. A pack is data, never code, so any other rule stays text.
 - **Order:** subclasses and spells (done), feats, backgrounds and items (done), races and lists of options (done), whole
-  classes without spellcasting (done; built with the Blood Hunter in mind at David's request, tested with a made-up class), then spellcasting for pack
-  classes and subclasses (Artificer, Eldritch Knight-style subclasses) and packs inside character files.
+  classes without spellcasting (done; built with the Blood Hunter in mind at David's request, tested with a made-up class), spellcasting for pack
+  classes and subclasses (done; with the Artificer, Eldritch Knight-style subclasses and pact subclasses in mind, tested with made-up
+  ones), then packs inside character files.
 
 ### What a pack holds now
 
 | Type | Fields |
 |---|---|
-| **Class** | `name`, `blurb`, `hitDie`, `saves`, `primary` (best scores, for the suggested standard array), `armorProf`, `weaponProf` (categories or SRD weapons), `tools`, `skills` (`count`, `from`; none = any), `start` (an SRD `weapon` and `armor`), `asi` levels, `subclass` (`level`, `title`), `fightingStyle` (`from`, SRD `options`), `features` by class level, `columns` (the class table: `label` and `values` by level, each lasting until the next), `resources` (also `column`: the count from a column), `listPicks` by class level, `multiclass` (`needs`, `armorProf`, `weaponProf`, `tools`, `skills`) |
-| **Subclass** | `class` (an SRD class or a pack class), `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from), `listPicks` by class level |
+| **Class** | `name`, `blurb`, `hitDie`, `saves`, `primary` (best scores, for the suggested standard array), `armorProf`, `weaponProf` (categories or SRD weapons), `tools`, `skills` (`count`, `from`; none = any), `start` (an SRD `weapon` and `armor`), `asi` levels, `subclass` (`level`, `title`), `fightingStyle` (`from`, SRD `options`), `features` by class level, `columns` (the class table: `label` and `values` by level, each lasting until the next), `resources` (also `column`: the count from a column), `listPicks` by class level, `casting` (below), `multiclass` (`needs`, `armorProf`, `weaponProf`, `tools`, `skills`) |
+| **Subclass** | `class` (an SRD class or a pack class), `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from), `listPicks` by class level, and `casting` for a class that doesn't cast |
+| **Spellcasting** (`casting`) | `ability`, `type` (`full`, `half`, `halfUp`, `third` or `pact`), `from` (class level), `prepare` (`known`, `level` or `halfLevel`), `cantrips` and `known` by level, `pactSlots` and `pactLevel` by level, `lists` (other classes whose spells it chooses from), `spells` (more spells on its list), `ritual` |
 | **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
 | **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `listPicks`, and the shared effects below |
 | **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
@@ -137,6 +141,15 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 - **Subclasses for a pack class** are checked when packs are read: one whose class isn't on (or has no subclass level) isn't
   used, and the page says why. A character that passed the subclass level before the pack had a subclass gets **Choose
   subclass** on the Identity card.
+- **Spellcasting** is read with `WASD.castingOf(class, subclass)`: the class's own, or else its subclass's (a Fighter subclass
+  that learns spells). Slots come from `WASD.slotsAt` (`js/data/classes.js`): `full` and `half` read the SRD tables;
+  `halfUp` reads the full table at half the class level rounded up (slots from 1st level); `third` at a third rounded up;
+  `pact` from the pack's own two columns (how many, which level), back on a short rest and apart from the shared slots.
+  With other classes they count all their levels, half (rounded down, or up for `halfUp`) or a third (rounded down).
+  The form shows the slots by level so the player can check them against their book. Spells are chosen like the SRD's:
+  known from a table, or prepared (ability modifier + level or half level), from the class's own pack spells, other
+  classes' lists and spells ticked one by one. A subclass's spellcasting starts at the subclass level or later; Level Up
+  offers its cantrips and spells in the same dialog where the subclass is chosen.
 - **Option lists** become choice groups (`list-<name>` in `WASD.CHOICE_GROUPS`), so they are chosen like invocations: in Level
   Up, New character, or with Choose on the Features card. Picks are saved by the option's name, so renaming an option drops
   it. Renaming a list moves the picks. Metamagic from a feat adds to the Sorcerer's own choices. A fighting style from a feat
@@ -146,8 +159,10 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 
 ### Limits
 
-- A pack class can't cast spells yet, and a subclass can't bring spellcasting to a class without it (a Fighter or Rogue who
-  learns spells): that is text only. A pack class's subclasses can't have spell lists for the same reason.
+- Spellcasting from a pack: no spellbook (Wizard-style) option; prepared spells are the ability modifier plus the level or
+  half of it. Rules about which schools a subclass's spells come from are text. If two classes have Pact Magic, only the
+  first class's pact slots count. A subclass's spellcasting is ignored when its class casts already (the page says so).
+  The Features card doesn't show cantrips or spells known; add a column to the class table for that.
 - A pack class doesn't start as a copy of an SRD class: the form starts empty, with the usual Ability Score Improvement
   levels checked.
 - What a class feature does beyond the building blocks (spending hit points, adding a die to weapon damage, extra attacks) is
@@ -162,9 +177,8 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 - If two feats give spells with different abilities, spells the player picks use the first feat's ability.
 - A character file doesn't include its packs.
 
-### Next: spellcasting from a pack
+### Next: packs inside character files
 
-Classes (like an Artificer) and subclasses (a Fighter or Rogue who learns spells) that cast need: the spellcasting ability,
-known or prepared, cantrips and spells known by level, a slot table, and how they count for multiclass slots. A half caster
-that starts at level 1 or rounds up needs its own slot table and multiclass rule. The test content (for example an Artificer)
-is typed in from the player's own book and never goes into this repository.
+A character file could carry the pack entries it uses (its class, subclass, race, feats, spells), so a shared character
+works on another device without importing the pack first. Test content is typed in from the player's own book and never
+goes into this repository.

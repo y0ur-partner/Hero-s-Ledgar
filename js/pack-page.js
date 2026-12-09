@@ -177,7 +177,9 @@
     const clash = p.on && K.clashOf(s);
     const noRace = p.on && kind === 'subraces' && K.raceMissing(s);
     const noClass = p.on && kind === 'subclasses' && K.classMissing(s);
-    const lost = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
+    const lost = p.on && ['classes', 'subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
+    // A subclass's own spellcasting counts only when its class doesn't cast (a pack class can gain spellcasting later).
+    const castsTwice = p.on && kind === 'subclasses' && s.casting && !noClass && !K.clashOf(s) && !!(WASD.classData[s.class] || {}).casting;
     const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : [];
     return `
       <li class="item-row pack-entry">
@@ -185,6 +187,7 @@
           ${clash ? `<br>${WASD.icon('warning')} Not used: this name is already in ${esc(clash)}.` : ''}
           ${noRace ? `<br>${WASD.icon('warning')} Not used: there is no race called ${esc(noRace)} in the free rules or a pack that is on.` : ''}
           ${noClass ? `<br>${WASD.icon('warning')} Not used: ${Object.prototype.hasOwnProperty.call(WASD.classData, noClass) ? `${esc(noClass)} has no subclasses. Edit the class and choose its subclass level.` : `there is no class called ${esc(noClass)} in the free rules or a pack that is on.`}` : ''}
+          ${castsTwice ? `<br>${WASD.icon('warning')} Its spellcasting isn’t used: ${esc(s.class)} already casts spells. Its spell lists are.` : ''}
           ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}
           ${noList.length ? `<br>${WASD.icon('warning')} ${noList.length === 1 ? 'List' : 'Lists'} not found: ${esc(noList.join(', '))}. Add ${noList.length === 1 ? 'it' : 'them'} to a pack that is on.` : ''}</span>
         <span class="item-row__buttons">

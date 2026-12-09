@@ -12,7 +12,8 @@
  *                                      (null = any skill); Rogue also picks 2 for Expertise
  *   choices: [{ group, level, count }] picks such as invocations or Expertise (js/data/choices.js)
  *   fightingStyle: { from, options }   Fighting Style options (Fighter, Paladin, Ranger)
- *   casting                            spellcasting: ability, type (full, half, pact), cantrips and spells by level
+ *   casting                            spellcasting: ability, type (full, half, pact), cantrips and spells by level;
+ *                                      read it with WASD.castingOf(class, subclass): a pack subclass can bring it
  *   resources                          limited uses shown on the Combat card (Rage, Ki points...)
  *   features: { level: [ { name, summary } ] }   class features gained at each level
  *   asi: [4, 8, ...]                   levels with an Ability Score Improvement (a Level Up step)
@@ -687,13 +688,40 @@ WASD.SLOT_TABLES = {
   pactLevel: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5],
 };
 
-/** Spell slot totals for a class at a level: [{ level: 1, total: 4 }, ...], or null if the class doesn't cast. */
-WASD.slotTotals = function (className, level) {
-  const c = WASD.classData[className];
-  if (!c || !c.casting || level < c.casting.from) return null;
-  const i = Math.min(level, WASD.CLASS_MAX_LEVEL) - 1;
-  if (c.casting.type === 'pact') return [{ level: WASD.SLOT_TABLES.pactLevel[i], total: WASD.SLOT_TABLES.pactCount[i], pact: true }];
-  return WASD.SLOT_TABLES[c.casting.type][i].map((total, n) => ({ level: n + 1, total }));
+/**
+ * A class's spellcasting (`casting` above): the class's own, or else its subclass's (a content pack subclass can give
+ * spellcasting to a class that doesn't cast, like a Fighter who learns spells). null when neither casts.
+ */
+WASD.castingOf = function (className, subclassName) {
+  const c = Object.prototype.hasOwnProperty.call(WASD.classData, className) ? WASD.classData[className] : null;
+  if (!c) return null;
+  if (c.casting) return c.casting;
+  const sub = subclassName ? WASD.subclassOf(className, subclassName) : null;
+  return (sub && sub.casting) || null;
+};
+
+/**
+ * Spell slot totals for a spellcasting (`casting`) at a class level: [{ level: 1, total: 4 }, ...], or null before it starts.
+ * The SRD's types read their tables. Content packs can also have 'halfUp' (the full table at half the class level, rounded
+ * up, so it has slots at 1st level) and 'third' (at a third, rounded up), and a pact caster with its own table.
+ */
+WASD.slotsAt = function (t, level) {
+  if (!t || level < t.from) return null;
+  const T = WASD.SLOT_TABLES;
+  const lv = Math.min(level, WASD.CLASS_MAX_LEVEL);
+  const i = lv - 1;
+  if (t.type === 'pact') {
+    const total = (t.pactCount || T.pactCount)[i];
+    const at = (t.pactLevel || T.pactLevel)[i];
+    return total && at ? [{ level: at, total, pact: true }] : [];
+  }
+  const row = t.type === 'halfUp' ? T.full[Math.ceil(lv / 2) - 1] : t.type === 'third' ? T.full[Math.ceil(lv / 3) - 1] : (T[t.type] || T.full)[i];
+  return (row || []).map((total, n) => ({ level: n + 1, total }));
+};
+
+/** Spell slot totals for a class at a level, or null if it doesn't cast. subclassName: for a subclass that brings spellcasting. */
+WASD.slotTotals = function (className, level, subclassName) {
+  return WASD.slotsAt(WASD.castingOf(className, subclassName), level);
 };
 
 /**

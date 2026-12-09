@@ -5,7 +5,7 @@
  * A class is mostly text: features by class level. On top of that the player fills in what the app already knows how
  * to apply: hit die, saving throws, proficiencies, skills, starting gear, Ability Score Improvements, the subclass
  * level, a fighting style, the class table (a die that grows, uses that grow), limited uses, choices from an option
- * list and the multiclassing rules. Spellcasting classes aren't supported yet; their spells stay text.
+ * list, spellcasting (js/pack-casting.js) and the multiclassing rules.
  */
 (function (WASD) {
   'use strict';
@@ -14,6 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
+  const C = WASD.castingForm;
   const { open, boxes, boxed, COUNTS, pair } = F.entryForm;
   const { val, names, input, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesValue, usesFrom, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
@@ -76,13 +77,15 @@
       ...(s.columns || []).map((c) => `the ${c.label} column (${valuesText(c.values)})`),
       ...(s.resources || []).map((r) => `${r.name} (${usesWords(r)}, on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''})`),
       ...listPickText(s.listPicks),
+      C.words(s.casting),
       (mc.needs || []).length ? `multiclassing needs ${needsText(mc.needs)}` : '',
       mcProf.length || (mc.tools || []).length || mc.skills ? `taken as another class, it gives ${WASD.listNames([...mcProf, ...(mc.tools || []), ...(mc.skills ? [many(mc.skills, 'skill')] : [])])}` : '',
     ].filter(Boolean);
   }
   /** One line for the Content packs page. */
   const describe = (s) => [`d${s.hitDie} hit die`, `Saves: ${s.saves.map(abilityName).join(', ')}`,
-    many(Object.values(s.features || {}).flat().length, 'feature'), s.subclass ? `${s.subclass.title} at level ${s.subclass.level}` : ''].filter(Boolean).join(' · ');
+    many(Object.values(s.features || {}).flat().length, 'feature'), s.subclass ? `${s.subclass.title} at level ${s.subclass.level}` : '',
+    s.casting ? 'Casts spells' : ''].filter(Boolean).join(' · ');
 
   // ---------- The form ----------
 
@@ -100,6 +103,7 @@
       mcNeed1: (needs[0] || [])[0] || '', mcJoin: needs.length > 1 ? 'and' : 'or', mcNeed2: needs.length > 1 ? needs[1][0] : (needs[0] || [])[1] || '',
       mcWeaponNames: (mc.weaponProf || []).filter((x) => !isCategory(x)).map((x) => (weaponNamed(x) || { name: x }).name).join(', '),
       mcToolNames: (mc.tools || []).join(', '), mcSkills: String(mc.skills || 0),
+      ...C.fields(s.casting),
     };
     s.saves.forEach((k) => { f[`csave-${k}`] = true; });
     (s.skills.from || []).forEach((x) => { f[`cskill-${slug(x)}`] = true; });
@@ -144,6 +148,7 @@
         return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...(/^column:/.test(count) ? { column: count.slice(7) } : usesFrom(count)), recharge: f[`uses${n}-rest`] };
       }),
       listPicks: listPicksFrom(f, true),
+      casting: C.from(f, val(f, 'entryName')),
       multiclass: {
         needs: keep ? oldNeeds : f.mcJoin === 'and' ? need.map((k) => [k]) : need.length ? [need] : [],
         armorProf: profs(f, 'mc', 'armor'), weaponProf: [...profs(f, 'mc', 'weapon'), ...weaponIds(f, 'mcWeaponNames')], tools: names(f.mcToolNames), skills: Number(f.mcSkills) || 0,
@@ -163,6 +168,7 @@
       initial: entry ? classFields(entry) : {
         ...E.firstPack(), entryName: '', blurb: '', hitDie: '8', primary1: '', primary2: '', skillCount: '2', startWeapon: 'club', startArmor: '',
         subLevel: '3', subTitle: '', fsFrom: '', mcNeed1: '', mcJoin: 'or', mcNeed2: '', mcSkills: '0', ...Object.fromEntries(DEFAULT_ASI.map((l) => [`asi-${l}`, true])),
+        ...C.fields(null),
       },
       from: (f) => classFrom(f, entry),
       steps: [
@@ -279,6 +285,24 @@
           },
         },
         {
+          title: 'Spellcasting (optional)',
+          rerenderOnChange: onSelect,
+          actions: rowActions,
+          render: ({ fields: f }) => `
+            <p>For a class that casts spells. Its spells are chosen in New character, in Level Up and with Change spells on the Spellcasting card.</p>
+            ${C.render(f, { lo: 1, unit: 'class level' })}
+            ${f.castType && f.castType !== 'pact' ? C.slotTable(C.from(f, val(f, 'entryName')), 'class level') : ''}`,
+          validate: ({ fields: f }) => C.error(f),
+        },
+        {
+          title: 'Spell list',
+          when: ({ fields: f }) => !!f.castType,
+          actions: { ...rowActions, pickSpell: WASD.spellPicker.toggle },
+          render: ({ fields: f }) => `
+            <p>The spells a ${esc(val(f, 'entryName') || 'class')} can choose from. Spells in your packs made for it are on its list by themselves.</p>
+            ${C.listPicker(f, val(f, 'entryName'))}`,
+        },
+        {
           title: 'Multiclassing (optional)',
           rerenderOnChange: onSelect,
           actions: rowActions,
@@ -309,6 +333,7 @@
             ${Object.keys(s.features || {}).map((l) => pair(`Level ${l}`, s.features[l].map((x) => x.name).join(', '))).join('')}
             ${pair('The app applies', cap(what.join('; ')))}
           </dl>
+          ${C.slotTable(s.casting, 'class level')}
           <p class="hint">To use it, choose it in New character, or as another class in Level Up.${s.subclass ? ` Add its subclasses with Add a subclass on the Content packs page.` : ''}</p>`;
       },
     });

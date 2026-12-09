@@ -182,6 +182,11 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await put('#className', 'Cleric'); await put('#entryName', 'Domain of Audits'); await click('#wizard-next'); await audit(S('pack-subclass-features'));
       await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#crit', '19'); await audit(S('pack-subclass-rules'));
       await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
+      // A subclass that brings spellcasting to a class that doesn't cast.
+      await click('#pack-new-subclass'); await put('#className', 'Rogue'); await put('#entryName', 'Audit Trickster'); await click('#wizard-next');
+      await put('#feature1-name', 'Trick'); await put('#feature1-text', 'You trick.'); await click('#wizard-next'); await click('#wizard-next');
+      await put('#castType', 'third'); await click('#castList-wizard'); await audit(S('pack-subclass-casting')); await put('#castAbility', 'int'); await click('#wizard-next'); await click('#wizard-next');
+      await audit(S('pack-subclass-casting-review')); await click('#wizard-cancel');
       await click('#pack-new-spell'); await audit(S('pack-spell-1')); await put('#entryName', 'Audit Ray'); await click('#for-cleric'); await click('#wizard-next'); await put('#range', 'Self'); await put('#spellText', 'A ray.'); await audit(S('pack-spell-2'));
       await click('#wizard-next'); await audit(S('pack-spell-3')); await click('#wizard-next'); await audit(S('pack-spell-review')); await click('#wizard-next');
       await click('#pack-new-feat'); await put('#needsAbility', 'str'); await click('#wizard-next'); await audit(S('pack-feat-1-error')); await put('#entryName', 'Auditor'); await put('#featText', 'You audit.'); await click('#wizard-next');
@@ -210,6 +215,11 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#wizard-next'); await audit(S('pack-class-features-error')); await click('#feature-add'); await put('#feature1-name', 'Ledger'); await put('#feature1-text', 'You count.'); await put('#subTitle', 'Audit Order'); await click('#wizard-next');
       await click('#col-add'); await put('#col1-label', 'Checks'); await put('#col1-values', '1 2'); await click('#wizard-next'); await audit(S('pack-class-table-error')); await put('#col1-values', '1: 2, 5: 3'); await click('#wizard-next');
       await put('#fsFrom', '2'); await click('#fs-defense'); await click('#uses-add'); await put('#uses1-name', 'Recount'); await put('#uses1-count', 'column:Checks'); await click('#lp-add'); await audit(S('pack-class-rules')); await click('#wizard-next');
+      // Spellcasting: a full caster's slot table, an error, a pact caster's fields, then the spell list with a list checked.
+      await audit(S('pack-class-casting-none')); await put('#castType', 'full'); await audit(S('pack-class-casting-full')); await click('#wizard-next'); await audit(S('pack-class-casting-error'));
+      await put('#castAbility', 'wis'); await put('#castType', 'pact'); await put('#castPrepare', 'known'); await put('#castKnown', '1: 2'); await put('#castPactSlots', '1: 1'); await put('#castPactLevel', '1: 1, 3: 2'); await click('#castRitual');
+      await audit(S('pack-class-casting-pact')); await click('#wizard-next');
+      await click('#castList-cleric'); await click('#castSpells-magic-missile'); await put('#castSpellsFilter', 'fire'); await audit(S('pack-class-spell-list')); await click('#wizard-next');
       await put('#mcNeed1', 'wis'); await put('#mcNeed2', 'int'); await click('#mc-armor-light'); await audit(S('pack-class-multiclass')); await click('#wizard-next');
       await audit(S('pack-class-review')); await click('#wizard-next');
       location.hash = '#/'; await tick(150); await click('#new-character'); await put('#char-name-input', 'Aud'); await click('#wizard-next'); await click('#className-Fighter'); await click('#wizard-next');

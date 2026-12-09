@@ -276,11 +276,15 @@
     return WASD.rules.derive(withSpells(buildBase(g), g));
   }
 
+  /** The spellcasting of the class (or of a subclass taken at level 1) when it starts at level 1, or null. */
+  const castsAtOne = (f) => {
+    const t = f.className ? WASD.castingOf(f.className, (firstSub(f) || {}).name) : null;
+    return t && t.from <= 1 ? t : null;
+  };
   /** What this character can pick, for the Spells steps. Starts the picks from the class's suggestions. */
   function spellRules(st) {
     const f = st.fields;
-    const c = f.className && WASD.classData[f.className];
-    if (!c || !c.casting || c.casting.from > 1) return null;
+    if (!castsAtOne(f)) return null;
     const r = WASD.spellPicker.rulesFor(preview(f), 'create');
     if (r && f.picksFor !== picksKey(f)) {
       Object.assign(f, WASD.spellPicker.suggestedPicks(f.className, r));
@@ -291,12 +295,13 @@
 
   /** Spells for a new character: the picks from the Spells steps, or the class's suggestions. */
   function withSpells(raw, f) {
-    const c = WASD.classData[f.className];
-    if (!c.casting || c.casting.from > 1) return raw;
-    raw.spellcasting = { ability: c.casting.ability, slots: [], spells: [] };
-    const picks = f.picksFor === picksKey(f) ? f : WASD.spellPicker.suggestedPicks(f.className, WASD.spellPicker.rulesFor(WASD.rules.derive(raw), 'create'));
-    const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
-    WASD.spellPicker.apply(raw, picks, kind, c.casting.ability);
+    const t = castsAtOne(f);
+    if (!t) return raw;
+    raw.spellcasting = { ability: t.ability, slots: [], spells: [] };
+    const r = WASD.spellPicker.rulesFor(WASD.rules.derive(raw), 'create');
+    if (!r) return raw;
+    const picks = f.picksFor === picksKey(f) ? f : WASD.spellPicker.suggestedPicks(f.className, r);
+    WASD.spellPicker.apply(raw, picks, r.kind, t.ability);
     return raw;
   }
 

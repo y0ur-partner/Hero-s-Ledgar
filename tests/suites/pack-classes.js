@@ -69,10 +69,10 @@ async function checkingFiles() {
   ok(/level from 1 to 20/.test(cls({ columns: [{ label: 'Die', values: { 0: 'd4' } }] })) && /commas/.test(cls({ columns: [{ label: 'Die', values: { 1: 'd4, d6' } }] })) && /two columns/.test(cls({ columns: [{ label: 'Die', values: { 1: 1 } }, { label: 'die', values: { 1: 2 } }] })), 'the class table is checked');
   ok(/no column called/.test(cls({ resources: [{ name: 'Zap', column: 'Zaps', recharge: 'long' }] })) && /no numbers/.test(cls({ columns: [{ label: 'Die', values: { 1: 'd4' } }], resources: [{ name: 'Zap', column: 'Die', recharge: 'long' }] })), 'uses from a column need that column, with numbers');
   ok(/one of/.test(cls({ multiclass: { needs: [['luck']] } })) && /1 to 20/.test(cls({ asi: [0] })), 'multiclassing and ASI levels are checked');
-  const a = K.check(fileOf({ classes: [{ ...SMALL, asi: [] }, { ...SMALL, name: 'Other', casting: { ability: 'int' }, evil: 1 }] })).pack;
+  const a = K.check(fileOf({ classes: [{ ...SMALL, asi: [] }, { ...SMALL, name: 'Other', evil: 1 }] })).pack;
   ok(a.classes[0].asi.length === 0 && K.check(JSON.stringify(K.fileOf(a))).pack.classes[0].asi.length === 0 && a.classes[1].asi.join() === '4,8,12,16,19', 'no ASIs stays none after export and import; left out, the usual levels');
-  ok(!/evil|casting/.test(JSON.stringify(a)), 'only known fields are kept (no spellcasting yet)');
-  ok(!err({ subclasses: [{ class: 'Nobody', name: 'Lost' }] }) && /don’t cast spells/.test(err({ subclasses: [{ class: 'Lanternwarden', name: 'X', spellList: ['Bless'] }] })), 'a subclass can name a pack class, but not give it spells');
+  ok(!/evil/.test(JSON.stringify(a)), 'only known fields are kept');
+  ok(!err({ subclasses: [{ class: 'Nobody', name: 'Lost' }] }) && !err({ subclasses: [{ class: 'Lanternwarden', name: 'X', spellList: ['Bless'] }] }), 'a subclass can name a pack class, and list spells for it (they count if the class casts: pack-casting suite)');
   ok(/one of/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', critOn: { level: 1, roll: 19 } }] })) || /3 to 20/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', critOn: { level: 1, roll: 19 } }] })), 'an SRD class’s subclass is still checked against its level');
 }
 
@@ -181,7 +181,7 @@ async function classForm() {
   setPacks([CLEAN()]); await go('#/content'); // the Wards list is there to choose from
   ok($('#pack-new-class'), 'the page has Add a class');
   await click('#pack-new-class');
-  ok(heading() === 'Step 1 of 8: Name and basics', heading());
+  ok(heading() === 'Step 1 of 9: Name and basics', heading());
   await put('#entryName', 'wizard'); await next(); ok(/already in the free rules/.test(error()), 'Wizard is taken');
   await put('#entryName', 'Lanternwarden'); await next(); ok(/already in the pack Lamp Pack/.test(error()), 'so is Lanternwarden');
   await put('#entryName', 'Ash/Smoke'); await next(); ok(/slash/.test(error()), 'no slash in the name');
@@ -211,6 +211,8 @@ async function classForm() {
   await click('#uses-add'); ok($('#uses1-count option[value="column:Embers"]') && !$('#uses1-count option[value="column:Ash die"]'), 'a column with numbers can count uses');
   await put('#uses1-name', 'Smolder'); await put('#uses1-count', 'column:Embers'); await put('#uses1-rest', 'short');
   await click('#lp-add'); await put('#lp1-list', 'Wards'); await put('#lp1-count', '2'); await next();
+  ok(/Spellcasting \(optional\)/.test(heading()) && $('#castType').value === '', 'then Spellcasting, none by default: ' + heading());
+  await next();
   ok(/Multiclassing/.test(heading()) && !$('#mcNeed2'), heading());
   await put('#mcNeed1', 'cha'); await put('#mcNeed2', 'con'); await put('#mcJoin', 'and'); await click('#mc-armor-light'); await put('#mcSkills', '1'); await next();
   ok(/Review/.test(heading()) && /Hit die d12/.test(body()) && /Saving throws Constitution, Charisma/.test(body()) && /Starting gear Scimitar, Leather armor/.test(body()) && /Level 1 Ash Cloud/.test(body())
@@ -230,6 +232,8 @@ async function classForm() {
   await put('#className', 'Ashcaller'); await put('#entryName', 'Circle of Soot'); await next();
   ok(/Add a feature for each Ashcaller level/.test(body()) && $('#feature1-level').value === '2', 'one feature group, at level 2: ' + body());
   await put('#feature1-name', 'Soot'); await put('#feature1-text', 'Dark.'); await next(); await next();
+  ok(/Spellcasting \(optional\)/.test(heading()) && /Ashcallers don’t cast spells/.test(body()), 'Ashcallers don’t cast, so the subclass can bring spellcasting: ' + heading());
+  await next();
   ok(/Review/.test(heading()) && /Circle of Soot \(Ashcaller\)/.test(body()), heading());
   await next(); ok(/Circle of Soot saved/.test(status()) && WASD.subclassesFor('Ashcaller').map((s) => s.name).join() === 'Circle of Soot', 'it is the class’s subclass: ' + status());
 }

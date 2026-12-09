@@ -23,7 +23,7 @@ OUT_NATIVE="$ROOT_NATIVE/tests/.out"
 mkdir -p "$OUT"
 rm -rf "$OUT"/profile-* "$OUT"/*-browser.log 2>/dev/null   # leftovers from earlier runs (best effort)
 
-QUICK="start combat wizards demo extra features qol gear items choices practice classes powers multiclass spells packs feats races pack-classes saved-data layout"
+QUICK="start combat wizards demo extra features qol gear items choices practice classes powers multiclass spells packs feats races pack-classes pack-casting saved-data layout"
 ALL="$QUICK audit monkey"
 
 find_browser() {
@@ -139,6 +139,7 @@ run_suite() {
     feats)      build_app_page feats "suites/feats.js";     check feats feats "" 1280 $((180000*S)) ;;
     races)      build_app_page races "suites/races.js";     check races races "" 1280 $((120000*S)) ;;
     pack-classes) build_app_page pack-classes "suites/pack-classes.js"; check pack-classes pack-classes "" 1280 $((120000*S)) ;;
+    pack-casting) build_app_page pack-casting "suites/pack-casting.js"; check pack-casting pack-casting "" 1280 $((120000*S)) ;;
     features)   build_app_page features "suites/features.js"; check features features "" 1280 $((120000*S)) ;;
     saved-data) build_app_page saved-data "suites/saved-data.js" "suites/saved-data-head.js"
                 for q in "" "?old=1" "?v2=1" "?badjson=1" "?badroster=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;

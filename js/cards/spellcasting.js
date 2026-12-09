@@ -54,7 +54,7 @@
       initial: P.currentPicks(ch, cls),
       steps: P.steps(getRules),
       onFinish({ fields }) {
-        WASD.updateCharacter((raw) => P.apply(raw, fields, r.kind, WASD.classData[cls].casting.ability, cls));
+        WASD.updateCharacter((raw) => P.apply(raw, fields, r.kind, r.abilityKey, cls));
         const sc = WASD.character.spellcasting.classes.find((x) => x.name === cls);
         const what = { known: `${sc.spellsChosen} known`, prepared: `${sc.spellsChosen} prepared`, spellbook: `${sc.spellsChosen} in your spellbook, ${sc.preparedCount} prepared` }[r.kind];
         WASD.announce(`${several ? `${cls} spells` : 'Spells'} saved: ${sc.cantripsChosen} cantrips, ${what}.`);
@@ -153,9 +153,9 @@ WASD.registerCard({
       if (r.kind === 'spellbook') parts.push(`Spellbook ${c.spellsChosen} spells`, `Prepared ${c.preparedCount} of ${c.preparedMax}`);
       const alwaysPrep = s.spells.filter((x) => x.always && !x.source && x.cls === c.name).length;
       if (alwaysPrep) parts.push(`${alwaysPrep} always prepared`);
-      const id = several ? `change-spells-${c.name.toLowerCase()}` : 'change-spells';
+      const id = several ? `change-spells-${WASD.slug(c.name)}` : 'change-spells';
       return `<p class="hint">${esc(parts.join(' · '))}</p>
-        <div class="button-row"><button type="button" class="btn btn--small" id="${id}" data-action="change-spells" data-cls="${c.name}" aria-haspopup="dialog">Change ${several ? `${c.name.toLowerCase()} ` : ''}spells</button></div>`;
+        <div class="button-row"><button type="button" class="btn btn--small" id="${id}" data-action="change-spells" data-cls="${esc(c.name)}" aria-haspopup="dialog">Change ${several ? `${esc(c.name.toLowerCase())} ` : ''}spells</button></div>`;
     };
     const none = '<p class="muted">No spells chosen yet. Press Change spells to choose them.</p>';
     let spells;
@@ -163,7 +163,7 @@ WASD.registerCard({
       // Each class has its own section: its ability, save DC and attack bonus, then its spells.
       const rest = s.spells.filter((sp) => !s.classes.some((c) => c.name === sp.cls));
       spells = s.classes.map((c) => `
-        <${sub3}>${c.name} spells</${sub3}>
+        <${sub3}>${esc(c.name)} spells</${sub3}>
         <p>${esc(c.ability)} · Spell save DC <strong>${c.saveDC}</strong> · Spell attack <strong>${signed(c.attackBonus)}</strong></p>
         ${chooser(c)}
         ${byLevel(s.spells.filter((sp) => sp.cls === c.name), P.rulesFor(ch, 'manage', 0, c.name), sub4) || none}`).join('')
