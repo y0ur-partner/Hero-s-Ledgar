@@ -231,7 +231,7 @@ async function classForm() {
   ok([...$('#className').options].some((o) => o.value === 'Ashcaller' && /Ash Circle, level 2/.test(o.textContent)), 'Add a subclass offers the pack class');
   await put('#className', 'Ashcaller'); await put('#entryName', 'Circle of Soot'); await next();
   ok(/Add a feature for each Ashcaller level/.test(body()) && $('#feature1-level').value === '2', 'one feature group, at level 2: ' + body());
-  await put('#feature1-name', 'Soot'); await put('#feature1-text', 'Dark.'); await next(); await next();
+  await put('#feature1-name', 'Soot'); await put('#feature1-text', 'Dark.'); await next(); await next(); await next();
   ok(/Spellcasting \(optional\)/.test(heading()) && /Ashcallers don’t cast spells/.test(body()), 'Ashcallers don’t cast, so the subclass can bring spellcasting: ' + heading());
   await next();
   ok(/Review/.test(heading()) && /Circle of Soot \(Ashcaller\)/.test(body()), heading());
@@ -270,10 +270,67 @@ async function lateSubclass() {
   await go('#/card/features'); ok(/Lantern die d4/.test(page()) && /Glow Lanternwarden 1 From your pack Lamp Pack/.test(page()), 'the Features card shows the class table and the pack: ' + page().slice(0, 300));
 }
 
+// A subclass with its own table: uses counted from a column (with "Unlimited"), and a die shown from one.
+const TRICKS = {
+  class: 'Fighter', name: 'Test Masters', features: { 3: [{ name: 'Tricks', summary: 'Made up.' }] },
+  columns: [{ label: 'Trick dice', values: { 3: 4, 7: 5, 15: 6 } }, { label: 'Trick die', values: { 3: 'd8', 10: 'd10', 18: 'd12' } }, { label: 'Shifts', values: { 3: 1, 11: 2, 18: 'Unlimited' } }],
+  resources: [{ name: 'Trick Dice', from: 3, column: 'Trick dice', die: 'Trick die', recharge: 'short' }, { name: 'Shift', from: 3, column: 'Shifts', recharge: 'short' }],
+};
+async function subclassTables() {
+  const sub = (more) => err({ subclasses: [{ ...TRICKS, ...more }] });
+  ok(!sub({}), 'a subclass with a table passes');
+  ok(/no column called “Tricks”/.test(sub({ resources: [{ name: 'X', from: 3, column: 'Tricks', recharge: 'long' }] }))
+    && /no column called “Dice” to show the die from/.test(sub({ resources: [{ name: 'X', from: 3, uses: 1, die: 'Dice', recharge: 'long' }] })), 'a column to count from, or to show the die from, must be in its table');
+  setPacks([{ ...CLEAN(), subclasses: [...CLEAN().subclasses, K.check(fileOf({ subclasses: [TRICKS] })).pack.subclasses[0]] }]); await tick(100);
+  const raw = mk('Fighter');
+  const at = {};
+  for (let l = 2; l <= 20; l++) {
+    WASD.gainLevel(raw, 'Fighter', l === 3 ? 'Test Masters' : undefined);
+    const ch = WASD.rules.derive(raw);
+    const r = (n) => ch.combat.resources.find((x) => x.name === n) || {};
+    at[l] = { dice: r('Trick Dice').max, note: r('Trick Dice').note, shift: r('Shift').unlimited ? 'Unlimited' : r('Shift').max, track: (ch.classTrack.find((t) => t.label === 'Trick dice') || {}).value };
+  }
+  ok(at[3].dice === 4 && at[3].note === 'Your die: d8.' && at[3].shift === 1 && at[3].track === 4, 'Fighter 3: 4 trick dice (d8), 1 shift, and the table on the sheet: ' + JSON.stringify(at[3]));
+  ok(at[7].dice === 5 && at[10].note === 'Your die: d10.' && at[11].shift === 2 && at[15].dice === 6, 'the counts and the die grow by level');
+  ok(at[18].shift === 'Unlimited' && at[18].note === 'Your die: d12.' && at[20].shift === 'Unlimited', 'Unlimited from 18th level: ' + JSON.stringify(at[18]));
+  WASD.addCharacter(raw); await go('#/card/features');
+  ok(/Trick dice 6/.test(page()) && /Trick die d12/.test(page()) && /Shifts Unlimited/.test(page()), 'the Features card shows the subclass table');
+  // A class column can say Unlimited too.
+  const flare = K.check(fileOf({ classes: [{ ...SMALL, name: 'Flarer', columns: [{ label: 'Flares', values: { 1: 2, 20: 'Unlimited' } }], resources: [{ name: 'Flare', column: 'Flares', recharge: 'long' }] }] })).pack;
+  setPacks([flare]); await tick(100);
+  const fr = mk('Flarer');
+  ok((WASD.rules.derive(fr).combat.resources.find((x) => x.name === 'Flare') || {}).max === 2, 'a class counter from its column');
+  while (WASD.classesOf(fr)[0].level < 20) WASD.gainLevel(fr, 'Flarer');
+  ok((WASD.rules.derive(fr).combat.resources.find((x) => x.name === 'Flare') || {}).unlimited, 'and Unlimited at 20');
+
+  // The form.
+  setPacks([CLEAN()]); await tick(100); await go('#/content');
+  await click('#pack-new-subclass'); await put('#className', 'Fighter'); await put('#entryName', 'Form Masters'); await next();
+  await put('#feature1-name', 'Moves'); await put('#feature1-text', 'Made up.'); await next();
+  ok(/Subclass table \(optional\)/.test(heading()) && /change with the Fighter level/.test(body()), 'the Subclass table step: ' + heading());
+  await click('#col-add'); await put('#col1-label', 'Move dice'); await put('#col1-values', '3: 4, 7 5'); await next();
+  ok(/“7 5” should look like 5: d6/.test(error()) && focusId() === 'col1-values', 'values are checked: ' + error());
+  await put('#col1-values', '3: 4, 7: 5, 18: Unlimited'); await click('#col-add'); await put('#col2-label', 'Move die'); await put('#col2-values', '3: d8, 10: d10'); await next();
+  ok(/Rules the app applies/.test(heading()), heading());
+  await click('#uses-add'); await put('#uses1-name', 'Move Dice');
+  ok([...$('#uses1-count').options].some((o) => o.value === 'column:Move dice') && ![...$('#uses1-count').options].some((o) => o.value === 'column:Move die')
+    && $('#uses1-die') && [...$('#uses1-die').options].map((o) => o.value).join() === ',Move die', 'uses can count from a number column, and show the die from the other');
+  await put('#uses1-count', 'column:Move dice'); await put('#uses1-die', 'Move die'); await put('#uses1-rest', 'short');
+  for (let i = 0; i < 4 && !/Review/.test(heading()); i++) await next();
+  ok(/Review/.test(heading()) && /a table with Move dice and Move die on the Features card/i.test(body()), 'review: ' + body());
+  await next(); await tick(150);
+  const saved = K.list()[0].subclasses.find((x) => x.name === 'Form Masters');
+  ok(saved && saved.columns.length === 2 && saved.columns[0].values[18] === 'Unlimited' && JSON.stringify(saved.resources[0]) === JSON.stringify({ name: 'Move Dice', from: 3, column: 'Move dice', die: 'Move die', recharge: 'short' }), 'saved: ' + JSON.stringify(saved && saved.resources));
+  await click('[aria-label="Edit Form Masters"]'); await next(); await next();
+  ok($('#col1-values').value === '3: 4, 7: 5, 18: Unlimited' && $('#col2-label').value === 'Move die', 'Edit fills the table');
+  await next(); ok($('#uses1-count').value === 'column:Move dice' && $('#uses1-die').value === 'Move die', 'and the counter');
+  await click('#wizard-cancel');
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass]) {
+    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

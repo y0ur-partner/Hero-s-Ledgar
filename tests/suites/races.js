@@ -301,7 +301,7 @@ async function optionLists() {
   ok(/2 choices from Ploys/.test(body()), 'review: ' + body()); await next();
   ok(JSON.stringify(K.list()[0].feats.find((x) => x.name === 'Ploy Learner').listPicks) === '[{"list":"Ploys","count":2}]', 'saved with the feat');
   // The subclass form has the rows from its own level.
-  await click('[data-action="pack-edit"][data-kind="subclasses"]'); await next(); await next();
+  await click('[data-action="pack-edit"][data-kind="subclasses"]'); await next(); await next(); await next();
   ok($('#lp1-list').value === 'Maneuvers' && $('#lp1-level').value === '3' && $('#lp2-level').value === '7' && $('#lp1-level').options[0].value === '3', 'the subclass form shows its choices by Fighter level');
   await click('#wizard-cancel');
 

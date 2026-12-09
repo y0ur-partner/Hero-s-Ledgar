@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Subclasses with their own table',
+    items: [
+      'A subclass in a content pack can have its own table, like a class: numbers or dice that change with your level, such as superiority dice. It shows on the Features card and in Level Up.',
+      'A subclass’s limited uses can count from its table, so a counter grows by itself, for example 4 dice at 3rd level and 5 at 7th.',
+      'A counter can show its die from the table too, like “Your die: d10.”',
+      'Write Unlimited in a class or subclass table, and uses counted from it have no limit from that level.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Spellcasting for your own classes',
     items: [
       'A class in a content pack can now cast spells. Choose the kind of caster (full, half, a third, or Pact Magic like a Warlock), the spellcasting ability, the level it starts at, and whether it prepares spells or knows a set number.',

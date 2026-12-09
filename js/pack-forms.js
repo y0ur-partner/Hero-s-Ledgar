@@ -22,6 +22,7 @@
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
   const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
 
@@ -112,7 +113,8 @@
     Object.keys(s.features).forEach((l) => s.features[l].forEach((x) => addRow(f, 'feature', { level: l, name: x.name, text: x.summary })));
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), rest: r.recharge }));
+    (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge }));
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     addListPicks(f, s.listPicks);
@@ -151,7 +153,8 @@
       armorProf: PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       ...(f.crit !== '20' ? { critOn: { level: Number(f.critFrom), roll: Number(f.crit) } } : {}),
-      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
+      columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`] })),
       alwaysPrepared: always,
       spellList: casts ? realNames(f.spellList) : [],
       listPicks: listPicksFrom(f, true),
@@ -164,6 +167,7 @@
     const prof = PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());
     return [
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
+      (s.columns || []).length ? `a table with ${WASD.listNames(s.columns.map((c) => c.label))} on the Features card` : '',
       s.critOn ? `critical hits on ${s.critOn.roll} to 20 from level ${s.critOn.level}` : '',
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
@@ -222,6 +226,14 @@
           },
         },
         {
+          title: 'Subclass table (optional)',
+          actions: rowActions,
+          render: ({ fields: f }) => `
+            <p>Numbers that change with the ${esc(f.className)} level, like a die that grows or a number of uses, such as superiority dice. They are shown on the Features card and in Level Up, and limited uses can count from them.</p>
+            ${columnRows(f, `${f.className} level`, 'Superiority dice')}`,
+          validate: ({ fields: f }) => columnsError(f),
+        },
+        {
           title: 'Rules the app applies (optional)',
           rerenderOnChange: onSelect,
           actions: rowActions,
@@ -231,9 +243,9 @@
             ${select(f, 'crit', 'Weapon attacks are critical hits on', [['20', '20 (normal)'], ['19', '19 or 20'], ['18', '18 to 20']])}
             ${f.crit !== '20' ? select(f, 'critFrom', 'From level', levelsFrom(lo(f)), { narrow: true }) : ''}
             <h3>Limited uses</h3>
-            <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card.</p>
+            <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card. A number of uses that grows can come from a column of the subclass table.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
-              + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', USES)
+              + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}`,
           validate: ({ fields: f }) => usesError(f),

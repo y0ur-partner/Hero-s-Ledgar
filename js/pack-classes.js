@@ -29,29 +29,7 @@
   const ARMORS = () => WASD.ARMOR.filter((a) => a.cat !== 'shield');
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
 
-  // ---------- The class table ----------
-
-  /** "1: d4, 5: d6" -> { values: { 1: 'd4', 5: 'd6' } }, or { error } in plain words. */
-  function parseValues(s) {
-    const out = {};
-    const parts = String(s || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-    if (!parts.length) return { error: 'Enter at least one level and its value, for example 1: d4.' };
-    for (const part of parts) {
-      const m = part.match(/^(?:level\s+)?(\d{1,2})\s*[:=]\s*(.+)$/i);
-      if (!m) return { error: `“${part}” should look like 5: d6, the level, a colon, then the value.` };
-      const l = Number(m[1]);
-      const v = m[2].trim();
-      if (l < 1 || l > 20) return { error: `${l} isn’t a level from 1 to 20.` };
-      if (out[l] !== undefined) return { error: `Level ${l} is in the list twice.` };
-      if (v.length > 12) return { error: `“${v}” is too long. A value can have 12 characters at most.` };
-      out[l] = v;
-    }
-    return { values: out };
-  }
-  const valuesText = (values) => Object.keys(values).map(Number).sort((a, b) => a - b).map((l) => `${l}: ${values[l]}`).join(', ');
-  /** The columns typed so far that parse, as { label, values }. */
-  const columnsFrom = (f) => filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values })).filter((c) => c.values);
-  const numeric = (c) => Object.values(c.values).some((x) => /^\d+$/.test(x));
+  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
 
   // ---------- In words ----------
 
@@ -115,7 +93,7 @@
     (mc.weaponProf || []).filter(isCategory).forEach((x) => { f[`mc-weapon-${x}`] = true; });
     Object.keys(s.features || {}).forEach((l) => s.features[l].forEach((x) => addRow(f, 'feature', { level: l, name: x.name, text: x.summary })));
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: r.column ? `column:${r.column}` : usesValue(r), rest: r.recharge }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), die: r.die || '', rest: r.recharge }));
     addListPicks(f, s.listPicks);
     f.needsShown = needsKey(f);
     return f;
@@ -144,8 +122,7 @@
       features,
       columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
       resources: filled(f, 'uses', 'name').map((n) => {
-        const count = f[`uses${n}-count`];
-        return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...(/^column:/.test(count) ? { column: count.slice(7) } : usesFrom(count)), recharge: f[`uses${n}-rest`] };
+        return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`] };
       }),
       listPicks: listPicksFrom(f, true),
       casting: C.from(f, val(f, 'entryName')),
@@ -244,30 +221,15 @@
           actions: rowActions,
           render: ({ fields: f }) => `
             <p>Numbers that change with the class level, like a die that grows or a number of uses. They are shown on the Features card and in Level Up.</p>
-            ${rows(f, 'col', 'Column', 'label', {}, (p) => input(f, `${p}label`, 'Column name', { max: K.MAX.name, hint: 'For example: Lantern die.' })
-              + input(f, `${p}values`, 'Values by class level', { max: 300, hint: 'The level, a colon and the value, with commas between, for example: 1: d4, 5: d6, 11: d8. Each value lasts until the next.' }))}`,
-          validate({ fields: f }) {
-            const seen = [];
-            for (const n of rowIds(f, 'col')) {
-              const p = `col${n}-`;
-              if (!val(f, `${p}label`) && !val(f, `${p}values`)) continue;
-              if (!slug(val(f, `${p}label`))) return { message: 'Give this column a name.', field: `${p}label` };
-              if (seen.includes(slug(val(f, `${p}label`)))) return { message: 'Two columns have the same name.', field: `${p}label` };
-              seen.push(slug(val(f, `${p}label`)));
-              const bad = badText(f, [`${p}label`, `${p}values`]);
-              if (bad) return bad;
-              const r = parseValues(f[`${p}values`]);
-              if (r.error) return { message: r.error, field: `${p}values` };
-            }
-            return null;
-          },
+            ${columnRows(f, 'class level', 'Lantern die')}`,
+          validate: ({ fields: f }) => columnsError(f),
         },
         {
           title: 'Rules the app applies (optional)',
           rerenderOnChange: onSelect,
           actions: rowActions,
           render: ({ fields: f }) => {
-            const cols = columnsFrom(f).filter(numeric).map((c) => [`column:${c.label}`, `The ${c.label} column`]);
+            const cols = columnUses(f);
             return `
             <p>The app can do these for you. Skip what your class doesn’t have.</p>
             ${group('Fighting style', select(f, 'fsFrom', 'Choose a fighting style from class level', [['', 'None'], ...LEVELS], { narrow: true })
@@ -275,7 +237,7 @@
             <h3>Limited uses</h3>
             <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card. A number of uses that grows can come from a column of the class table.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: '1', count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
-              + select(f, `${p}from`, 'From class level', LEVELS, { narrow: true }) + select(f, `${p}count`, 'How many uses', [...cols, ...USES])
+              + select(f, `${p}from`, 'From class level', LEVELS, { narrow: true }) + select(f, `${p}count`, 'How many uses', [...cols, ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
             ${listRows(f, { from: 1, unit: 'class level' })}`;
           },

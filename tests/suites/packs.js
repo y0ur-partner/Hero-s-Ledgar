@@ -70,10 +70,10 @@ async function subclassForm() {
   ok(location.hash === '#/content' && focusId() === 'page-view-title', 'it opens the page, with focus on its heading: ' + focusId());
   ok(/No packs yet/.test(page()) && document.title.startsWith('Content packs'), 'the page without packs');
   await click('#pack-new-subclass');
-  ok(heading() === 'Step 1 of 4: Name and class' && $('#packName').value === 'My pack', 'the form: ' + heading());
+  ok(heading() === 'Step 1 of 5: Name and class' && $('#packName').value === 'My pack', 'the form: ' + heading());
   await next(); ok(/Choose a class/.test(error()) && focusId() === 'className', 'a class is needed');
   await put('#className', 'Bard');
-  ok(heading() === 'Step 1 of 5: Name and class', 'Bards cast, so there is a Spells step');
+  ok(heading() === 'Step 1 of 6: Name and class', 'Bards cast, so there is a Spells step');
   await next(); ok(/Enter a name/.test(error()) && focusId() === 'entryName', 'a name is needed');
   await put('#entryName', 'college of LORE'); await next(); ok(/already in the free rules/.test(error()), 'an SRD name is taken');
   await put('#entryName', 'College <x>'); await next(); ok(/leave out/.test(error()), 'no < or >');
@@ -87,6 +87,8 @@ async function subclassForm() {
   await click('#feature-add'); ok(focusId() === 'feature4-level' && $('#feature1-name').value === 'Loud Song', 'another feature: focus moves to it, typed text stays');
   await click('#feature4-remove'); ok(!$('#feature4-level') && focusId() === 'feature-add', 'and it can be removed');
   await next();
+  ok(/Subclass table \(optional\)/.test(heading()) && /Bard level/.test(body()), 'the subclass table step: ' + heading());
+  await next();
 
   ok(/Rules the app applies/.test(heading()), heading());
   await click('#prof-armor-medium'); await click('#prof-weapon-martial');
@@ -99,7 +101,7 @@ async function subclassForm() {
   await click('#always-add'); await put('#always1-names', 'bless, Cure Woundz'); await next();
   ok(/“Cure Woundz” isn’t a spell/.test(error()) && focusId() === 'always1-names', 'a misspelled spell: ' + error());
   await put('#always1-names', 'bless, Shield of Faith'); await put('#spellList', 'fireball'); await next();
-  ok(/Step 5 of 5: Review/.test(heading()) && /medium armor and martial weapons; critical hits on 19 to 20 from level 3/.test(body()) && /2 always prepared spells; 1 more spell/.test(body()), 'review: ' + body());
+  ok(/Step 6 of 6: Review/.test(heading()) && /medium armor and martial weapons; critical hits on 19 to 20 from level 3/.test(body()) && /2 always prepared spells; 1 more spell/.test(body()), 'review: ' + body());
   await next();
   const made = K.list()[0];
   ok(status() === 'College of Tests saved in My pack.' && focusId() === 'pack-new-subclass', 'saved: ' + status());
@@ -168,7 +170,7 @@ async function editing() {
   await click(editSub);
   ok(!$('#className') && $('#entryName').value === 'College of Tests', 'Edit: the class is fixed');
   await put('#entryName', 'College of Exams'); await next(); await put('#feature1-text', 'You sing very loudly.');
-  for (let i = 0; i < 4; i++) await next();
+  for (let i = 0; i < 5; i++) await next();
   ok(WASD.raw.identity.subclass === 'College of Exams' && WASD.character.features.some((x) => x.summary === 'You sing very loudly.' && x.source === 'College of Exams 3')
     && WASD.raw.features.some((x) => x.source === 'College of Exams 3') && !WASD.character.identity.classes[0].missing, 'a new name and text reach the character');
   ok(WASD.character.combat.resources.some((x) => x.name === 'Loud Song') && WASD.character.combat.critOn === 19, 'everything else is kept by the form');

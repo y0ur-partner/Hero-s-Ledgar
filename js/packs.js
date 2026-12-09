@@ -13,7 +13,8 @@
  *       fightingStyle: { from: 2, options: ['Archery', 'Dueling'] },
  *       features: { 1: [{ name, summary }] },                          by class level
  *       columns: [{ label: 'Lantern die', values: { 1: 'd4', 5: 'd6' } }],   the class table: a value lasts until the next
- *       resources: [{ name, from, uses | ability | prof | column: 'Flares', recharge }],
+ *       resources: [{ name, from, uses | ability | prof | column: 'Flares', die: 'Lantern die', recharge }],   die: a column to show
+ *                     A column value "Unlimited" makes uses counted from it unlimited from that level.
  *       listPicks: [{ list, count, level }],
  *       casting: CASTING,
  *       multiclass: { needs: [['str', 'dex'], ['wis']], armorProf, weaponProf, tools, skills: 1 } }],
@@ -34,7 +35,8 @@
  *       features: { 3: [{ name, summary }] },                          by class level
  *       armorProf: ['medium'], weaponProf: ['martial'],
  *       critOn: { level: 3, roll: 19 },
- *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true, recharge: 'short' | 'long' }],
+ *       columns: [{ label: 'Superiority dice', values: { 3: 4, 7: 5 } }],   its own table, by class level, like a class's
+ *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true | column, die, recharge: 'short' | 'long' }],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
  *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
@@ -184,7 +186,8 @@
   const namesOf = (v, what, max) => listOf(v, what, max || 20).map((x) => nameOf(x, what));
   /** How many uses a limited use has: { uses }, { ability } or { prof }. */
   const usesOf = (r, n) => (r.prof ? { prof: true } : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
-  /** columns: a class's table columns, whose numbers can be the count ({ column: 'Flares' }). */
+  /** columns: a class's or subclass's table columns, whose numbers can be the count ({ column: 'Flares' }) and whose
+   *  other values can be shown as the die ({ die: 'Lantern die' }). */
   function usesList(v, name, each, columns) {
     const list = listOf(v, `${name}: limited uses`, 20).map((r) => {
       if (!isObject(r)) fail(`${name}: a limited use can’t be read.`);
@@ -192,10 +195,15 @@
       let count;
       if (columns && r.column !== undefined) {
         const col = columns.find((c) => same(c.label, r.column));
-        if (!col) fail(`${n}: the class table has no column called “${String(r.column).slice(0, 40)}”.`);
+        if (!col) fail(`${n}: the table has no column called “${String(r.column).slice(0, 40)}”.`);
         if (!Object.values(col.values).some((x) => /^\d+$/.test(x))) fail(`${n}: the ${col.label} column has no numbers to count uses with.`);
         count = { column: col.label };
       } else count = usesOf(r, n);
+      if (columns && r.die !== undefined && r.die !== null && r.die !== '') {
+        const col = columns.find((c) => same(c.label, r.die));
+        if (!col) fail(`${n}: the table has no column called “${String(r.die).slice(0, 40)}” to show the die from.`);
+        count.die = col.label;
+      }
       return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`) };
     });
     if (list.some((r, i) => list.findIndex((x) => same(x.name, r.name)) !== i)) fail(`${name}: two limited uses have the same name.`);
@@ -239,6 +247,17 @@
       out.push(now);
     }
     return out;
+  };
+  /**
+   * A limited use as js/rules.js reads it. Counted from a column: a table of 20 numbers, where "Unlimited" is null
+   * (no limit, like Rage at 20) and levels before the first value are 0. A die column: the die at each level.
+   */
+  const resourceOf = (r, track, id) => {
+    const out = { ...r, id };
+    if (r.column) { delete out.column; out.table = (track[r.column] || []).map((v) => (typeof v === 'number' ? v : /^unlimited$/i.test(String(v)) ? null : 0)); }
+    if (r.die) { delete out.die; out.dieTable = (track[r.die] || []).map((v) => (v == null ? '' : String(v))); }
+    const most = out.table ? Math.max(0, ...out.table.filter((v) => v !== null)) : out.uses || 0;
+    return most > 6 ? { ...out, pool: true } : out;
   };
   /** Leave out what is empty, so a pack file stays short. */
   const filled = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(isObject(v) && !Object.keys(v).length)));
@@ -308,7 +327,9 @@
     if (armor.length) out.armorProf = armor;
     if (weapons.length) out.weaponProf = weapons;
     if (s.critOn) out.critOn = { level: int(s.critOn.level, from, 20, `${name}: the critical hit level`), roll: int(s.critOn.roll, 18, 19, `${name}: the critical hit roll`) };
-    const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from, from, 20, `${n}: the level`) }));
+    const columns = columnsOf(s.columns, name, 'subclass table');
+    if (columns.length) out.columns = columns;
+    const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from, from, 20, `${n}: the level`) }), columns);
     if (resources.length) out.resources = resources;
     // Spellcasting of its own, for a class that doesn't cast (a pack class is checked when packs are read: rebuild).
     if (s.casting) {
@@ -326,9 +347,9 @@
   }
 
   /** The class table: [{ label, values: { 1: 'd4', 5: 'd6' } }]. A value lasts until the next one. */
-  function columnsOf(v, name) {
-    const list = listOf(v, `${name}: the class table`, 8).map((c) => {
-      if (!isObject(c)) fail(`${name}: a column of the class table can’t be read.`);
+  function columnsOf(v, name, what = 'class table') {
+    const list = listOf(v, `${name}: the ${what}`, 8).map((c) => {
+      if (!isObject(c)) fail(`${name}: a column of the ${what} can’t be read.`);
       const label = nameOf(c.label, `${name}: the name of a column`);
       if (!isObject(c.values)) fail(`${name}: the ${label} column needs values by level.`);
       const values = {};
@@ -749,12 +770,7 @@
         },
         asi: (s.asi || DEFAULT_ASI).slice(), features: s.features || {}, track,
         ...(s.fightingStyle ? { fightingStyle: { from: s.fightingStyle.from, options: s.fightingStyle.options.slice() } } : {}),
-        resources: (s.resources || []).map((r) => {
-          const out = { ...r, id: `class-${key}-${slug(r.name)}` };
-          if (r.column) { delete out.column; out.table = (track[r.column] || []).map((v) => (typeof v === 'number' ? v : 0)); }
-          const most = out.table ? Math.max(...out.table) : out.uses || 0;
-          return most > 6 ? { ...out, pool: true } : out;
-        }),
+        resources: (s.resources || []).map((r) => resourceOf(r, track, `class-${key}-${slug(r.name)}`)),
         choices: listChoices(s),
         ...(castingData(s.casting) ? { casting: castingData(s.casting) } : {}),
         // The stand-in until a pack has a subclass for it (WASD.subclassesFor leaves it out).
@@ -833,12 +849,14 @@
       if ((!srd.none && same(srd.name, s.name)) || other) { clashes.set(s, other ? `the pack ${other.pack}` : SRD); return; }
       const always = {};
       Object.keys(s.alwaysPrepared || {}).forEach((l) => { always[l] = names(s.alwaysPrepared[l]); });
+      const subTrack = Object.fromEntries((s.columns || []).map((c) => [c.label, tableOf(c.values)]));
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
         alwaysPrepared: always, spellList: names(s.spellList), choices: listChoices(s),
         // Its own spellcasting counts only for a class that doesn't cast (WASD.castingOf).
         casting: cd.casting ? null : castingData(s.casting),
-        resources: (s.resources || []).map((r) => ({ ...r, id: `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}` })),
+        track: subTrack,
+        resources: (s.resources || []).map((r) => resourceOf(r, subTrack, `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}`)),
       });
     }));
   }

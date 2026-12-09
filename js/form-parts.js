@@ -5,6 +5,8 @@
  *   rows(...)                                   groups that can be added and removed (features, bonuses)
  *   bonusRows / bonusesFrom / bonusError        bonuses: the modifiers of items and feats (STAT_LABELS in js/rules.js)
  *   USES, usesFrom, usesValue, usesError        limited uses: how many, and back after which rest
+ *   columnRows / columnsError / columnsFrom     a class's or subclass's table: columns of values by level
+ *   columnUses / dieColumns                     limited uses counted from a column, and a die shown from one
  *   listRows, listPicksFrom, addListPicks       choices from an option list (js/lists.js): which list, how many, from which level
  */
 (function (WASD) {
@@ -144,9 +146,9 @@
 
   const USES = [...Array.from({ length: 10 }, (_, i) => [String(i + 1), `${i + 1} ${i ? 'uses' : 'use'}`]),
     ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ['prof', 'Your proficiency bonus']];
-  /** A saved limited use as the value of the "How many uses" list, and back. */
-  const usesValue = (r) => (r.prof ? 'prof' : r.ability || String(r.uses));
-  const usesFrom = (v) => (v === 'prof' ? { prof: true } : /^\d+$/.test(v) ? { uses: Number(v) } : { ability: v });
+  /** A saved limited use as the value of the "How many uses" list, and back. "column:Ki" counts from a table column. */
+  const usesValue = (r) => (r.column ? `column:${r.column}` : r.prof ? 'prof' : r.ability || String(r.uses));
+  const usesFrom = (v) => (/^column:/.test(v) ? { column: v.slice(7) } : v === 'prof' ? { prof: true } : /^\d+$/.test(v) ? { uses: Number(v) } : { ability: v });
   function usesError(f) {
     const seen = [];
     for (const n of rowIds(f, 'uses')) {
@@ -157,6 +159,55 @@
     }
     return badText(f, rowIds(f, 'uses').map((n) => `uses${n}-name`));
   }
+
+  // ---------- Table columns ----------
+
+  /** "1: d4, 5: d6" -> { values: { 1: 'd4', 5: 'd6' } }, or { error } in plain words. */
+  function parseValues(s) {
+    const out = {};
+    const parts = String(s || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) return { error: 'Enter at least one level and its value, for example 1: d4.' };
+    for (const part of parts) {
+      const m = part.match(/^(?:level\s+)?(\d{1,2})\s*[:=]\s*(.+)$/i);
+      if (!m) return { error: `“${part}” should look like 5: d6, the level, a colon, then the value.` };
+      const l = Number(m[1]);
+      const v = m[2].trim();
+      if (l < 1 || l > 20) return { error: `${l} isn’t a level from 1 to 20.` };
+      if (out[l] !== undefined) return { error: `Level ${l} is in the list twice.` };
+      if (v.length > 12) return { error: `“${v}” is too long. A value can have 12 characters at most.` };
+      out[l] = v;
+    }
+    return { values: out };
+  }
+  const valuesText = (values) => Object.keys(values).map(Number).sort((a, b) => a - b).map((l) => `${l}: ${values[l]}`).join(', ');
+  /** The columns typed so far that parse, as { label, values }. */
+  const columnsFrom = (f) => filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values })).filter((c) => c.values);
+  const numericColumn = (c) => Object.values(c.values).some((x) => /^\d+$/.test(x));
+  /** The column groups. unit: 'class level' or 'Fighter level'. */
+  const columnRows = (f, unit, example) => rows(f, 'col', 'Column', 'label', {}, (p) => input(f, `${p}label`, 'Column name', { max: MAX.name, hint: `For example: ${example}.` })
+    + input(f, `${p}values`, `Values by ${unit}`, { max: 300, hint: 'The level, a colon and the value, with commas between, for example: 3: d8, 10: d10. Each value lasts until the next. For a number of uses with no limit from some level, write Unlimited.' }));
+  function columnsError(f) {
+    const seen = [];
+    for (const n of rowIds(f, 'col')) {
+      const p = `col${n}-`;
+      if (!val(f, `${p}label`) && !val(f, `${p}values`)) continue;
+      if (!slug(val(f, `${p}label`))) return { message: 'Give this column a name.', field: `${p}label` };
+      if (seen.includes(slug(val(f, `${p}label`)))) return { message: 'Two columns have the same name.', field: `${p}label` };
+      seen.push(slug(val(f, `${p}label`)));
+      const bad = badText(f, [`${p}label`, `${p}values`]);
+      if (bad) return bad;
+      const r = parseValues(f[`${p}values`]);
+      if (r.error) return { message: r.error, field: `${p}values` };
+    }
+    return null;
+  }
+  /** "How many uses" options from the columns with numbers, and "Show a die from" options from the others. */
+  const columnUses = (f) => columnsFrom(f).filter(numericColumn).map((c) => [`column:${c.label}`, `The ${c.label} column`]);
+  const dieColumns = (f) => columnsFrom(f).filter((c) => !numericColumn(c)).map((c) => [c.label, `The ${c.label} column`]);
+  /** The die select of a limited use, when there is a column to show it from. */
+  const dieField = (f, p) => (dieColumns(f).length ? select(f, `${p}die`, 'Show a die from (optional)', [['', 'No die'], ...dieColumns(f)], { hint: 'The counter shows the die at your level, like a die you roll when you spend a use.' }) : '');
+  /** A limited use's count and die from the form. */
+  const usesCountFrom = (f, p) => ({ ...usesFrom(f[`${p}count`]), ...(f[`${p}die`] && dieColumns(f).some(([l]) => l === f[`${p}die`]) ? { die: f[`${p}die`] } : {}) });
 
   // ---------- Choices from an option list ----------
 
@@ -174,5 +225,5 @@
   /** In words: "2 choices from Metamagic", "3 choices from Maneuvers from level 3". */
   const listPickText = (list, lo) => (list || []).map((x) => `${x.count} ${x.count === 1 ? 'choice' : 'choices'} from ${x.list}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
 
-  WASD.formParts = { listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError };
+  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError };
 })(window.WASD);

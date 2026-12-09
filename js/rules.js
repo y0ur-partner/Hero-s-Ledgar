@@ -750,7 +750,8 @@
       const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item,
         shortRegain: d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
-        note: d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
+        note: d.dieTable ? (d.dieTable[lv - 1] ? `Your die: ${d.dieTable[lv - 1]}.` : '')
+          : d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
       // Channel Divinity from two classes (Cleric and Paladin) is one pool: the uses don't add up, the higher count is yours.
       .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i))))
@@ -782,8 +783,9 @@
     const ds = raw.combat.deathSaves || {};
 
     // Class table numbers at this level (e.g. Rages 3, Ki points 5), and the subclass's critical range.
-    const classTrack = classes.flatMap((c) => Object.keys((c.cd && c.cd.track) || {})
-      .map((label) => ({ label, value: c.cd.track[label][c.level - 1], cls: c.name })).filter((t) => t.value !== undefined));
+    // A pack subclass can have a table of its own (superiority dice); it is listed with its class's.
+    const classTrack = classes.flatMap((c) => [(c.cd && c.cd.track) || {}, (c.sub && c.sub.track) || {}]
+      .flatMap((t) => Object.keys(t).map((label) => ({ label, value: t[label][c.level - 1], cls: c.name })))).filter((t) => t.value !== undefined);
     // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
     const critOn = classes.flatMap((c) => [].concat((c.sub && c.sub.critOn) || []).filter((x) => started(c, x))).reduce((m, x) => Math.min(m, x.roll), 20);
 

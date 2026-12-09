@@ -180,11 +180,11 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
       await click('#pack-new-subclass'); await click('#wizard-next'); await audit(S('pack-subclass-1-error'));
       await put('#className', 'Cleric'); await put('#entryName', 'Domain of Audits'); await click('#wizard-next'); await audit(S('pack-subclass-features'));
-      await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#crit', '19'); await audit(S('pack-subclass-rules'));
+      await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#col-add'); await put('#col1-label', 'Scan dice'); await put('#col1-values', '1: 2, 6: 3'); await click('#col-add'); await put('#col2-label', 'Scan die'); await put('#col2-values', '1: d6, 6: d8'); await audit(S('pack-subclass-table')); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-count', 'column:Scan dice'); await put('#uses1-die', 'Scan die'); await put('#uses1-name', 'Scan'); await put('#crit', '19'); await audit(S('pack-subclass-rules'));
       await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
       // A subclass that brings spellcasting to a class that doesn't cast.
       await click('#pack-new-subclass'); await put('#className', 'Rogue'); await put('#entryName', 'Audit Trickster'); await click('#wizard-next');
-      await put('#feature1-name', 'Trick'); await put('#feature1-text', 'You trick.'); await click('#wizard-next'); await click('#wizard-next');
+      await put('#feature1-name', 'Trick'); await put('#feature1-text', 'You trick.'); await click('#wizard-next'); await click('#wizard-next'); await click('#wizard-next');
       await put('#castType', 'third'); await click('#castList-wizard'); await audit(S('pack-subclass-casting')); await put('#castAbility', 'int'); await click('#wizard-next'); await click('#wizard-next');
       await audit(S('pack-subclass-casting-review')); await click('#wizard-cancel');
       await click('#pack-new-spell'); await audit(S('pack-spell-1')); await put('#entryName', 'Audit Ray'); await click('#for-cleric'); await click('#wizard-next'); await put('#range', 'Self'); await put('#spellText', 'A ray.'); await audit(S('pack-spell-2'));
