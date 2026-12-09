@@ -44,13 +44,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         out.push((one && fits() && doc.getElementById('feature1-text') ? 'PASS' : 'FAIL') + ' the subclass form fits at ' + w + 'px');
         doc.getElementById('wizard-cancel').click(); await wait(100);
         // The other forms: every step that has fields, and an item with every button on the Equipment card below.
-        WASD.packs.change((p) => { p[0].feats = [{ name: 'Extraordinarilylongunbrokennameoffeats', summary: 'x', modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'initiative', value: 5 }] }]; p[0].backgrounds = [{ name: 'B', skills: ['Arcana', 'Sleight of Hand'] }]; p[0].items = [{ name: 'Rod of the Extraordinarilylongunbrokenname', kind: 'accessory', attunement: true }]; });
+        WASD.packs.change((p) => { p[0].feats = [{ name: 'Extraordinarilylongunbrokennameoffeats', summary: 'x', modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'initiative', value: 5 }] }]; p[0].backgrounds = [{ name: 'B', skills: ['Arcana', 'Sleight of Hand'] }]; p[0].items = [{ name: 'Rod of the Extraordinarilylongunbrokenname', kind: 'accessory', attunement: true }];
+          p[0].races = [{ name: 'Extraordinarilylongunbrokenraceofpeople', speed: 30, bonuses: { str: 2 }, abilityPicks: { count: 2, by: 1, others: true }, features: [{ name: 'Extraordinarilylongunbrokentraitname', summary: 'x' }],
+            unarmored: { base: 13, dex: true }, modifiers: [{ stat: 'initiative', value: 1 }], resources: [{ name: 'Burst', from: 3, uses: 1, recharge: 'short' }], cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, pick: { cantrips: 1 }, cantripClass: 'Wizard', spellAbility: 'int' }];
+          p[0].subraces = [{ race: 'Extraordinarilylongunbrokenraceofpeople', name: 'Extraordinarilylongunbrokensubrace', bonuses: { con: 1 } }];
+          p[0].lists = [{ name: 'Extraordinarilylongunbrokenlistname', options: [{ name: 'Extraordinarilylongunbrokenoptionname', summary: 'x' }, { name: 'B' }] }];
+          p[0].feats[0].listPicks = [{ list: 'Extraordinarilylongunbrokenlistname', count: 2 }]; });
         const wide = [];
-        for (const kind of ['feats', 'backgrounds', 'items']) {
+        for (const kind of ['feats', 'backgrounds', 'items', 'races', 'subraces', 'lists']) {
           doc.querySelector(`[data-action="pack-edit"][data-kind="${kind}"]`).click(); await wait(80);
-          for (let i = 0; i < 6 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
+          for (let i = 0; i < 8 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
         }
-        out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background and item forms fit at ' + w + 'px ' + wide.join(' ; '));
+        out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background, item, race, subrace and option list forms fit at ' + w + 'px ' + wide.join(' ; '));
       }
       if (!firstrun && r === '#/card/equipment') {
         const { WASD } = f.contentWindow;

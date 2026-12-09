@@ -1,7 +1,7 @@
 /*
  * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and delete the
- * player's own subclasses, spells, feats, backgrounds and items. The data is in js/packs.js, the dialogs in
- * js/pack-forms.js, js/feats.js and js/items.js.
+ * player's own subclasses, spells, feats, backgrounds, items, races, subraces and option lists. The data is in
+ * js/packs.js, the dialogs in js/pack-forms.js, js/feats.js, js/items.js, js/races.js and js/lists.js.
  */
 (function (WASD) {
   'use strict';
@@ -14,7 +14,7 @@
   const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const countText = (p) => K.KIND_NAMES.filter((k) => p[k].length).map((k) => many(p[k].length, K.KINDS[k].one, K.KINDS[k].many)).join(', ') || 'Empty';
   const packOf = (el) => K.list().find((p) => p.id === el.dataset.pack);
-  const keyOf = (kind, s) => (kind === 'subclasses' ? `${slug(s.class)}-${slug(s.name)}` : slug(s.name));
+  const keyOf = (kind, s) => (kind === 'subclasses' ? `${slug(s.class)}-${slug(s.name)}` : kind === 'subraces' ? `${slug(s.race)}-${slug(s.name)}` : slug(s.name));
   const entryOf = (el) => { const p = packOf(el); return p && p[el.dataset.kind].find((s) => keyOf(el.dataset.kind, s) === el.dataset.entry); };
   /** Does a character use an entry? Items aren't here: a character has its own copy, which stays. */
   const USES = {
@@ -22,13 +22,18 @@
     spells: (ch, s) => ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name),
     feats: (ch, s) => ch.feats.some((x) => x.name === s.name),
     backgrounds: (ch, s) => ch.identity.background === s.name,
+    races: (ch, s) => ch.identity.race === s.name,
+    subraces: (ch, s) => K.same(ch.identity.race, s.race) && ch.identity.subrace === s.name,
+    lists: (ch, s) => ch.choices.some((g) => g.id === K.listGroup(s.name) && g.picks.length),
   };
   const usersOf = (kind, s) => (K.clashOf(s) || !USES[kind] ? [] : WASD.charactersWith((ch) => USES[kind](ch, s)));
   const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
   const usedBy = (list) => (list.length ? `${WASD.listNames(list)} ${list.length === 1 ? 'uses' : 'use'} it.` : '');
 
-  /** The dialog for a kind of entry: F.subclass, F.spell, F.feat, F.background or F.item. */
-  const formOf = (kind) => F[K.KINDS[kind].one];
+  /** The dialog for a kind of entry: F.subclass, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
+  const formOf = (kind) => (kind === 'lists' ? F.list : F[K.KINDS[kind].one]);
+  const idOf = (kind) => K.KINDS[kind].one.replace(/ /g, '-'); // 'option list' -> 'option-list'
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   WASD.actions['pack-add'] = (el) => formOf(el.dataset.kind)({ opener: el });
   WASD.actions['pack-edit'] = (el) => {
     const entry = entryOf(el);
@@ -158,6 +163,9 @@
     feats: (s) => { const what = WASD.featUI.applied(s); return what.length ? `The app adds: ${what.join('; ')}` : 'Text only'; },
     backgrounds: (s) => [(s.skills || []).length ? `Skills: ${WASD.listNames(s.skills)}` : '', s.feature ? `Feature: ${s.feature.name}` : ''].filter(Boolean).join(' · ') || 'Text only',
     items: (s) => WASD.items.describe(s),
+    races: (s) => WASD.raceUI.describe(s),
+    subraces: (s) => `${s.race} subrace · ${WASD.raceUI.describe(s)}`,
+    lists: (s) => `${many(s.options.length, 'option')}: ${s.options.map((o) => o.name).join(', ')}`,
   };
   function entryRow(p, kind, s) {
     const key = keyOf(kind, s);
@@ -165,12 +173,16 @@
     const id = `${esc(p.id)}-${kind}-${esc(key)}`;
     const about = ABOUT[kind](s);
     const clash = p.on && K.clashOf(s);
-    const lost = p.on && ['subclasses', 'feats'].includes(kind) ? K.missingSpells(s) : [];
+    const noRace = p.on && kind === 'subraces' && K.raceMissing(s);
+    const lost = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
+    const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : [];
     return `
       <li class="item-row pack-entry">
         <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>
           ${clash ? `<br>${WASD.icon('warning')} Not used: this name is already in ${esc(clash)}.` : ''}
-          ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}</span>
+          ${noRace ? `<br>${WASD.icon('warning')} Not used: there is no race called ${esc(noRace)} in the free rules or a pack that is on.` : ''}
+          ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}
+          ${noList.length ? `<br>${WASD.icon('warning')} ${noList.length === 1 ? 'List' : 'Lists'} not found: ${esc(noList.join(', '))}. Add ${noList.length === 1 ? 'it' : 'them'} to a pack that is on.` : ''}</span>
         <span class="item-row__buttons">
           <button type="button" class="btn btn--small" id="edit-${id}" data-action="pack-edit" ${data} aria-label="Edit ${esc(s.name)}" aria-haspopup="dialog">Edit</button>
           <button type="button" class="btn btn--small" id="remove-${id}" data-action="pack-remove" ${data} aria-label="Delete ${esc(s.name)}" aria-haspopup="dialog">Delete</button>
@@ -181,7 +193,7 @@
     const id = esc(p.id);
     const btn = (action, label, more) => `<button type="button" class="btn btn--small" id="${action}-${id}" data-action="${action}" data-pack="${id}" aria-label="${esc(`${label}: ${p.name}`)}"${more || ''}>${label}</button>`;
     const dialog = ' aria-haspopup="dialog"';
-    const list = (kind) => (p[kind].length ? `<h4>${kind.charAt(0).toUpperCase() + kind.slice(1)}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
+    const list = (kind) => (p[kind].length ? `<h4>${cap(K.KINDS[kind].many)}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
     return `
       <section class="pack" aria-labelledby="pack-${id}">
         <h3 id="pack-${id}">${esc(p.name)}</h3>
@@ -201,10 +213,10 @@
     render() {
       const packs = K.list();
       return `
-        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses, spells, feats, backgrounds and items from a book you own, or your own homebrew.
+        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses, spells, feats, backgrounds, items, races, subraces and option lists from a book you own, or your own homebrew.
           They are saved in this browser only. Nothing is sent anywhere.</p>
         <div class="button-row">
-          ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${K.KINDS[k].one}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${k === 'items' ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
+          ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${idOf(k)}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${/^[aeiou]/.test(K.KINDS[k].one) ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
         </div>
         <h2>Your packs</h2>
         ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. The first thing you add makes one.</p>'}

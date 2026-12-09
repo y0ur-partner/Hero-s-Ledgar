@@ -14,7 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError } = WASD.formParts;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
@@ -43,6 +43,7 @@
       ...pickText(s),
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
+      ...listPickText(s.listPicks),
     ].filter(Boolean);
   }
   function backgroundText(s) {
@@ -161,7 +162,7 @@
   const picksFrom = (f, keys) => Object.fromEntries(keys.filter((k) => Number(f[`pick-${k}`])).map((k) => [k, Number(f[`pick-${k}`])]));
   const pickFields = (s) => Object.fromEntries(Object.keys((s && s.pick) || {}).map((k) => [`pick-${k}`, String(s.pick[k])]));
   const open = ({ kind, one, entry, opener, initial, steps, from, review }) => WASD.wizard.open({
-    title: entry ? `Edit ${entry.name}` : `Add a ${one}`,
+    title: entry ? `Edit ${entry.name}` : `Add ${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`,
     finishLabel: `Save ${one}`,
     opener,
     initial,
@@ -196,6 +197,7 @@
     (s.saves || []).forEach((x) => { f[`prof-save-${x}`] = true; });
     addBonuses(f, s.modifiers);
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge }));
+    addListPicks(f, s.listPicks);
     return f;
   }
   const KEYS = ABILITIES.map((a) => a.key);
@@ -212,6 +214,7 @@
       pick: picksFrom(f, ['skills', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
+      listPicks: listPicksFrom(f, false),
     };
   };
   F.feat = ({ opener, entry }) => open({
@@ -262,7 +265,8 @@
           ${input(f, 'toolNames', 'These tools', { max: 400, hint: 'Names with commas between them.' })}
           ${input(f, 'languageNames', 'These languages', { max: 400, hint: 'Names with commas between them.' })}
           ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }) + select(f, 'pick-expertise', 'Skills for expertise (double proficiency)', COUNTS(4), { narrow: true })
-            + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }))}`,
+            + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }))}
+          ${listRows(f)}`,
         validate: ({ fields: f }) => badText(f, ['toolNames', 'languageNames']),
       },
       {
@@ -388,4 +392,6 @@
   });
 
   WASD.featUI = { picker, check, section, applied, backgroundText };
+  // For the other pack forms (js/races.js).
+  F.entryForm = { open, boxes, boxed, COUNTS, picksFrom, pickFields, pair, PICK_WORDS };
 })(window.WASD);

@@ -908,14 +908,26 @@ WASD.raceData = {
   },
 };
 
+/** A race's data by name, or null (also for names like "constructor"). Content packs add races (js/packs.js). */
+WASD.raceDef = (name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(WASD.raceData, name) ? WASD.raceData[name] : null);
+
 /**
  * Old saves stored the subrace as the race ("High Elf"). Split it back into
  * { race: 'Elf', subrace: 'High Elf' }. A plain race comes back unchanged.
  */
 WASD.splitRace = function (race, subrace) {
-  if (WASD.raceData[race]) return { race, subrace: subrace || '' };
+  if (WASD.raceDef(race)) return { race, subrace: subrace || '' };
   const key = Object.keys(WASD.raceData).find((k) => WASD.raceData[k].subraces.some((s) => s.name === race));
   return key ? { race: key, subrace: race } : { race, subrace: subrace || '' };
+};
+
+/**
+ * What the player picks for a race on the Race step of New character:
+ * { abilities: { count, value, exclude } | null, skills: 0 }. Half-Elf: two abilities +1 (not Charisma) and two skills.
+ */
+WASD.racePicks = function (name) {
+  const r = WASD.raceDef(name);
+  return { abilities: (r && r.abilityPicks) || null, skills: (r && r.skillPicks) || 0 };
 };
 
 /**
@@ -931,7 +943,7 @@ WASD.splitRace = function (race, subrace) {
 WASD.raceInfo = function (name, opts) {
   const o = opts || {};
   const split = WASD.splitRace(name, o.subrace);
-  const r = WASD.raceData[split.race];
+  const r = WASD.raceDef(split.race);
   if (!r) return null;
   const sub = r.subraces.find((s) => s.name === split.subrace) || r.subraces[0] || null;
 
@@ -943,10 +955,10 @@ WASD.raceInfo = function (name, opts) {
   };
   Object.keys(r.bonuses).forEach((k) => addBonus(split.race, k, r.bonuses[k]));
   if (sub) Object.keys(sub.bonuses).forEach((k) => addBonus(sub.name, k, sub.bonuses[k]));
-  if (r.abilityPicks) (o.abilityPicks || []).filter(Boolean).forEach((k) => addBonus(split.race, k, r.abilityPicks.value));
+  if (r.abilityPicks) (o.abilityPicks || []).filter(Boolean).slice(0, r.abilityPicks.count || 2).forEach((k) => addBonus(split.race, k, r.abilityPicks.value));
 
-  const skills = { ...(r.skills || {}) };
-  if (r.skillPicks) (o.skillPicks || []).filter(Boolean).forEach((s) => { skills[s] = 'proficient'; });
+  const skills = { ...(r.skills || {}), ...((sub && sub.skills) || {}) };
+  if (r.skillPicks) (o.skillPicks || []).filter(Boolean).slice(0, r.skillPicks).forEach((s) => { skills[s] = 'proficient'; });
 
   const features = r.features.map((x) => ({ ...x, source: split.race }));
   let breath = null;
@@ -970,7 +982,7 @@ WASD.raceInfo = function (name, opts) {
     label: sub ? sub.name : split.race,
     bonuses,
     bonusParts,
-    speed: r.speed,
+    speed: (sub && sub.speed) || r.speed, // a subrace can change it (a pack's, like a fast elf)
     skills,
     hpPerLevel: (sub && sub.hpPerLevel) || 0,
     blurb: r.blurb,

@@ -20,7 +20,7 @@
   const PROFS = [['armor', 'light', 'Light armor'], ['armor', 'medium', 'Medium armor'], ['armor', 'heavy', 'Heavy armor'], ['armor', 'shield', 'Shields'],
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
-  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError } = WASD.formParts;
+  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
 
@@ -56,7 +56,14 @@
         lastPack = p.id;
       }
       packName = p.name;
-      // A spell's new name is followed in the subclasses and feats that list it.
+      // A list's new name is followed by what lets you choose from it.
+      if (kind === 'lists' && was && was.name !== value.name) {
+        packs.flatMap((x) => [...(x.subclasses || []), ...(x.feats || []), ...(x.races || []), ...(x.subraces || [])])
+          .forEach((s) => (s.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
+      }
+      // A race's new name is followed by the subraces that belong to it.
+      if (kind === 'races' && was && was.name !== value.name) packs.flatMap((x) => x.subraces || []).forEach((s) => { if (K.same(s.race, was.name)) s.race = value.name; });
+      // A spell's new name is followed in the subclasses, feats and races that list it.
       if (kind === 'spells' && was && was.name !== value.name) {
         const swap = (n) => (K.same(n, was.name) ? value.name : n);
         packs.flatMap((x) => x.feats || []).forEach((s) => { if (s.spells) s.spells = s.spells.map(swap); });
@@ -64,11 +71,15 @@
           if (s.spellList) s.spellList = s.spellList.map(swap);
           Object.keys(s.alwaysPrepared || {}).forEach((l) => { s.alwaysPrepared[l] = s.alwaysPrepared[l].map(swap); });
         });
+        packs.flatMap((x) => [...(x.races || []), ...(x.subraces || [])]).forEach((s) => {
+          if (s.cantrips) s.cantrips = s.cantrips.map(swap);
+          Object.keys(s.spellsAt || {}).forEach((l) => { s.spellsAt[l] = s.spellsAt[l].map(swap); });
+        });
       }
     });
     if (!done) return '';
     if (was && was.used && was.name !== value.name) {
-      WASD.renameContent(kind, was.name, value.name, value.class);
+      WASD.renameContent(kind, was.name, value.name, value.class || value.race);
       WASD.rederive();
     }
     return packName;
@@ -90,6 +101,7 @@
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), rest: r.recharge }));
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
+    addListPicks(f, s.listPicks);
     return f;
   }
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
@@ -98,7 +110,7 @@
     const lo = WASD.classData[f.className].subclass.level;
     const typed = rowIds(f, 'feature').some((n) => val(f, `feature${n}-name`) || val(f, `feature${n}-text`));
     if (!typed) { f.feature = []; usualLevels(f.className).forEach((l) => addRow(f, 'feature', { level: String(l) })); }
-    ['feature', 'always'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
+    ['feature', 'always', 'lp'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
     rowIds(f, 'uses').forEach((n) => { if (Number(f[`uses${n}-from`]) < lo) f[`uses${n}-from`] = String(lo); });
     if (!rowIds(f, 'always').some((n) => val(f, `always${n}-names`))) {
       f.always = [];
@@ -122,6 +134,7 @@
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
       alwaysPrepared: always,
       spellList: casts ? realNames(f.spellList) : [],
+      listPicks: listPicksFrom(f, true),
     };
   }
   /** What the app applies by itself for a subclass, in words. */
@@ -134,6 +147,7 @@
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
+      ...listPickText(s.listPicks, (WASD.classData[s.class].subclass || {}).level),
     ].filter(Boolean);
   }
 
@@ -198,7 +212,8 @@
             <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', USES)
-              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}`,
+              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
+            ${listRows(f, { from: lo(f), unit: `${f.className} level` })}`,
           validate: ({ fields: f }) => usesError(f),
         },
         {
@@ -430,6 +445,7 @@
     ...ch.identity.classes.filter((c) => c.missing).map((c) => [c.subclass, 'The features you already had are still listed.']),
     ...ch.feats.filter((x) => x.missing).map((x) => [x.name, 'Its text is still listed on the Feats tab.']),
     ...(ch.identity.backgroundMissing ? [[ch.identity.background, 'Its skills and feature are missing until then.']] : []),
+    ...(ch.identity.raceMissing ? [[ch.identity.raceMissing, 'Its ability scores, speed and traits stay as they were saved; its other rules are missing until then.']] : []),
   ].map(([name, rest]) => `
       <p class="callout">${WASD.icon('warning')} <strong>${esc(name)}</strong> isn’t in a content pack that is on, so the app can’t apply it. ${rest}
         Turn the pack on or import it on the <a href="#/content">Content packs page</a>.</p>`).join('');

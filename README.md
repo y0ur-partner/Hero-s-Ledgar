@@ -40,8 +40,8 @@ reorder cards. The visual order is also the screen-reader reading order.
   armor with their own numbers.
 - **Features:** class, subclass and race features, Fighting Style, and every class choice
   (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
-- **Content packs:** add your own subclasses, spells, feats, backgrounds and items with forms, and export or
-  import them as files.
+- **Content packs:** add your own subclasses, spells, feats, backgrounds, items, races, subraces and option lists
+  with forms, and export or import them as files.
 
 **For every player**
 - Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `ACCESSIBILITY.md`).
@@ -97,11 +97,13 @@ js/
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
   data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
-  packs.js                   Content packs: the player's own subclasses, spells, feats, backgrounds and items, checked and saved
+  packs.js                   Content packs: the player's own subclasses, spells, feats, backgrounds, items, races and lists, checked and saved
   form-parts.js              Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
   pack-forms.js              The subclass and spell forms, choosing a subclass, Change subclass
   feats.js                   Feats (the list in Level Up, the Feats tab, Add a feat) and the feat and background forms
   items.js                   Add an item, Edit an item, and the item form: magic items and items with their own numbers
+  races.js                   The race and subrace forms for content packs
+  lists.js                   The option list form for content packs (lists of choices, like maneuvers)
   pack-page.js               Content packs page (#/content): on/off, export, import, delete
   data/changelog.js          "What's new" entries for the Help page
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)

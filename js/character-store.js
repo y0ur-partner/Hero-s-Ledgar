@@ -125,7 +125,7 @@
   };
   WASD.charactersWith = (test) => roster.characters.filter((c) => test(WASD.rules.derive(c.raw))).map((c) => c.raw.identity.name);
 
-  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className), 'spells', 'feats' or 'backgrounds'. */
+  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className), 'spells', 'feats', 'backgrounds', 'races', 'subraces' (of the race in className) or 'lists'. */
   WASD.renameContent = function (kind, from, to, className) {
     roster.characters.flatMap((c) => [c.raw, ...c.history.map((h) => h.raw)]).forEach((raw) => {
       if (kind === 'subclasses') {
@@ -138,6 +138,15 @@
       }
       if (kind === 'feats') { (raw.feats || []).forEach((x) => { if (x.name === from) x.name = to; }); return; }
       if (kind === 'backgrounds') { if (raw.identity.background === from) raw.identity.background = to; return; }
+      // A race's traits are saved with its name as their source.
+      const retrait = (was, now) => raw.features.forEach((x) => { if (x.source === was) x.source = now; });
+      if (kind === 'lists') {
+        const [a, b] = [from, to].map((n) => `list-${WASD.slug(n)}`);
+        if (raw.choices && raw.choices[a] && a !== b) { raw.choices[b] = raw.choices[a]; delete raw.choices[a]; }
+        return;
+      }
+      if (kind === 'races') { if (raw.identity.race === from) { raw.identity.race = to; retrait(from, to); } return; }
+      if (kind === 'subraces') { if (WASD.packs.same(raw.identity.race, className) && raw.identity.subrace === from) { raw.identity.subrace = to; retrait(from, to); } return; }
       const sc = raw.spellcasting || {};
       (sc.spells || []).forEach((x) => { if (x.name === from) x.name = to; });
       if (sc.concentrating === from) sc.concentrating = to;

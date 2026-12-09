@@ -71,6 +71,11 @@
       ],
     },
     invocations: { name: 'Eldritch Invocations', type: 'option', options: INVOCATIONS },
+    // A fighting style from a feat, race or pack subclass ("Fighting Style" list in js/packs.js). One a class already has can't be picked.
+    extraFightingStyle: {
+      name: 'Fighting Style (extra)', type: 'option', taken: 'fightingStyles',
+      options: Object.keys(WASD.FIGHTING_STYLES).map((n) => opt(WASD.slug(n), n, WASD.FIGHTING_STYLES[n].summary)),
+    },
     tomeCantrips: { name: 'Book of Shadows cantrips', type: 'spell', anyClass: true, maxLevel: 0, requires: { group: 'pactBoon', pick: 'tome' }, source: 'Pact of the Tome' },
     loreSkills: { name: 'Bonus Proficiencies (College of Lore)', type: 'skill' },
     // One skill for a class taken later (js/data/multiclass.js). `from`: that class's skill list, or any skill.
@@ -124,7 +129,7 @@
       summary: 'Your circle spells: always prepared, not counted against the spells you prepare (added for you at 3rd, 5th, 7th and 9th level).',
       options: ['Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'].map((n) => opt(n.toLowerCase(), n, '')),
     },
-    extraLanguage: { name: 'Extra language', type: 'language', summary: 'One extra language of your choice (race).' },
+    extraLanguage: { name: 'Extra language', type: 'language', summary: 'Extra languages of your choice, from your race.' },
     backgroundLanguages: { name: 'Background languages', type: 'language', summary: 'Languages of your choice from your background.' },
     // Other backgrounds (content packs) can also let you pick tools. Feats: anything you like; the app can't check more than the kind.
     backgroundArtisan: { name: 'Artisan’s tools (background)', type: 'tool', pool: () => WASD.TOOLS.artisan, summary: 'Artisan’s tools of your choice from your background.' },
@@ -138,6 +143,7 @@
     featSpells: { name: '1st-level spells (feat)', type: 'spell', anyClass: true, exactLevel: 1, feat: true, innate: true, source: 'Feat' },
     bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with musical instruments of your choice.' },
     monkTool: { name: 'Artisan’s tools or instrument (Monk)', type: 'tool', pool: () => WASD.TOOLS.artisan.concat(WASD.TOOLS.instruments), summary: 'Proficiency with one type of artisan’s tools or one musical instrument.' },
+    raceTools: { name: 'Tools (race)', type: 'tool', pool: () => Object.values(WASD.TOOLS).flat(), summary: 'Tools of your choice, from your race.' },
     dwarfTools: { name: 'Artisan’s tools (Dwarf)', type: 'tool', pool: () => ['Smith’s tools', 'Brewer’s supplies', 'Mason’s tools'], summary: 'Tool Proficiency: smith’s tools, brewer’s supplies or mason’s tools.' },
     huntersMultiattack: {
       name: 'Multiattack (Hunter)', type: 'option',
@@ -163,14 +169,16 @@
     signatureSpells: { name: 'Signature Spells', type: 'spell', className: 'Wizard', exactLevel: 3, fromKnown: true, mark: 'signature', source: 'Signature Spells' },
     druidCantrip: { name: 'Bonus Cantrip (Circle of the Land)', type: 'spell', className: 'Druid', maxLevel: 0, source: 'Bonus Cantrip' },
     highElfCantrip: { name: 'High Elf cantrip', type: 'spell', className: 'Wizard', maxLevel: 0, source: 'High Elf', ability: 'int' },
+    // A race or subrace from a content pack: the class list, ability and name come from the race (groupDefs in js/rules.js).
+    raceCantrips: { name: 'Cantrips (race)', type: 'spell', anyClass: true, maxLevel: 0, source: 'Race' },
     magicalSecrets: { name: 'Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, counted: true, source: 'Magical Secrets' },
     loreSecrets: { name: 'Additional Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, source: 'Additional Magical Secrets' },
   };
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
-  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'featTools',
+  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'raceTools', 'featTools',
     'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
-    'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip',
+    'extraFightingStyle', 'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip', 'raceCantrips',
     'featCantrips', 'featSpells', 'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
   /* Circle of the Land spells by druid level (SRD 5.1). */
@@ -199,7 +207,8 @@
   /**
    * Work out every choice this character has at its level, from the raw save.
    *   ctx: { level, classes: [{ name, level, first, cd, sub }], raceDef, raceSub, maxSpellOf(class),
-   *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots } }
+   *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots },
+   *          groupDefs: { group id: fields that replace the group's own } }
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
    *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
    *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
@@ -234,7 +243,8 @@
 
     WASD.CHOICE_ORDER.forEach((id) => {
       const allowed = allowedOf[id] || 0;
-      const def = WASD.CHOICE_GROUPS[id];
+      // ctx.groupDefs fills in what depends on the character (a pack race's cantrip list and ability).
+      const def = WASD.CHOICE_GROUPS[id] && { ...WASD.CHOICE_GROUPS[id], ...((ctx.groupDefs || {})[id] || {}) };
       if (!allowed || !def) return;
       if (def.requires && !(out.picked[def.requires.group] || []).includes(def.requires.pick)) return;
       const owner = ownerOf[id] || null;
@@ -249,6 +259,7 @@
           if (o.level && ownLevel < o.level) why = `Needs warlock level ${o.level}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} cantrip`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
+          else if (def.taken && (ctx[def.taken] || []).includes(o.name)) why = 'Already known';
           return { id: o.id, name: o.name, summary: o.summary || '', why };
         });
       } else if (def.type === 'language') {

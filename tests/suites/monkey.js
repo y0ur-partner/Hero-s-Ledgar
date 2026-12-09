@@ -33,14 +33,22 @@ function addPack() {
         const l = WASD.classData[c].subclass.level;
         return { class: c, name: `${c} of Chaos`, features: { [l]: [{ name: 'Chaos', summary: 'x' }], 20: [{ name: 'More chaos', summary: 'x' }] }, armorProf: ['heavy'], critOn: { level: l, roll: 18 },
           resources: [{ name: 'Chaos', from: l, prof: true, recharge: 'short' }, { name: 'Charm', from: l, ability: 'cha', recharge: 'long' }],
+          listPicks: [{ list: 'Chaos Tricks', count: 2, level: l }, { list: 'Chaos Tricks', count: 1, level: Math.min(20, l + 4) }],
           ...(WASD.classData[c].casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
       }),
       spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })],
-      feats: [{ name: 'Feat of Chaos', summary: 'x', raise: { from: ['con', 'str'], by: 1, save: true }, modifiers: [{ stat: 'hpPerLevel', value: 2 }, { stat: 'initiative', value: 5 }], skills: ['Arcana'], pick: { skills: 1, cantrips: 1 },
+      lists: [{ name: 'Chaos Tricks', blurb: 'x', options: [{ name: 'Feint', summary: 'x' }, { name: 'Trip' }, { name: 'Spin', summary: 'x' }] }],
+      feats: [{ name: 'Feat of Chaos', summary: 'x', listPicks: [{ list: 'Chaos Tricks', count: 1 }, { list: 'Fighting Style', count: 1 }, { list: 'Metamagic', count: 1 }], raise: { from: ['con', 'str'], by: 1, save: true }, modifiers: [{ stat: 'hpPerLevel', value: 2 }, { stat: 'initiative', value: 5 }], skills: ['Arcana'], pick: { skills: 1, cantrips: 1 },
         resources: [{ name: 'Chaos feat', uses: 2, recharge: 'long' }], spells: ['Bless'], spellAbility: 'cha', spellSlots: true }],
       backgrounds: [{ name: 'Chaotic', skills: ['Insight'], pick: { languages: 1, artisan: 1 }, feature: { name: 'Known', summary: 'x' }, equipment: ['Dice'], gold: 5 }],
       items: [{ name: 'Belt of Chaos', kind: 'accessory', attunement: true, modifiers: [{ stat: 'con', set: 19 }, { stat: 'ac', value: 1 }], charges: { max: 3, recharge: 'long' } },
-        { name: 'Chaos Blade', kind: 'weapon', base: 'longsword', attunement: true, modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 1 }, { stat: 'hp', value: -5 }], extra: [{ dice: '1d6', type: 'fire' }] }] });
+        { name: 'Chaos Blade', kind: 'weapon', base: 'longsword', attunement: true, modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 1 }, { stat: 'hp', value: -5 }], extra: [{ dice: '1d6', type: 'fire' }] }],
+      races: [{ name: 'Chaosling', size: 'small', speed: 25, bonuses: { cha: 2 }, abilityPicks: { count: 2, by: 1, others: true }, skills: ['Arcana'], languages: ['Common'], pick: { skills: 1, languages: 1, tools: 1, cantrips: 1 },
+        armorProf: ['light'], weaponProf: ['longbow'], unarmored: { base: 13, dex: true }, modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'speed', value: 5 }], features: [{ name: 'Chaotic', summary: 'x' }],
+        resources: [{ name: 'Chaos burst', from: 3, prof: true, recharge: 'short' }], cantrips: ['Chaos Spark of Tests'], spellsAt: { 3: ['Chaos Bolt of Tests', 'Bless'] }, spellAbility: 'cha',
+        listPicks: [{ list: 'Chaos Tricks', count: 1, level: 1 }, { list: 'Chaos Tricks', count: 1, level: 5 }] }],
+      subraces: [{ race: 'Chaosling', name: 'Deep Chaosling', bonuses: { con: 1 }, speed: 30, heavyArmorNoSlow: true, features: [{ name: 'Deep', summary: 'x' }] },
+        { race: 'Elf', name: 'Chaos Elf', bonuses: { cha: 1 }, pick: { cantrips: 1 }, cantripClass: 'Sorcerer', spellAbility: 'cha', features: [{ name: 'Wild', summary: 'x' }] }] });
   });
 }
 
@@ -48,6 +56,8 @@ function addPack() {
 function addMix() {
   const names = Object.keys(WASD.classData);
   const f = { charName: 'Mix', className: pick(names), race: 'Human' };
+  // With packs, sometimes a pack race or a pack subrace of the SRD's Elf.
+  if (params.get('packs') && WASD.raceDef('Chaosling')) Object.assign(f, pick([{}, { race: 'Chaosling', subrace: pick(['', 'Deep Chaosling']), racePick1: 'str', racePick2: 'dex', raceSkill1: 'Stealth' }, { race: 'Elf', subrace: 'Chaos Elf' }]));
   Object.keys(WASD.classData[f.className].suggested).forEach((k) => { f['score-' + k] = '14'; });
   const raw = WASD.newCharacter.build(f);
   const mine = [f.className, pick(names.filter((n) => n !== f.className)), pick(names)];

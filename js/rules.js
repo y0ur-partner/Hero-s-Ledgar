@@ -173,6 +173,15 @@
     });
     const featDefs = feats.map((x) => x.def).filter(Boolean);
 
+    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
+    // Most of what they give is read here from their data, so a race from a content pack stops when its pack is off.
+    // Ability score increases, speed, skills and traits were saved with the character when it was made.
+    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
+    const raceDef = WASD.raceDef ? WASD.raceDef(split.race) : null;
+    const raceSub = raceDef && (raceDef.subraces || []).find((x) => x.name === split.subrace);
+    const raceParts = [raceDef, raceSub].filter(Boolean);
+    const fromRace = (key) => raceParts.flatMap((p) => p[key] || []);
+
     // Add up the modifiers of feats and of the items in use (equipped, and attuned if they need it), by stat.
     // A magic weapon's own to hit and damage stay with that weapon (ownBonus).
     const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -185,7 +194,7 @@
       else totals[m.stat] = (totals[m.stat] || 0) + num(m.value);
     };
     equipped.forEach((i) => activeMods(i).filter((m) => !ofWeapon(i, m)).forEach((m) => addTo(bonus, m)));
-    featDefs.forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m)));
+    [...featDefs, ...raceParts].forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m))); // a pack race's bonuses work like a feat's
     const b = (stat) => (bonus[stat] || 0) + (featBonus[stat] || 0);
     /** A weapon's own magic: { toHit, damage, extra: [{ dice, type }] }. */
     const ownBonus = (itemId) => {
@@ -194,16 +203,12 @@
       return { toHit: sum('toHit'), damage: sum('damage'), extra: (i && isActive(i) && i.extra) || [] };
     };
 
-    // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
-    const split = WASD.splitRace ? WASD.splitRace(raw.identity.race, raw.identity.subrace) : { race: raw.identity.race, subrace: raw.identity.subrace || '' };
-    const raceDef = WASD.raceData && WASD.raceData[split.race];
-    const raceSub = raceDef && (raceDef.subraces || []).find((x) => x.name === split.subrace);
     // Weapon and armor proficiencies (SRD 5.1): class, subclass (Life Domain: heavy armor), race and subrace.
     // A class taken later gives only some of its proficiencies (js/data/multiclass.js).
     const uniq = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
     const profsOf = (c, key) => ((c.first ? c.cd : WASD.MULTICLASS[c.name]) || {})[key] || [];
-    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || []), ...featDefs.flatMap((d) => d.weaponProf || [])]);
-    const armorProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]), ...featDefs.flatMap((d) => d.armorProf || [])]);
+    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...fromRace('weaponProf'), ...featDefs.flatMap((d) => d.weaponProf || [])]);
+    const armorProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]), ...fromRace('armorProf'), ...featDefs.flatMap((d) => d.armorProf || [])]);
     const knowsWeapon = (w) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
     const knowsArmor = (cat) => !main.cd || armorProfs.includes(cat);
     // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
@@ -266,18 +271,43 @@
     const given = [...(bgDef ? [bgDef] : []), ...featDefs]; // both can give skills, languages and tools
     // Languages and tools that need no choice: race, subrace, class, background.
     // (Druidic and Thieves' Cant are class features, so a class taken later gives them too.)
-    const fixedLanguages = uniq([...((raceDef && raceDef.languages) || []), ...((raceSub && raceSub.languages) || []), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...given.flatMap((d) => d.languages || [])]);
-    const fixedTools = uniq([...((raceDef && raceDef.tools) || []), ...((raceSub && raceSub.tools) || []), ...classes.flatMap((c) => profsOf(c, 'tools')), ...given.flatMap((d) => d.tools || [])]);
+    const fixedLanguages = uniq([...fromRace('languages'), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...given.flatMap((d) => d.languages || [])]);
+    const fixedTools = uniq([...fromRace('tools'), ...classes.flatMap((c) => profsOf(c, 'tools')), ...given.flatMap((d) => d.tools || [])]);
     // Spells from feats: the ability they use, and whether a spell slot can cast them too.
     const featCaster = featDefs.find((d) => d.spellAbility) || {};
     const givenSkills = given.flatMap((d) => d.skills || []);
+    // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
+    // class can choose count, so a hand-edited file can't add anything else.
+    // Each class has its own picks, but no style counts twice.
+    const fsChosen = [];
+    const fsSlots = classes.flatMap((c) => {
+      const def = c.cd && c.cd.fightingStyle;
+      if (!def || c.level < def.from) return [];
+      const saved = raw.choices || {};
+      const allowed = 1 + (c.sub && c.sub.extraFightingStyle && c.level >= c.sub.extraFightingStyle ? 1 : 0);
+      const mine = [];
+      ((c.first ? saved.fightingStyles : (saved.fightingStylesOf || {})[c.name]) || []).forEach((n) => {
+        if (mine.length < allowed && def.options.includes(n) && !fsChosen.includes(n)) { mine.push(n); fsChosen.push(n); }
+      });
+      return Array.from({ length: allowed }, (_, index) => ({ cls: c.name, first: c.first, index, options: def.options, chosen: mine[index] || '' }));
+    });
+    // Racial spells use the race's ability (High Elf: Intelligence; a pack race says which).
+    const raceAbility = (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || '';
+    const cantripClass = (raceSub && raceSub.cantripClass) || (raceDef && raceDef.cantripClass) || '';
+    // Cantrips a pack race or subrace lets you pick: from one class's list, or any.
+    const cantripsFrom = raceSub && (raceSub.pick || {}).cantrips ? split.subrace : split.race;
+    const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
     const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools })
+      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, groupDefs, fightingStyles: fsChosen.slice() })
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [] };
     // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
     featDefs.forEach((d) => (d.spells || []).forEach((name) => {
       choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!d.spellSlots });
     }));
+    // Spells a pack race gives at a character level: once per long rest without a slot (cantrips at will).
+    raceParts.forEach((p) => Object.keys(p.spellsAt || {}).filter((l) => level >= Number(l)).forEach((l) => p.spellsAt[l].forEach((name) => {
+      choices.spells.push({ name, source: p.spellSource || split.race, cls: '', ability: raceAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: false });
+    })));
     // Saved skills, then what choices add (a choice never lowers expertise to proficient).
     const skillProfs = { ...(raw.proficiencies.skills || {}) };
     givenSkills.forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
@@ -295,20 +325,10 @@
     const perception = skills.find((s) => s.name === 'Perception');
     const stealthSkill = skills.find((s) => s.name === 'Stealth');
 
-    // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
-    // class can choose count, so a hand-edited file can't add anything else.
-    // Each class has its own picks, but no style counts twice.
-    const fsChosen = [];
-    const fsSlots = classes.flatMap((c) => {
-      const def = c.cd && c.cd.fightingStyle;
-      if (!def || c.level < def.from) return [];
-      const saved = raw.choices || {};
-      const allowed = 1 + (c.sub && c.sub.extraFightingStyle && c.level >= c.sub.extraFightingStyle ? 1 : 0);
-      const mine = [];
-      ((c.first ? saved.fightingStyles : (saved.fightingStylesOf || {})[c.name]) || []).forEach((n) => {
-        if (mine.length < allowed && def.options.includes(n) && !fsChosen.includes(n)) { mine.push(n); fsChosen.push(n); }
-      });
-      return Array.from({ length: allowed }, (_, index) => ({ cls: c.name, first: c.first, index, options: def.options, chosen: mine[index] || '' }));
+    // A fighting style chosen from the Fighting Style list (a feat, race or pack subclass) works like a class's.
+    ((choices.picked || {}).extraFightingStyle || []).forEach((id) => {
+      const n = Object.keys(WASD.FIGHTING_STYLES).find((k) => WASD.slug(k) === id);
+      if (n && !fsChosen.includes(n)) fsChosen.push(n);
     });
     const hasStyle = (n) => fsChosen.includes(n);
 
@@ -327,6 +347,8 @@
       // A Monk's Unarmored Defense doesn't work with a shield (Barbarian's does).
       // With several ways to work out AC you use the best one. Unarmored Defense counts from one class only.
       const ways = [{ base: 10, add: ['dex'] }];
+      // Natural armor from a pack race: its own base, with or without Dexterity. A shield still adds.
+      raceParts.filter((p) => p.unarmored).forEach((p) => ways.push({ base: p.unarmored.base, add: p.unarmored.dex ? ['dex'] : [] }));
       let hasDefense = false;
       classes.forEach((c) => {
         const defense = !!(c.cd && c.cd.unarmoredDefense);
@@ -374,7 +396,7 @@
     if (armorInfo && armorInfo.str && scores.str < armorInfo.str && loadMode === 'variant') {
       armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but the encumbrance rule replaces that (your carried weight sets your speed).`);
     } else if (armorInfo && armorInfo.str && scores.str < armorInfo.str) {
-      if (raceDef && raceDef.heavyArmorNoSlow) armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but heavy armor doesn’t slow you (${split.race}).`);
+      if (raceParts.some((p) => p.heavyArmorNoSlow)) armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but heavy armor doesn’t slow you (${split.race}).`);
       else { armorSpeed = -10; armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}: speed −10 feet (included).`); }
     }
     const stealthDisadvantage = armorInfo && armorInfo.stealth ? armorItem.name : '';
@@ -579,11 +601,10 @@
       return { id, used: (usedMap[id] || 0) > 0, recharge: x.signature ? 'short' : 'long' };
     };
     // Racial cantrips (Tiefling: Thaumaturgy) are always known, even for classes that don't cast.
-    const raceCantrips = (raceDef && raceDef.cantrips) || [];
+    const raceCantrips = uniq(fromRace('cantrips'));
     const savedCasting = !!raw.spellcasting && !raw.spellcasting.granted; // granted: only the concentration of a feat's spell
     if (savedCasting || casters.length || raceCantrips.length || choices.spells.length) {
       const sc = raw.spellcasting || {};
-      const raceAbility = (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || '';
       const ability = casters.length ? casters[0].cd.casting.ability : (sc.ability || raceAbility || 'cha');
       /** The save DC and attack bonus that go with a spellcasting ability. */
       const numbers = (key) => ({ abilityKey: key, saveDC: 8 + pb + mods[key] + b('spellDC'), attackBonus: pb + mods[key] + b('spellAttack') });
@@ -632,7 +653,7 @@
         const marked = !!(castingOf(x.cls) || {}).spellbook && own.some((y) => y.cls === x.cls && 'prepared' in y);
         return { name: x.name, level: lvl, prepared: lvl === 0 || !marked || !!x.prepared, always: false, data: d, cls: x.cls };
       }).concat(always.map((x) => { const d = spellData(x.name); return { name: x.name, level: d ? d.level : 1, prepared: true, always: true, data: d, cls: x.cls }; }))
-        .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: raceDef.spellSource || split.race, data: spellData(n), cls: '', uses: raceAbility })))
+        .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: (raceSub && (raceSub.cantrips || []).includes(n) ? raceSub.spellSource : raceDef.spellSource) || split.race, data: spellData(n), cls: '', uses: raceAbility })))
         .concat(granted.map((g) => {
           const d = spellData(g.name);
           return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, innate: !!g.innate, withSlots: !!g.withSlots, data: d, cls: g.cls, uses: g.ability };
@@ -702,7 +723,7 @@
     // A class's features count its own level; racial ones the character level.
     const resDefs = [
       ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].map((d) => ({ d, lv: c.level, cd: c.cd }))),
-      ...((raceDef && raceDef.resources) || []).map((d) => ({ d, lv: level, cd: null })),
+      ...fromRace('resources').map((d) => ({ d, lv: level, cd: null })),
       ...featDefs.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
       // An item's charges, while you can use it.
       ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
@@ -771,12 +792,23 @@
       const rest = features.filter((x) => !WASD.fromSubclass(x, sub.name));
       features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
     });
+    // The same for a race or subrace from a pack: its traits were saved with its name as their source.
+    raceParts.filter((p) => p.pack).forEach((p) => {
+      const name = p === raceSub ? split.subrace : split.race;
+      const live = p.features.map((x) => ({ ...x, source: name, pack: p.pack }));
+      const at = features.findIndex((x) => x.source === name);
+      const rest = features.filter((x) => x.source !== name);
+      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
+    });
 
     return {
       identity: {
         ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race,
         level, // character level
         backgroundMissing: !!raw.identity.backgroundPack && !bgDef, // it came from a pack that isn't on
+        // The race or subrace came from a pack that isn't on: its name, or ''.
+        raceMissing: (raw.identity.racePack && !raceDef && split.race) || (raw.identity.subracePack && !raceSub && split.subrace) || '',
+        racePack: (raceSub && raceSub.pack) || (raceDef && raceDef.pack) || '',
         classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass, pack: (c.sub && c.sub.pack) || '', missing: !!(c.cd && c.subclass && !c.sub) })), // missing: the subclass isn't in the app or a pack that is on
         classLabel: multi ? classes.map((c) => `${c.name} ${c.level}`).join(' / ') : main.name, // "Rogue" or "Fighter 3 / Wizard 2"
       },

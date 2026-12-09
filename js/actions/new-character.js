@@ -13,6 +13,7 @@
  * Race and subrace are separate choices on the Race step. The SRD has one
  * subrace for Elf, Dwarf, Gnome and Halfling, so it is pre-selected. Dragonborn
  * pick a dragon ancestry; Half-Elves pick two +1 abilities and two skills.
+ * Content packs can add races, and subraces to any race (js/packs.js); they ask for the same kinds of picks.
  * The Cleric's Divine Domain is the SRD's only one, Life. With a content pack that has others (js/packs.js),
  * Clerics, Sorcerers and Warlocks choose on the Class step.
  */
@@ -67,11 +68,16 @@
   }
   const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
-  /** The race choices from the wizard, in the shape WASD.raceInfo() takes. */
-  const raceOpts = (f) => ({
-    subrace: f.subrace, ancestry: f.ancestry,
-    abilityPicks: [f.racePick1, f.racePick2], skillPicks: [f.raceSkill1, f.raceSkill2],
-  });
+  /** The race choices from the wizard, in the shape WASD.raceInfo() takes. Fields racePick1.. and raceSkill1.. */
+  const numbered = (f, key, n) => Array.from({ length: n }, (_, i) => f[`${key}${i + 1}`]);
+  const raceOpts = (f) => {
+    const picks = WASD.racePicks(f.race);
+    return {
+      subrace: f.subrace, ancestry: f.ancestry,
+      abilityPicks: numbered(f, 'racePick', picks.abilities ? picks.abilities.count : 0), skillPicks: numbered(f, 'raceSkill', picks.skills),
+    };
+  };
+  const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
   /** Safe id from a value with spaces ("High Elf" -> "High-Elf"). */
   const slug = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '-');
 
@@ -155,11 +161,13 @@
   }
   /** Level 1 choices from the class (where: 'class') or race (where: 'race'), as pickers. */
   function levelOneChoices(f, where) {
-    if (!f.className || !f.race || !WASD.classData[f.className] || !WASD.raceData[f.race]) return '';
+    if (!f.className || !f.race || !WASD.classData[f.className] || !WASD.raceDef(f.race)) return '';
     let sheet;
     try { sheet = WASD.rules.derive(build({ charName: 'x', ...f, ...ABILITIES.reduce((o, a) => ({ ...o, [`score-${a.key}`]: f[`score-${a.key}`] || '10' }), {}) })); } catch (e) { return ''; }
     const cls = WASD.classData[f.className];
-    const ids = ((where === 'class' ? cls.choices : [...(WASD.raceData[f.race].choices || []), ...((WASD.raceData[f.race].subraces.find((s) => s.name === f.subrace) || {}).choices || [])]) || [])
+    const race = WASD.raceDef(f.race);
+    // A subclass at 1st level (Cleric, Sorcerer, Warlock) can have choices too, like a pack subclass's choices from a list.
+    const ids = ((where === 'class' ? [...(cls.choices || []), ...((firstSub(f) || {}).choices || [])] : [...(race.choices || []), ...((race.subraces.find((s) => s.name === f.subrace) || {}).choices || [])]) || [])
       .filter((g) => g.level === 1).map((g) => g.group);
     const groups = (sheet.choices || []).filter((g) => ids.includes(g.id) && g.id !== 'expertise');
     return groups.map((g) => WASD.choiceUI.picker(g, { fields: f }, sheet, { compact: true })).join('');
@@ -178,6 +186,13 @@
   const wantsDragon = (f) => WASD.packForms.wantsDragon(f.className, subOptions(f).length ? f.subclassPick : (firstSub(f) || {}).name);
   /** Spells are suggested again when this changes: another subclass can bring other spells. */
   const picksKey = (f) => `${f.className}/${(firstSub(f) || { name: '' }).name}`;
+
+  /** Remember a race or subrace from a content pack, so the sheet can say when its pack is off. */
+  function racePacks(race) {
+    const r = WASD.raceDef(race.race);
+    const s = r && r.subraces.find((x) => x.name === race.subrace);
+    return { ...(r && r.pack ? { racePack: true } : {}), ...(s && s.pack ? { subracePack: true } : {}) };
+  }
 
   /** Everything but the spells. */
   function buildBase(f) {
@@ -224,7 +239,7 @@
     return {
       schema: WASD.SCHEMA,
       identity: {
-        name: f.charName.trim(), race: race.race, subrace: race.subrace, className: f.className, subclass: sub ? sub.name : '',
+        name: f.charName.trim(), race: race.race, subrace: race.subrace, ...racePacks(race), className: f.className, subclass: sub ? sub.name : '',
         level: 1, background: bgDef ? f.background : 'Not chosen yet', ...(bgDef && bgDef.pack ? { backgroundPack: true } : {}), alignment: 'Not chosen yet', experience: 0,
       },
       abilityScores,
@@ -310,14 +325,14 @@
 
   /** The extra choices under the race list: subrace, dragon ancestry, Half-Elf picks. */
   function raceOptions(f) {
-    const r = WASD.raceData[f.race];
+    const r = WASD.raceDef(f.race);
     if (!r) return '';
     let html = '';
     // Subrace: keep the player's pick if it belongs to this race, otherwise pre-select the first.
     if (r.subraces.length) {
       if (!r.subraces.some((s) => s.name === f.subrace)) f.subrace = r.subraces[0].name;
-      html += choices('subrace', `${f.race} subrace`, r.subraces.map((s) => ({ value: s.name, desc: s.blurb })), f.subrace);
-      if (r.subraces.length === 1) html += '<p class="hint">The SRD has one subrace for this race, so it is chosen for you.</p>';
+      html += choices('subrace', `${f.race} subrace`, r.subraces.map((s) => ({ value: s.name, desc: `${s.blurb || ''}${s.pack ? ` From your pack ${s.pack}.` : ''}`.trim() })), f.subrace);
+      if (r.subraces.length === 1) html += '<p class="hint">This race has one subrace, so it is chosen for you.</p>';
     } else {
       f.subrace = '';
       html += `<p class="hint">${esc(f.race)} has no subraces.</p>`;
@@ -327,16 +342,17 @@
         value: a.id, label: `${a.name}: ${a.type}, ${a.area}, ${a.save === 'dex' ? 'Dexterity' : 'Constitution'} save`,
       })), f.ancestry);
     }
-    if (r.abilityPicks) {
-      const abil = ABILITIES.filter((a) => !r.abilityPicks.exclude.includes(a.key)).map((a) => ({ value: a.key, label: a.name }));
-      html += picker('racePick1', `First ability +${r.abilityPicks.value}`, abil, f.racePick1);
-      html += picker('racePick2', `Second ability +${r.abilityPicks.value}`, abil, f.racePick2);
+    const picks = WASD.racePicks(f.race);
+    if (picks.abilities) {
+      const { count, value, exclude } = picks.abilities;
+      const abil = ABILITIES.filter((a) => !exclude.includes(a.key)).map((a) => ({ value: a.key, label: a.name }));
+      for (let i = 1; i <= count; i++) html += picker(`racePick${i}`, `${count > 1 ? `${ORDINAL[i - 1]} ability` : 'Ability'} +${value}`, abil, f[`racePick${i}`]);
     }
-    if (r.skillPicks) {
+    if (picks.skills) {
       // Any skills; the Skills step that follows leaves these out of the class list.
       const skills = WASD.rules.SKILLS.map((s) => ({ value: s.name, label: s.name }));
-      html += picker('raceSkill1', 'First skill (Skill Versatility)', skills, f.raceSkill1);
-      html += picker('raceSkill2', 'Second skill (Skill Versatility)', skills, f.raceSkill2);
+      const what = r.pack ? f.race : 'Skill Versatility';
+      for (let i = 1; i <= picks.skills; i++) html += picker(`raceSkill${i}`, `${picks.skills > 1 ? `${ORDINAL[i - 1]} skill` : 'Skill'} (${what})`, skills, f[`raceSkill${i}`]);
     }
     html += levelOneChoices(f, 'race');
     return `<div class="race-options">${html}</div>`;
@@ -383,25 +399,27 @@
       render: ({ fields: f }) => `
         ${choices('race', 'Choose a race', Object.keys(WASD.raceData).map((k) => {
           const r = WASD.raceData[k];
-          const subs = r.subraces.length ? ` Subrace: ${r.subraces.map((s) => s.name).join(', ')}.` : '';
-          return { value: k, desc: `${r.blurb} Speed ${r.speed} ft.${subs}` };
+          const subs = r.subraces.length ? ` ${r.subraces.length > 1 ? 'Subraces' : 'Subrace'}: ${r.subraces.map((s) => s.name).join(', ')}.` : '';
+          return { value: k, desc: `${r.blurb ? `${r.blurb} ` : ''}Speed ${r.speed} ft.${r.pack && r.small ? ' Small.' : ''}${subs}${r.pack ? ` From your pack ${r.pack}.` : ''}` };
         }), f.race)}
         ${raceOptions(f)}`,
       validate({ fields: f }) {
-        const r = WASD.raceData[f.race];
+        const r = WASD.raceDef(f.race);
         if (!r) return { message: 'Choose a race.', field: 'race-Human' };
         if (r.ancestry && !f.ancestry) return { message: 'Choose a draconic ancestry.', field: 'ancestry' };
-        if (r.abilityPicks) {
-          if (!f.racePick1) return { message: 'Choose the first ability to raise.', field: 'racePick1' };
-          if (!f.racePick2) return { message: 'Choose the second ability to raise.', field: 'racePick2' };
-          if (f.racePick1 === f.racePick2) return { message: 'Choose two different abilities.', field: 'racePick2' };
-        }
-        if (r.skillPicks) {
-          if (!f.raceSkill1) return { message: 'Choose the first skill.', field: 'raceSkill1' };
-          if (!f.raceSkill2) return { message: 'Choose the second skill.', field: 'raceSkill2' };
-          if (f.raceSkill1 === f.raceSkill2) return { message: 'Choose two different skills.', field: 'raceSkill2' };
-        }
-        return null;
+        const picks = WASD.racePicks(f.race);
+        /** Every numbered pick chosen, and no two the same. */
+        const all = (key, n, what) => {
+          const list = numbered(f, key, n);
+          for (let i = 0; i < n; i++) {
+            const word = n > 1 ? `${ORDINAL[i].toLowerCase()} ` : '';
+            if (!list[i]) return { message: `Choose the ${word}${what}.`, field: `${key}${i + 1}` };
+            if (list.indexOf(list[i]) < i) return { message: `Choose ${n === 2 ? 'two' : n} different ${what === 'skill' ? 'skills' : 'abilities'}.`, field: `${key}${i + 1}` };
+          }
+          return null;
+        };
+        return (picks.abilities && all('racePick', picks.abilities.count, 'ability to raise'))
+          || (picks.skills && all('raceSkill', picks.skills, 'skill')) || null;
       },
     },
     {

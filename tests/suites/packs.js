@@ -258,9 +258,10 @@ async function namesAndFiles() {
   const choose = async (text) => {
     const dt = new DataTransfer(); dt.items.add(new File([text], 'p.json', { type: 'application/json' }));
     $('#pack-import').files = dt.files; $('#pack-import').dispatchEvent(new Event('input', { bubbles: true }));
-    // Reading a file is asynchronous: wait for the message or the question (up to 15 s).
+    // Reading a file is asynchronous: wait for the message or the question. The browser reads the
+    // file in real time while the test's clock is virtual, so a busy machine needs many more ticks.
     $('#status').textContent = '';
-    for (let i = 0; i < 150 && !status() && !$('#confirm-dialog').open; i++) await tick(100);
+    for (let i = 0; i < 600 && !status() && !$('#confirm-dialog').open; i++) await tick(100);
   };
   await choose('{"format":1}'); ok(/not a content pack/.test(flat($('#pack-import-error'))) && $('#pack-import').getAttribute('aria-invalid') === 'true' && focusId() === 'pack-import', 'a bad file: the error is at the field');
   await choose(fileOf({ subclasses: [{ ...SUB, name: 'Domain of Files' }] })); ok(K.list().length === 3 && /Imported Filed: 1 subclass/.test(status()) && !$('#pack-import-error'), 'imported: ' + status());

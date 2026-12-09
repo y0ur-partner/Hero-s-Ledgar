@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Your own races, subraces and lists of options',
+    items: [
+      'Content packs can hold races. Choose yours in New character, like the races in the free rules. A race can raise ability scores (or let you choose which), set your speed and size, and give skills, languages, tools, armor and weapon proficiencies, traits and natural armor.',
+      'A race can give limited uses that grow with your level, cantrips, spells you can cast once per long rest, and choices like a skill, a language or a cantrip from a class’s list.',
+      'Add a subrace to your own race, or a new subrace to a race in the free rules, such as another kind of elf.',
+      'Option lists hold choices your subclass, feat or race lets you pick, such as a set of combat tricks. Pick them in Level Up, in New character, or with Choose on the Features card.',
+      'A feat can also give you Metamagic or a fighting style. A fighting style you already have can’t be picked twice.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Magic items, and your own feats, backgrounds and items',
     items: [
       'Add an item can now make magic items: a +1 sword, a ring that raises Armor Class, a belt that sets Strength to 19, extra damage dice, charges, and your own description.',

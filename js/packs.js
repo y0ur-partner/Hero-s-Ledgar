@@ -1,8 +1,8 @@
 /*
- * packs.js: content packs, the player's own subclasses, spells, feats, backgrounds and items (from a book they
- * own, or homebrew). The app itself only has SRD content. A pack is typed in on the Content packs page
- * (js/pack-page.js, with the dialogs in js/pack-forms.js, js/feats.js and js/items.js) or imported from a file,
- * and is kept in this browser only.
+ * packs.js: content packs, the player's own subclasses, spells, feats, backgrounds, items, races, subraces and
+ * option lists (from a book they own, or homebrew). The app itself only has SRD content. A pack is typed in on the
+ * Content packs page (js/pack-page.js, with the dialogs in js/pack-forms.js, js/feats.js, js/items.js, js/races.js
+ * and js/lists.js) or imported from a file, and is kept in this browser only.
  *
  * A pack file (JSON, data only, never code). Every list is optional:
  *   { format: 'heros-ledger-pack', version: 1, id, name,
@@ -12,7 +12,8 @@
  *       critOn: { level: 3, roll: 19 },
  *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true, recharge: 'short' | 'long' }],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
- *       spellList: ['Fireball'] }],                                    more spells to choose from
+ *       spellList: ['Fireball'],                                       more spells to choose from
+ *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }] }],     choices from an option list, by class level
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
@@ -21,7 +22,8 @@
  *       armorProf, weaponProf, skills, saves, tools, languages,
  *       pick: { skills: 3, expertise: 1, tools: 1, languages: 1, cantrips: 2, spells: 1 },
  *       resources: [{ name, uses | ability | prof, recharge }],
- *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
+ *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
+ *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
  *     backgrounds: [{ name, blurb, skills, tools, languages, feature: { name, summary },
  *       pick: { languages: 2, artisan: 1, instruments: 1, gaming: 1 },
  *       equipment: ['Rope'], consumables: [{ name, qty }], gold: 10,
@@ -29,7 +31,19 @@
  *     items: [{ name, kind: 'weapon' | 'armor' | 'shield' | 'accessory' | 'gear', text, weight,
  *       base: 'longsword' (an id in js/data/equipment.js), or stats: { ... } with its own numbers,
  *       modifiers: [{ stat: 'ac', value: 1 }, { stat: 'str', set: 19 }], extra: [{ dice: '2d6', type: 'fire' }],
- *       attunement: true, charges: { max: 7, recharge: 'long' | 'short' | 'none' }, consumable }] }
+ *       attunement: true, charges: { max: 7, recharge: 'long' | 'short' | 'none' }, consumable }],
+ *     races: [{ name, blurb, size: 'small' (or left out: medium), speed: 30,
+ *       bonuses: { dex: 2 }, abilityPicks: { count: 2, by: 1, others: true },    others: not those in bonuses
+ *       skills, languages, tools, armorProf, weaponProf: ['martial', 'longsword'] (categories or weapon ids),
+ *       pick: { skills: 2, languages: 1, tools: 1, cantrips: 1 }, cantripClass: 'Wizard' (or any class),
+ *       heavyArmorNoSlow: true, unarmored: { base: 13, dex: true },             natural armor
+ *       modifiers, features: [{ name, summary }], resources: [{ name, from: 3, uses | ability | prof, recharge }],
+ *       cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, spellAbility: 'wis',  by character level, once per long rest
+ *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
+ *     subraces: [{ race: 'Elf', name, ...the same as a race but no size, abilityPicks or pick.skills;
+ *       speed, when given, replaces the race's }],
+ *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary }] }] }      option lists
+ * The free rules' lists that listPicks can name too: Metamagic and Fighting Style (SRD_LISTS).
  * The stats in modifiers are STAT_LABELS in js/rules.js.
  *
  * Everything read from a file or from storage goes through clean...(): it copies only the fields above
@@ -38,12 +52,14 @@
  * Names: an SRD name always wins, then the first pack in the list that is on. An entry that loses is
  * kept but not used, and the page says so (clashOf).
  *
- *   WASD.packs.list()                      [{ id, name, on, subclasses, spells, feats, backgrounds, items }]
+ *   WASD.packs.list()                      [{ id, name, on, subclasses, spells, feats, backgrounds, items, races, subraces, lists }]
  *   WASD.packs.change((packs) => { ... })  change, save and redraw; false if the browser couldn't save
  *   WASD.packs.check(text)                 { pack } or { error: 'reason in plain words' }
  *   WASD.packs.subclassesFor(class)        the pack subclasses in use, in the shape of classData[x].subclass
  *   WASD.packs.items()                     the pack items in use. A character gets a copy (js/items.js)
- * WASD.spells, WASD.FEATS and WASD.backgrounds hold the SRD's plus the packs' in use (those have `pack`, the pack's name).
+ * WASD.spells, WASD.FEATS, WASD.backgrounds and WASD.raceData hold the SRD's plus the packs' in use (those have `pack`,
+ * the pack's name). A pack subrace joins its race's `subraces`, an SRD race's too (on a copy: the SRD data never changes).
+ * An option list in use is a choice group (WASD.CHOICE_GROUPS and CHOICE_ORDER, id list-<slug of its name>).
  */
 (function (WASD) {
   'use strict';
@@ -51,10 +67,15 @@
   const KEY = 'wasd.packs.v1';
   const FORMAT = 'heros-ledger-pack';
   const VERSION = 1;
-  const MAX = { packs: 50, subclasses: 200, spells: 1000, feats: 300, backgrounds: 200, items: 1000, name: 60, line: 200, text: 8000 };
+  const MAX = { packs: 50, subclasses: 200, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
   const SRD_SPELLS = WASD.spells;
   const SRD_FEATS = WASD.FEATS;
   const SRD_BACKGROUNDS = WASD.backgrounds;
+  const SRD_RACES = WASD.raceData;
+  const SRD_GROUPS = WASD.CHOICE_GROUPS;
+  const SRD_ORDER = WASD.CHOICE_ORDER;
+  // The free rules' lists a subclass, feat or race can let you choose from, and their choice groups.
+  const SRD_LISTS = { Metamagic: 'metamagic', 'Fighting Style': 'extraFightingStyle' };
   const SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'];
   const DAMAGE = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
   const ARMOR = ['light', 'medium', 'heavy', 'shield'];
@@ -66,6 +87,8 @@
   // What a feat or background lets you pick, and the choice group (js/data/choices.js) that asks for it.
   const FEAT_PICKS = { skills: 'featSkills', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', cantrips: 'featCantrips', spells: 'featSpells' };
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
+  // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
+  const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
   const BAD = /[<>`]/; // the same rule as character import
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -108,11 +131,11 @@
     if (!/^([1-9]\d?)d(4|6|8|10|12|20)$/.test(d)) fail(`${what} should look like 2d6.`);
     return d;
   };
-  /** { 3: value } with class levels as keys. */
-  function byLevel(v, lo, what, each) {
+  /** { 3: value } with class levels (or, for a race, character levels) as keys. */
+  function byLevel(v, lo, what, each, unit) {
     const out = {};
     if (v === undefined || v === null) return out;
-    if (!isObject(v)) fail(`${what} should be sorted by class level.`);
+    if (!isObject(v)) fail(`${what} should be sorted by ${unit || 'class level'}.`);
     Object.keys(v).forEach((k) => {
       if (!/^\d+$/.test(k) || Number(k) < lo || Number(k) > 20) fail(`${what}: “${k}” isn’t a level from ${lo} to 20.`);
       const list = listOf(v[k], `${what}, level ${k}`, 20).map((x) => each(x, `${what}, level ${k}`));
@@ -158,6 +181,14 @@
     Object.keys(options).filter((k) => v[k]).forEach((k) => { out[k] = int(v[k], 1, 10, `${name}: the number of ${k} to pick`); });
     return out;
   }
+  /** Choices from an option list: [{ list, count, level }]. lo: the first level (a subclass's), or null for a feat (no level). */
+  function listPicksOf(v, name, lo) {
+    return listOf(v, `${name}: choices from a list`, 10).map((x) => {
+      if (!isObject(x)) fail(`${name}: a choice from a list can’t be read.`);
+      const list = nameOf(x.list, `${name}: the list to choose from`);
+      return { list, count: int(x.count, 1, 10, `${name}: how many to choose from ${list}`), ...(lo == null ? {} : { level: int(x.level || lo, lo, 20, `${name}: the level for ${list}`) }) };
+    });
+  }
   /** Leave out what is empty, so a pack file stays short. */
   const filled = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(isObject(v) && !Object.keys(v).length)));
 
@@ -190,6 +221,8 @@
     if ((Object.keys(always).length || extra.length) && !cls.casting) fail(`${name}: ${s.class}s don’t cast spells in this app, so leave out the spell lists.`);
     if (Object.keys(always).length) out.alwaysPrepared = always;
     if (extra.length) out.spellList = extra;
+    const lists = listPicksOf(s.listPicks, name, from);
+    if (lists.length) out.listPicks = lists;
     return out;
   }
 
@@ -258,6 +291,7 @@
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick, resources: usesList(s.resources, name, () => ({})),
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
+      listPicks: listPicksOf(s.listPicks, name, null),
     });
   }
 
@@ -324,17 +358,89 @@
     return out;
   }
 
-  /** The lists in a pack: how an entry is checked and what it is called. A subclass name counts within its class. */
+  /** What a race and a subrace can both have. */
+  function racePart(s, name) {
+    if (s.bonuses !== undefined && !isObject(s.bonuses)) fail(`${name}: the ability score increases can’t be read.`);
+    const bonuses = {};
+    Object.keys(s.bonuses || {}).forEach((k) => {
+      const v = int(s.bonuses[oneOf(k, ABILITIES, `${name}: an ability score increase`)], -4, 4, `${name}: the ${WASD.rules.abilityName(k)} increase`);
+      if (v) bonuses[k] = v;
+    });
+    const modifiers = modifiersOf(s.modifiers, name);
+    const score = modifiers.find((m) => ABILITIES.includes(m.stat));
+    if (score) fail(`${name}: put the ${WASD.rules.abilityName(score.stat)} change in the ability score increases, not in the bonuses.`);
+    if (s.unarmored && !isObject(s.unarmored)) fail(`${name}: the natural armor can’t be read.`);
+    const features = listOf(s.features, `${name}: traits`, 30).map((x) => {
+      if (!isObject(x)) fail(`${name}: a trait can’t be read.`);
+      const n = nameOf(x.name, `${name}: a trait name`);
+      return { name: n, summary: text(x.summary, `${name}: the text of ${n}`, MAX.text) };
+    });
+    const pick = picksOf(s.pick, RACE_PICKS, name);
+    const cantrips = namesOf(s.cantrips, `${name}: a cantrip`, 10);
+    const spellsAt = byLevel(s.spellsAt, 1, `${name}: spells`, (x, where) => nameOf(x, `${where}: a spell name`), 'character level');
+    const casts = cantrips.length || Object.keys(spellsAt).length || pick.cantrips;
+    return {
+      blurb: text(s.blurb, `${name}: the description`, 300, true), bonuses, modifiers,
+      skills: known(s.skills, SKILLS, `${name}: skills`), languages: namesOf(s.languages, `${name}: a language`), tools: namesOf(s.tools, `${name}: a tool`),
+      armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, [...WEAPONS, ...WASD.WEAPONS.map((w) => w.id)], `${name}: weapons`),
+      pick, cantripClass: pick.cantrips && s.cantripClass ? oneOf(s.cantripClass, Object.keys(WASD.classData), `${name}: the class list for cantrips`) : '',
+      heavyArmorNoSlow: !!s.heavyArmorNoSlow,
+      unarmored: s.unarmored ? { base: int(s.unarmored.base, 10, 20, `${name}: the natural armor’s Armor Class`), dex: !!s.unarmored.dex } : null,
+      features, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {})),
+      cantrips, spellsAt, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '',
+      listPicks: listPicksOf(s.listPicks, name, 1),
+    };
+  }
+  function cleanRace(s, label) {
+    if (!isObject(s)) fail(`${label || 'A race'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    const part = racePart(s, name);
+    let picks = null;
+    if (s.abilityPicks) {
+      if (!isObject(s.abilityPicks)) fail(`${name}: the ability scores the player chooses can’t be read.`);
+      picks = { count: int(s.abilityPicks.count, 1, 6, `${name}: how many ability scores the player chooses`), by: int(s.abilityPicks.by, 1, 2, `${name}: how much they go up`), ...(s.abilityPicks.others ? { others: true } : {}) };
+      if (picks.others && picks.count > 6 - Object.keys(part.bonuses).length) fail(`${name}: there aren’t ${picks.count} other ability scores to choose.`);
+    }
+    return filled({ name, size: s.size === undefined || s.size === 'medium' ? '' : oneOf(s.size, ['medium', 'small'], `${name}: the size`), speed: int(s.speed, 5, 120, `${name}: the speed`), abilityPicks: picks, ...part });
+  }
+  function cleanSubrace(s, label) {
+    if (!isObject(s)) fail(`${label || 'A subrace'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    const race = nameOf(s.race, `${name}: the race`);
+    const part = racePart(s, name);
+    if (part.pick.skills) fail(`${name}: skills to choose belong to the race, not the subrace.`);
+    return filled({ race, name, speed: s.speed ? int(s.speed, 5, 120, `${name}: the speed`) : undefined, ...part });
+  }
+
+  function cleanList(s, label) {
+    if (!isObject(s)) fail(`${label || 'An option list'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    if (Object.keys(SRD_LISTS).some((n) => same(n, name))) fail(`${name}: the free rules already have this list. Choose from it in a subclass, feat or race instead.`);
+    const options = listOf(s.options, `${name}: the options`, MAX.options).map((o) => {
+      if (!isObject(o)) fail(`${name}: an option can’t be read.`);
+      const n = nameOf(o.name, `${name}: an option’s name`);
+      return { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}) };
+    });
+    if (!options.length) fail(`${name}: add at least one option.`);
+    const twice = options.find((o, i) => options.findIndex((x) => same(x.name, o.name)) !== i);
+    if (twice) fail(`${name}: ${twice.name} is in the list twice.`);
+    return filled({ name, blurb: text(s.blurb, `${name}: the description`, 300, true), options });
+  }
+
+  /** The lists in a pack: how an entry is checked and what it is called. A subclass name counts within its class, a subrace's within its race. */
   const KINDS = {
     subclasses: { one: 'subclass', many: 'subclasses', clean: cleanSubclass },
     spells: { one: 'spell', many: 'spells', clean: cleanSpell },
     feats: { one: 'feat', many: 'feats', clean: cleanFeat },
     backgrounds: { one: 'background', many: 'backgrounds', clean: cleanBackground },
     items: { one: 'item', many: 'items', clean: cleanItem },
+    races: { one: 'race', many: 'races', clean: cleanRace },
+    subraces: { one: 'subrace', many: 'subraces', clean: cleanSubrace },
+    lists: { one: 'option list', many: 'option lists', clean: cleanList },
   };
   const KIND_NAMES = Object.keys(KINDS);
   const entriesOf = (p) => KIND_NAMES.flatMap((k) => p[k]);
-  const sameEntry = (a, b) => same(a.name, b.name) && a.class === b.class;
+  const sameEntry = (a, b) => same(a.name, b.name) && a.class === b.class && same(a.race || '', b.race || '');
 
   function cleanPack(p) {
     const name = nameOf(p.name, 'The pack’s name');
@@ -372,6 +478,8 @@
   let inUse = {};      // class -> the pack subclasses in use
   let itemsInUse = [];
   let clashes = new Map(); // entry -> where its name is already taken
+  let orphans = new Map(); // subrace -> the name of its race, which isn't in use
+  let listGroups = {};     // slug of a list's name -> its choice group id, for the lists in use
 
   function load() {
     let saved = null;
@@ -407,6 +515,20 @@
     WASD.rules.resetSpells();
     const names = (list) => (list || []).map((n) => (spellAt.get(slug(n)) || {}).name).filter(Boolean);
 
+    // Option lists become choice groups. A subclass, feat or race that names a list gets choices in its group.
+    listGroups = Object.fromEntries(Object.keys(SRD_LISTS).map((n) => [slug(n), SRD_LISTS[n]]));
+    const groups = {};
+    on.forEach((p) => p.lists.forEach((s) => {
+      if (listGroups[slug(s.name)]) { clashes.set(s, Object.keys(SRD_LISTS).some((n) => same(n, s.name)) ? 'the free rules (SRD)' : groups[listGroups[slug(s.name)]].from); return; }
+      const id = `list-${slug(s.name)}`;
+      listGroups[slug(s.name)] = id;
+      groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map((o) => ({ id: slug(o.name), name: o.name, summary: o.summary || '' })) };
+    }));
+    WASD.CHOICE_GROUPS = { ...SRD_GROUPS, ...groups };
+    WASD.CHOICE_ORDER = [...SRD_ORDER, ...Object.keys(groups)];
+    /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
+    const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
+
     /** Add the packs' entries of one kind to the SRD's, by name: { name: entry }. */
     const merge = (kind, srd, make) => {
       const out = { ...srd };
@@ -420,12 +542,43 @@
     };
     const choicesOf = (s, groups) => Object.keys(s.pick || {}).map((k) => ({ group: groups[k], level: 1, count: s.pick[k] }));
     WASD.FEATS = merge('feats', SRD_FEATS, (s) => ({
-      ...s, spells: names(s.spells), choices: choicesOf(s, FEAT_PICKS),
+      ...s, spells: names(s.spells), choices: [...choicesOf(s, FEAT_PICKS), ...listChoices(s)],
       prerequisiteText: [...Object.keys(s.prerequisite || {}).map((k) => `${WASD.rules.abilityName(k)} ${s.prerequisite[k]} or higher`), s.prerequisiteText].filter(Boolean).join('; '),
       resources: (s.resources || []).map((r) => ({ ...r, id: `feat-${slug(s.name)}-${slug(r.name)}` })),
     }));
     WASD.backgrounds = merge('backgrounds', SRD_BACKGROUNDS, (s) => ({ ...s, skills: s.skills || [], equipment: s.equipment || [], choices: choicesOf(s, BACKGROUND_PICKS) }));
     itemsInUse = Object.values(merge('items', {}, (s) => s)).sort((a, b) => a.name.localeCompare(b.name));
+
+    // Races, in the shape of js/data/classes.js. An SRD subrace's name can't be a race: old saves have "High Elf" as the race.
+    const SRD = 'the free rules (SRD)';
+    const raceAt = new Map(Object.keys(SRD_RACES).flatMap((n) => [[slug(n), SRD], ...SRD_RACES[n].subraces.map((x) => [slug(x.name), SRD])]));
+    const races = { ...SRD_RACES };
+    /** What a race and a subrace share, as the rules read it. `key`: the name its limited uses are kept under. */
+    const partOf = (s, key, pack) => ({
+      ...s, pack, bonuses: s.bonuses || {}, languages: s.languages || [], tools: s.tools || [], features: s.features || [],
+      skills: Object.fromEntries((s.skills || []).map((n) => [n, 'proficient'])),
+      choices: [...Object.keys(s.pick || {}).filter((k) => RACE_PICKS[k]).map((k) => ({ group: RACE_PICKS[k], level: 1, count: s.pick[k] })), ...listChoices(s)],
+      cantrips: names(s.cantrips), spellsAt: Object.fromEntries(Object.keys(s.spellsAt || {}).map((l) => [l, names(s.spellsAt[l])])), spellSource: s.name,
+      resources: (s.resources || []).map((r) => ({ ...r, id: `race-${key}-${slug(r.name)}` })),
+    });
+    on.forEach((p) => p.races.forEach((s) => {
+      if (raceAt.has(slug(s.name))) { clashes.set(s, raceAt.get(slug(s.name))); return; }
+      raceAt.set(slug(s.name), `the pack ${p.name}`);
+      races[s.name] = {
+        ...partOf(s, slug(s.name), p.name), subraces: [], small: s.size === 'small', skillPicks: (s.pick || {}).skills || 0,
+        abilityPicks: s.abilityPicks ? { count: s.abilityPicks.count, value: s.abilityPicks.by, exclude: s.abilityPicks.others ? Object.keys(s.bonuses || {}) : [] } : null,
+      };
+    }));
+    orphans = new Map();
+    on.forEach((p) => p.subraces.forEach((s) => {
+      const key = Object.keys(races).find((k) => same(k, s.race));
+      if (!key) { orphans.set(s, s.race); return; }
+      const other = races[key].subraces.find((x) => same(x.name, s.name));
+      if (other) { clashes.set(s, other.pack ? `the pack ${other.pack}` : SRD); return; }
+      if (races[key] === SRD_RACES[key]) races[key] = { ...SRD_RACES[key], subraces: SRD_RACES[key].subraces.slice() };
+      races[key].subraces.push(partOf({ ...s, race: key }, `${slug(key)}-${slug(s.name)}`, p.name));
+    }));
+    WASD.raceData = races;
 
     // Spell names in a subclass or feat are matched to real spells. One that can't be found is left out (missingSpells).
     inUse = {};
@@ -438,7 +591,7 @@
       Object.keys(s.alwaysPrepared || {}).forEach((l) => { always[l] = names(s.alwaysPrepared[l]); });
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
-        alwaysPrepared: always, spellList: names(s.spellList),
+        alwaysPrepared: always, spellList: names(s.spellList), choices: listChoices(s),
         resources: (s.resources || []).map((r) => ({ ...r, id: `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}` })),
       });
     }));
@@ -455,20 +608,32 @@
     return true;
   }
 
-  /** The spell names in a subclass or feat that no spell in use has. */
+  /** The spell names in a subclass, feat, race or subrace that no spell in use has. */
   function missingSpells(s) {
     const have = new Set(WASD.spells.map((x) => slug(x.name)));
-    return [...Object.values(s.alwaysPrepared || {}).flat(), ...(s.spellList || []), ...(s.spells || [])].filter((n) => !have.has(slug(n)));
+    return [...Object.values(s.alwaysPrepared || {}).flat(), ...(s.spellList || []), ...(Array.isArray(s.spells) ? s.spells : []),
+      ...(s.cantrips || []), ...Object.values(s.spellsAt || {}).flat()].filter((n) => !have.has(slug(n)));
   }
 
-  /** Where a name is already used, for the forms ('' = free). Packs that are off count too. `except` is the entry being edited. */
-  function takenBy(kind, name, className, except) {
+  /** The list names in a subclass, feat, race or subrace that no list in use has. */
+  const missingLists = (s) => (s.listPicks || []).map((x) => x.list).filter((n, i, all) => !listGroups[slug(n)] && all.indexOf(n) === i);
+
+  /**
+   * Where a name is already used, for the forms ('' = free). Packs that are off count too. `except` is the entry being edited.
+   * `owner`: the class of a subclass, or the race of a subrace.
+   */
+  function takenBy(kind, name, owner, except) {
+    const srdRace = Object.keys(SRD_RACES).find((k) => same(k, owner || ''));
     const srd = {
-      subclasses: () => [WASD.classData[className].subclass.name], spells: () => SRD_SPELLS.map((s) => s.name), feats: () => Object.keys(SRD_FEATS),
+      subclasses: () => [WASD.classData[owner].subclass.name], spells: () => SRD_SPELLS.map((s) => s.name), feats: () => Object.keys(SRD_FEATS),
       backgrounds: () => Object.keys(SRD_BACKGROUNDS), items: () => [...WASD.WEAPONS, ...WASD.ARMOR].map((x) => x.name),
+      races: () => Object.keys(SRD_RACES).flatMap((k) => [k, ...SRD_RACES[k].subraces.map((x) => x.name)]),
+      subraces: () => (srdRace ? SRD_RACES[srdRace].subraces.map((x) => x.name) : []),
+      lists: () => Object.keys(SRD_LISTS),
     }[kind]();
     if (srd.some((n) => same(n, name))) return 'the free rules (SRD)';
-    const p = packs.find((x) => x[kind].some((s) => s !== except && same(s.name, name) && (kind !== 'subclasses' || s.class === className)));
+    const mine = (s) => (kind === 'subclasses' ? s.class === owner : kind === 'subraces' ? same(s.race, owner) : true);
+    const p = packs.find((x) => x[kind].some((s) => s !== except && same(s.name, name) && mine(s)));
     return p ? `the pack ${p.name}` : '';
   }
 
@@ -482,7 +647,13 @@
     same,
     takenBy,
     missingSpells,
+    missingLists,
+    /** The choice group of an option list in use ('' when it isn't), and the lists a pick can name. */
+    listGroup: (name) => listGroups[slug(name)] || '',
+    listNames: () => [...Object.keys(SRD_LISTS), ...packs.flatMap((p) => p.lists.map((l) => l.name)).filter((n, i, all) => all.findIndex((x) => same(x, n)) === i)],
     clashOf: (entry) => clashes.get(entry) || '',
+    /** A subrace whose race isn't in the app or a pack that is on: that race's name ('' when it is). */
+    raceMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
     items: () => itemsInUse,
     entriesOf,

@@ -1,7 +1,7 @@
 # Design note: multiclassing and your own rules (content packs)
 
-Status: **multiclassing** and **content packs with subclasses and spells** are built (2026-12-08; both sections describe them as they are).
-Whole classes, races, backgrounds and feats in packs are still to do.
+Status: **multiclassing** and **content packs** are built (2026-12-08; both sections describe them as they are). Packs hold
+subclasses, spells, feats, backgrounds, items, races, subraces and option lists. Whole classes in packs are still to do.
 
 ## 1. Multiclassing (2014 rules, all in the SRD 5.1)
 
@@ -78,18 +78,21 @@ It is kept only in their browser. The app never includes or uploads that content
 - **Forms first, files for sharing.** Few players would write JSON, so a pack is typed into forms. Export and Import move it.
 - **Text plus simple building blocks.** A subclass is features by level. On top of that the player can fill in what the app
   already applies. A pack is data, never code, so any other rule stays text.
-- **Order:** subclasses and spells (done), feats, backgrounds and items (done), races and lists of options, whole classes,
-  then subclasses that bring spellcasting and packs inside character files.
+- **Order:** subclasses and spells (done), feats, backgrounds and items (done), races and lists of options (done), whole
+  classes, then subclasses that bring spellcasting and packs inside character files.
 
 ### What a pack holds now
 
 | Type | Fields |
 |---|---|
-| **Subclass** | `class`, `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from) |
+| **Subclass** | `class`, `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from), `listPicks` by class level |
 | **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
-| **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), and the shared effects below |
+| **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `listPicks`, and the shared effects below |
 | **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
 | **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
+| **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
+| **Subrace** | `race` (an SRD race or a pack race) and the same as a race, without `size`, `abilityPicks` or skill picks. Its `speed`, if given, replaces the race's |
+| **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`). `listPicks` can also name the SRD's Metamagic and Fighting Style |
 
 Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
 weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
@@ -114,13 +117,26 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 - **Hit points:** the saved maximum is what the levels gave. What feats and items add is worked out each time, so removing one
   takes its hit points away again.
 - **A feat's spells:** cantrips at will, others once per long rest without a slot, and with slots too if the feat says so.
+- **Races and subraces** are chosen in New character, like the SRD's. A pack subrace can join an SRD race (a new Elf
+  subrace). What a race gives at creation is saved with the character: ability score increases, speed, skills and traits
+  (`identity.racePack` / `subracePack` remember where they came from). The rest is read from the pack each time:
+  proficiencies, languages, natural armor, bonuses, limited uses, spells and choices. Traits are read from the pack too, like a
+  subclass's features, with the saved copy shown when the pack is off. An SRD subrace's name can't be a race's (old saves
+  stored "High Elf" as the race).
+- **Option lists** become choice groups (`list-<name>` in `WASD.CHOICE_GROUPS`), so they are chosen like invocations: in Level
+  Up, New character, or with Choose on the Features card. Picks are saved by the option's name, so renaming an option drops
+  it. Renaming a list moves the picks. Metamagic from a feat adds to the Sorcerer's own choices. A fighting style from a feat
+  or race works like a class's, and one the class already has can't be picked twice.
 - **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs.js`): known fields only, limits on
   length, no `<`, `>` or backticks. Every text is escaped when shown. Saved packs that can't be read are kept, not deleted.
 
 ### Limits
 
 - A subclass can't bring spellcasting to a class without it (a Fighter or Rogue who learns spells): that is text only.
-- Skills from a subclass are set with Change skills. New groups of choices, extra damage dice and AC rules are text.
+- Skills from a subclass are set with Change skills. Extra damage dice and AC rules (besides natural armor) are text.
+- A character's race can't be changed after New character. Skill picks of a race are made there only.
+- Racial luck, extra critical dice, breath weapon damage and other speeds (flying, swimming) are text for pack races.
+- Eldritch Invocations can't be chosen from a list outside the Warlock (their prerequisites need warlock levels).
 - A spell cast from an item is text plus a charge counter. Of a feat's prerequisites only ability scores are checked.
 - If two feats give spells with different abilities, spells the player picks use the first feat's ability.
 - A character file doesn't include its packs.

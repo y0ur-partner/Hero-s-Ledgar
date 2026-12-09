@@ -5,6 +5,7 @@
  *   rows(...)                                   groups that can be added and removed (features, bonuses)
  *   bonusRows / bonusesFrom / bonusError        bonuses: the modifiers of items and feats (STAT_LABELS in js/rules.js)
  *   USES, usesFrom, usesValue, usesError        limited uses: how many, and back after which rest
+ *   listRows, listPicksFrom, addListPicks       choices from an option list (js/lists.js): which list, how many, from which level
  */
 (function (WASD) {
   'use strict';
@@ -115,8 +116,9 @@
   const SETS = ABILITIES.map((a) => [`set-${a.key}`, `${a.name} score becomes`]); // items like a belt that gives Strength 19
   /** Fill the bonus groups from saved modifiers. */
   const addBonuses = (f, list) => (list || []).forEach((m) => addRow(f, 'bonus', { stat: m.set ? `set-${m.stat}` : m.stat, value: String(m.set || m.value) }));
-  const bonusRows = (f, { sets, weapon } = {}) => rows(f, 'bonus', 'Bonus', 'stat', { stat: 'ac', value: '1' }, (p) => select(f, `${p}stat`, 'What changes',
-    [...STATS.map(([v, label]) => [v, weapon ? label.replace('with weapons', 'with this weapon') : label]), ...(sets ? SETS : [])])
+  // scores: false leaves out the ability scores (a race has its own ability score increases).
+  const bonusRows = (f, { sets, weapon, scores = true } = {}) => rows(f, 'bonus', 'Bonus', 'stat', { stat: 'ac', value: '1' }, (p) => select(f, `${p}stat`, 'What changes',
+    [...STATS.filter(([v]) => scores || !ABILITIES.some((a) => a.key === v)).map(([v, label]) => [v, weapon ? label.replace('with weapons', 'with this weapon') : label]), ...(sets ? SETS : [])])
     + number(f, `${p}value`, /^set-/.test(f[`${p}stat`]) ? 'The new score' : 'By how much', { min: -200, max: 200, hint: /^set-/.test(f[`${p}stat`]) ? 'It does nothing if your score is already higher.' : 'For example 1, or -1 for a penalty.' }));
   const bonusesFrom = (f) => rowIds(f, 'bonus').map((n) => {
     const stat = f[`bonus${n}-stat`];
@@ -156,5 +158,21 @@
     return badText(f, rowIds(f, 'uses').map((n) => `uses${n}-name`));
   }
 
-  WASD.formParts = { val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError };
+  // ---------- Choices from an option list ----------
+
+  const COUNT10 = Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)]);
+  /** Fill the groups from saved listPicks. */
+  const addListPicks = (f, list) => (list || []).forEach((x) => addRow(f, 'lp', { list: x.list, count: String(x.count), ...(x.level ? { level: String(x.level) } : {}) }));
+  /** The groups. from: the first level, with unit ('Cleric level', 'character level'); none for a feat. */
+  const listRows = (f, { from, unit } = {}) => `
+      <h3>Choices from a list</h3>
+      <p class="hint">Options the player chooses, like Metamagic, a fighting style, or a list from an option list you added. They are chosen on the Features card or in Level Up.</p>
+      ${rows(f, 'lp', 'Choice from a list', 'list', { list: WASD.packs.listNames()[0], count: '1', ...(from ? { level: String(from) } : {}) }, (p) => select(f, `${p}list`, 'List', WASD.packs.listNames().map((n) => [n, n]))
+        + select(f, `${p}count`, 'How many to choose', COUNT10, { narrow: true }) + (from ? select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true }) : ''))}`;
+  const listPicksFrom = (f, withLevel) => rowIds(f, 'lp').filter((n) => val(f, `lp${n}-list`))
+    .map((n) => ({ list: f[`lp${n}-list`], count: Number(f[`lp${n}-count`]), ...(withLevel ? { level: Number(f[`lp${n}-level`]) } : {}) }));
+  /** In words: "2 choices from Metamagic", "3 choices from Maneuvers from level 3". */
+  const listPickText = (list, lo) => (list || []).map((x) => `${x.count} ${x.count === 1 ? 'choice' : 'choices'} from ${x.list}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
+
+  WASD.formParts = { listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError };
 })(window.WASD);

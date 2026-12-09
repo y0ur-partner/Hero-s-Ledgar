@@ -60,7 +60,8 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-12-08: **multiclassing** (`js/data/multiclass.js`): Level Up "Class" step with prerequisites, limited proficiencies, shared spell slots and pact slots, spells per class, Hit Dice by size, class powers by class level. Single-class saves unchanged |
 | ✅ | 2026-12-08: **content packs, step 1** (`js/packs.js`, `#/content`): the player's own subclasses and spells, with forms, export and import; a Subclass step in Level Up; Change subclass on the Identity card |
 | ✅ | 2026-12-08: **content packs, step 2**: feats, backgrounds and items, with shared effects (bonuses, proficiencies, picks, limited uses, spells). Magic items for everyone: bonuses, attunement, charges, Edit (`js/items.js`, `js/feats.js`) |
-| ⬜ | Next for content packs: races and lists of options, then whole classes (start from a copy of an SRD class; try it with Artificer, typed from David's own book and never in the repo) |
+| ✅ | 2026-12-08: **content packs, step 3**: races and subraces (a new race, or a new subrace for an SRD race) and option lists (like maneuvers) that subclasses, feats and races give picks from. Feats can also give Metamagic or a fighting style (`js/races.js`, `js/lists.js`) |
+| ⬜ | Next for content packs: whole classes (start from a copy of an SRD class; try it with Artificer, typed from David's own book and never in the repo) |
 | ⬜ | Spells cast from an item are text plus a charge counter. A feat's prerequisite is only checked for ability scores |
 | ⬜ | Subclasses that bring their own spellcasting (a Fighter or Rogue who learns spells) can only be added as text |
 | ⬜ | Not started: Book of Ancient Secrets rituals as spells |
