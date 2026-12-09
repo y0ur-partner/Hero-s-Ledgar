@@ -178,10 +178,12 @@
     const list = WASD.subclassesFor(f.className);
     return list.length > 1 && list[0].level === 1 ? list : [];
   };
-  /** The subclass at 1st level: the one picked, else the SRD's. null for the other classes. */
+  /** The subclass at 1st level: the one picked, else the first (the SRD's). null for the other classes, and for a pack class without one yet. */
   const firstSub = (f) => {
-    const srd = WASD.classData[f.className].subclass;
-    return srd && srd.level === 1 ? subOptions(f).find((s) => s.name === f.subclassPick) || srd : null;
+    const cls = WASD.classData[f.className];
+    if (!cls || !cls.subclass || cls.subclass.level !== 1) return null;
+    const list = WASD.subclassesFor(f.className);
+    return list.find((s) => s.name === f.subclassPick) || list[0] || null;
   };
   const wantsDragon = (f) => WASD.packForms.wantsDragon(f.className, subOptions(f).length ? f.subclassPick : (firstSub(f) || {}).name);
   /** Spells are suggested again when this changes: another subclass can bring other spells. */
@@ -377,8 +379,9 @@
       render: ({ fields: f }) => {
         const list = choices('className', 'Choose a class', Object.keys(WASD.classData).map((k) => {
           const c = WASD.classData[k];
-          const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}: ${WASD.subclassesFor(k).map((s) => s.name).join(', ')}.` : '';
-          return { value: k, desc: `${c.blurb} d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.${sub}` };
+          const subs = WASD.subclassesFor(k).map((s) => s.name).join(', ');
+          const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}${subs ? `: ${subs}` : ''}.` : '';
+          return { value: k, desc: `${c.blurb ? `${c.blurb} ` : ''}d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.${sub}${c.pack ? ` From your pack ${c.pack}.` : ''}` };
         }), f.className);
         // Draconic Bloodline sorcerers pick their dragon ancestor at 1st level.
         const subs = f.className && subOptions(f).length ? `<div class="race-options">${WASD.packForms.subclassChoices(f.className, f.subclassPick, 'subclassPick')}</div>` : '';
@@ -443,7 +446,8 @@
         const from = r.any ? 'any skills' : 'the list below';
         const raceNote = r.race.length ? ` Your race already gives ${andList(r.race)}, so ${r.race.length === 1 ? 'it is' : 'they are'} not in the list.` : '';
         const bgNote = r.bg.length ? ` Your background gives ${andList(r.bg)}, so ${r.bg.length === 1 ? 'it is' : 'they are'} left out too.` : '';
-        let html = `${bgPicker}<p>${esc(cls)}s choose ${r.count} skills from ${from}. The class’s usual picks are checked; change them if you like.${esc(raceNote)}${esc(bgNote)}</p>
+        const usual = Object.keys(WASD.classData[cls].start.skills).length ? ' The class’s usual picks are checked; change them if you like.' : '';
+        let html = `${bgPicker}<p>${esc(cls)}s choose ${r.count} ${r.count === 1 ? 'skill' : 'skills'} from ${from}.${usual}${esc(raceNote)}${esc(bgNote)}</p>
           ${f.background ? '' : '<p class="hint">A background gives two more skills. Without one, add them later with Change skills on the Skills card.</p>'}
           ${skillBoxes('classSkills', r.options, f.classSkills, r.count, `${cls} skills: choose ${r.count}`)}`;
         if (r.expertise) {

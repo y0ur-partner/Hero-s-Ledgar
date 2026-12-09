@@ -55,14 +55,15 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
     ok(ch.identity.classLabel === 'Fighter 3 / Wizard 2' && ch.identity.level === 5, 'label: ' + ch.identity.classLabel);
     const bad = (change) => { const r = J(raw); change(r.identity); return WASD.checkClasses(r.identity); };
     ok(WASD.checkClasses(raw.identity) === '' && WASD.checkClasses(mk([['Bard', 2]]).identity) === '', 'sound class lists pass the import check');
-    ok(bad((i) => { i.classes[1].name = 'Artificer'; }) && bad((i) => { i.classes[1].name = 'constructor'; }) && bad((i) => { i.level = 4; }) && bad((i) => { i.classes[1].name = 'Fighter'; })
-      && bad((i) => { i.classes.reverse(); }) && bad((i) => { i.classes = 'Wizard'; }) && bad((i) => { i.classes[0].level = 2.5; }), 'unknown or repeated classes and wrong levels are refused');
+    ok(bad((i) => { i.classes[1].name = ''; }) && bad((i) => { i.classes[1].name = 'constructor'; }) && bad((i) => { i.level = 4; }) && bad((i) => { i.classes[1].name = 'Fighter'; })
+      && bad((i) => { i.classes.reverse(); }) && bad((i) => { i.classes = 'Wizard'; }) && bad((i) => { i.classes[0].level = 2.5; }) && bad((i) => { i.classes[1].hitDie = 7; }), 'nameless or repeated classes and wrong levels are refused');
+    ok(!bad((i) => { i.classes[1].name = 'Artificer'; i.classes[1].hitDie = 8; }), 'a class the app doesn’t know is kept: it can be from a content pack that isn’t on this device');
     const older = J(raw); older.identity.level = 6;
     ok(WASD.rules.derive(older).identity.classLabel === 'Fighter 4 / Wizard 2' && WASD.checkClasses(older.identity) === '', 'leveled up in an older copy of the app: the level goes to the first class');
     const odd = J(raw); odd.combat.hitDiceUsed = 'x'; odd.combat.hitDiceOther = { 6: 'x' };
     ok(WASD.rules.derive(odd).combat.hitDiceLeft === 5, 'odd values in a hand-edited file count as 0');
     const filed = WASD.checkImport(JSON.stringify({ character: { ...J(raw), schema: WASD.SCHEMA } }));
-    const refused = J(raw); refused.schema = WASD.SCHEMA; refused.identity.classes[1].name = 'Artificer';
+    const refused = J(raw); refused.schema = WASD.SCHEMA; refused.identity.classes[1].name = 'constructor';
     ok(filed.entries && JSON.stringify(filed.entries[0].raw.identity) === JSON.stringify(raw.identity) && /class list/.test(WASD.checkImport(JSON.stringify({ character: refused })).error), 'a character file keeps the classes; a wrong class is refused with the reason');
     await use(raw);
     const row = WASD.listCharacters().find((c) => /Wizard/.test(c.label));

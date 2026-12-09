@@ -49,13 +49,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             unarmored: { base: 13, dex: true }, modifiers: [{ stat: 'initiative', value: 1 }], resources: [{ name: 'Burst', from: 3, uses: 1, recharge: 'short' }], cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, pick: { cantrips: 1 }, cantripClass: 'Wizard', spellAbility: 'int' }];
           p[0].subraces = [{ race: 'Extraordinarilylongunbrokenraceofpeople', name: 'Extraordinarilylongunbrokensubrace', bonuses: { con: 1 } }];
           p[0].lists = [{ name: 'Extraordinarilylongunbrokenlistname', options: [{ name: 'Extraordinarilylongunbrokenoptionname', summary: 'x' }, { name: 'B' }] }];
-          p[0].feats[0].listPicks = [{ list: 'Extraordinarilylongunbrokenlistname', count: 2 }]; });
+          p[0].feats[0].listPicks = [{ list: 'Extraordinarilylongunbrokenlistname', count: 2 }];
+          p[0].classes = [{ name: 'Extraordinarilylongunbrokenclassname', hitDie: 10, saves: ['str'], skills: { count: 2 }, start: { weapon: 'club' }, subclass: { level: 3, title: 'Extraordinarilylongunbrokentitle' },
+            features: { 1: [{ name: 'Extraordinarilylongunbrokenfeature', summary: 'x' }] }, columns: [{ label: 'Extraordinarilylongunbrokencolumn', values: { 1: 'd4', 5: 'd6' } }, { label: 'Uses', values: { 1: 2 } }],
+            resources: [{ name: 'Burst', column: 'Uses', recharge: 'short' }], fightingStyle: { from: 2, options: ['Defense'] }, multiclass: { needs: [['str'], ['dex']], skills: 1 } }]; });
         const wide = [];
-        for (const kind of ['feats', 'backgrounds', 'items', 'races', 'subraces', 'lists']) {
+        for (const kind of ['feats', 'backgrounds', 'items', 'races', 'subraces', 'lists', 'classes']) {
           doc.querySelector(`[data-action="pack-edit"][data-kind="${kind}"]`).click(); await wait(80);
-          for (let i = 0; i < 8 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
+          for (let i = 0; i < 10 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
         }
-        out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background, item, race, subrace and option list forms fit at ' + w + 'px ' + wide.join(' ; '));
+        out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background, item, race, subrace, option list and class forms fit at ' + w + 'px ' + wide.join(' ; '));
       }
       if (!firstrun && r === '#/card/equipment') {
         const { WASD } = f.contentWindow;

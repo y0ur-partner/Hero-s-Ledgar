@@ -108,6 +108,12 @@
     const mine = before.identity.classes; // [{ name, level, subclass }]
     const firstClass = mine[0].name;
     const several = mine.length > 1;
+    // A class from a content pack that is off can't gain levels: its features aren't known.
+    if (!several && mine[0].classMissing) {
+      WASD.announce(`${firstClass} isn’t in a content pack that is on, so ${name} can’t level up in it. Turn its pack on or import it on the Content packs page.`);
+      return;
+    }
+    const savedDie = (cls) => (WASD.classesOf(raw).find((c) => c.name === cls) || {}).hitDie || raw.combat.hitDie;
     // Extra hit points every level: Hill Dwarf (Dwarven Toughness), Draconic Bloodline (Draconic Resilience).
     const raceHp = (WASD.raceInfo(raw.identity.race, { subrace: raw.identity.subrace }) || {}).hpPerLevel || 0;
 
@@ -125,7 +131,7 @@
       const gainsSubclass = !!gained;
       const subName = options.length ? (gained || { name: '' }).name : oldSub;
       const sub = gained || WASD.subclassOf(cls, oldSub);
-      const die = cls === firstClass ? raw.combat.hitDie : info.hitDie;
+      const die = cls === firstClass ? raw.combat.hitDie : info ? info.hitDie : savedDie(cls);
       const all = WASD.featuresAt(cls, classLevel, subName); // null = no data for this level
       const { features, notes } = all ? WASD.overlaps(before, cls, all) : { features: null, notes: [] };
       const subHp = (sub && sub.hpPerLevel) || 0;
@@ -247,7 +253,7 @@
       hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '', featAbility: '', subclassPick: '',
       ...P.currentPicks(before, cls), ...WASD.choiceUI.initialFields(before),
     });
-    const classId = (cls) => `level-class-${cls.toLowerCase()}`;
+    const classId = (cls) => `level-class-${WASD.slug(cls)}`;
     /** One class on the Class step: what its next level brings. */
     function classRadio(cls, f) {
       const p = planFor(cls);
@@ -294,6 +300,7 @@
         },
         validate({ fields: f }) {
           if (!f.levelClass) return { message: 'Choose which class gains this level.', field: classId(firstClass) };
+          if (!WASD.classData[f.levelClass]) return { message: `${f.levelClass} isn’t in a content pack that is on, so it can’t gain a level. Choose another class, or turn its pack on first.`, field: classId(f.levelClass) };
           if (needsDragon(f) && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
           // Another class than before: its die, spells and choices are different, so start those again.
           if (f.startedWith !== f.levelClass) {

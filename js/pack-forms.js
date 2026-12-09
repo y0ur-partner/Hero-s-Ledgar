@@ -1,6 +1,6 @@
 /*
  * pack-forms.js: the dialogs for content packs (js/packs.js), in the step-by-step wizard (js/wizard.js).
- *   WASD.packForms.subclass({ opener, entry })           add a subclass, or edit `entry`
+ *   WASD.packForms.subclass({ opener, entry })           add a subclass, or edit `entry` (of an SRD class or a pack class)
  *   WASD.packForms.spell({ opener, entry })              add a spell, or edit `entry`
  *   WASD.packForms.entry                                 what every form needs: the pack, the name, saving
  *   WASD.packForms.subclassChoices(class, current, name) radios to choose a subclass, used by New character,
@@ -61,6 +61,8 @@
         packs.flatMap((x) => [...(x.subclasses || []), ...(x.feats || []), ...(x.races || []), ...(x.subraces || [])])
           .forEach((s) => (s.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
       }
+      // A class's new name is followed by its subclasses.
+      if (kind === 'classes' && was && was.name !== value.name) packs.flatMap((x) => x.subclasses || []).forEach((s) => { if (s.class === was.name) s.class = value.name; });
       // A race's new name is followed by the subraces that belong to it.
       if (kind === 'races' && was && was.name !== value.name) packs.flatMap((x) => x.subraces || []).forEach((s) => { if (K.same(s.race, was.name)) s.race = value.name; });
       // A spell's new name is followed in the subclasses, feats and races that list it.
@@ -89,12 +91,16 @@
 
   const CLASSES = () => Object.keys(WASD.classData).filter((c) => WASD.classData[c].subclass);
   const spellNamed = (n) => WASD.spells.find((s) => K.same(s.name, n));
+  /** A class's data, or {} for a pack class whose pack is off (its subclasses can still be edited). */
+  const classInfo = (cls) => (Object.prototype.hasOwnProperty.call(WASD.classData, cls) ? WASD.classData[cls] : {});
+  /** The class level its subclass comes at (1 when the class isn't known). */
+  const subLevel = (cls) => (classInfo(cls).subclass || { level: 1 }).level;
 
-  /** The levels at which the class's SRD subclass gives features: where any subclass of that class does. */
-  const usualLevels = (cls) => Object.keys(WASD.classData[cls].subclass.features).map(Number);
+  /** The levels at which the class's SRD subclass gives features: where any subclass of that class does. None for a pack class. */
+  const usualLevels = (cls) => Object.keys((classInfo(cls).subclass || {}).features || {}).map(Number);
 
   function subclassFields(s) {
-    const f = { className: s.class, entryName: s.name, blurb: s.blurb || '', startedFor: s.class, crit: s.critOn ? String(s.critOn.roll) : '20', critFrom: String((s.critOn || { level: WASD.classData[s.class].subclass.level }).level) };
+    const f = { className: s.class, entryName: s.name, blurb: s.blurb || '', startedFor: s.class, crit: s.critOn ? String(s.critOn.roll) : '20', critFrom: String((s.critOn || { level: subLevel(s.class) }).level) };
     Object.keys(s.features).forEach((l) => s.features[l].forEach((x) => addRow(f, 'feature', { level: l, name: x.name, text: x.summary })));
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
@@ -107,21 +113,24 @@
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
   function startFor(f) {
     if (f.startedFor === f.className) return;
-    const lo = WASD.classData[f.className].subclass.level;
+    const lo = subLevel(f.className);
     const typed = rowIds(f, 'feature').some((n) => val(f, `feature${n}-name`) || val(f, `feature${n}-text`));
-    if (!typed) { f.feature = []; usualLevels(f.className).forEach((l) => addRow(f, 'feature', { level: String(l) })); }
+    if (!typed) {
+      f.feature = [];
+      (usualLevels(f.className).length ? usualLevels(f.className) : [lo]).forEach((l) => addRow(f, 'feature', { level: String(l) }));
+    }
     ['feature', 'always', 'lp'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
     rowIds(f, 'uses').forEach((n) => { if (Number(f[`uses${n}-from`]) < lo) f[`uses${n}-from`] = String(lo); });
     if (!rowIds(f, 'always').some((n) => val(f, `always${n}-names`))) {
       f.always = [];
-      Object.keys(WASD.classData[f.className].subclass.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l }));
+      Object.keys((classInfo(f.className).subclass || {}).alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l }));
     }
     f.critFrom = String(lo);
     f.startedFor = f.className;
   }
   /** The form's answers as a pack entry (checked by K.checkSubclass before it is saved). */
   function subclassFrom(f) {
-    const casts = !!WASD.classData[f.className].casting;
+    const casts = !!classInfo(f.className).casting;
     const features = {};
     filled(f, 'feature', 'name').forEach((n) => { const l = f[`feature${n}-level`]; (features[l] = features[l] || []).push({ name: val(f, `feature${n}-name`), summary: val(f, `feature${n}-text`) }); });
     const always = {};
@@ -147,7 +156,7 @@
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
-      ...listPickText(s.listPicks, (WASD.classData[s.class].subclass || {}).level),
+      ...listPickText(s.listPicks, subLevel(s.class)),
     ].filter(Boolean);
   }
 
@@ -159,7 +168,7 @@
   const realNames = (s) => names(s).map((x) => (spellNamed(x) || { name: x }).name);
 
   function subclassForm({ opener, entry }) {
-    const lo = (f) => WASD.classData[f.className].subclass.level;
+    const lo = (f) => subLevel(f.className);
     WASD.wizard.open({
       title: entry ? `Edit ${entry.name}` : 'Add a subclass',
       finishLabel: 'Save subclass',
@@ -185,7 +194,7 @@
           title: 'Features',
           actions: rowActions,
           render: ({ fields: f }) => `
-            <p>${esc(f.className)} subclasses usually give something at levels ${esc(WASD.listNames(usualLevels(f.className).map(String)))}. Groups you leave empty are skipped.</p>
+            <p>${usualLevels(f.className).length ? `${esc(f.className)} subclasses usually give something at levels ${esc(WASD.listNames(usualLevels(f.className).map(String)))}. ` : `Add a feature for each ${esc(f.className)} level the subclass gives one. `}Groups you leave empty are skipped.</p>
             ${rows(f, 'feature', 'Feature', 'level', { level: String(lo(f)) }, (p) => select(f, `${p}level`, `${f.className} level`, levelsFrom(lo(f)), { narrow: true })
               + input(f, `${p}name`, 'Name', { max: K.MAX.name }) + area(f, `${p}text`, 'What it does'))}`,
           validate({ fields: f }) {
@@ -218,7 +227,7 @@
         },
         {
           title: 'Spells (optional)',
-          when: ({ fields: f }) => !!f.className && !!WASD.classData[f.className].casting,
+          when: ({ fields: f }) => !!f.className && !!classInfo(f.className).casting,
           actions: rowActions,
           render: ({ fields: f }) => `
             <p>Type spell names with commas between them, for example: Bless, Cure Wounds.</p>
@@ -442,6 +451,7 @@
 
   /** A note for characters whose subclass, feat or background isn't in the app or a pack that is on ('' when there is nothing to say). */
   const missingNote = (ch) => [
+    ...ch.identity.classes.filter((c) => c.classMissing).map((c) => [c.name, 'The features you already had are still listed, but you can’t level up in it until then.']),
     ...ch.identity.classes.filter((c) => c.missing).map((c) => [c.subclass, 'The features you already had are still listed.']),
     ...ch.feats.filter((x) => x.missing).map((x) => [x.name, 'Its text is still listed on the Feats tab.']),
     ...(ch.identity.backgroundMissing ? [[ch.identity.background, 'Its skills and feature are missing until then.']] : []),

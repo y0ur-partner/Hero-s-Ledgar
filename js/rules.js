@@ -149,7 +149,7 @@
   function derive(raw) {
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
-      const cd = (WASD.classData && WASD.classData[c.name]) || null;
+      const cd = (WASD.classData && Object.prototype.hasOwnProperty.call(WASD.classData, c.name) && WASD.classData[c.name]) || null;
       return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null };
     });
     const [main] = classes;
@@ -765,7 +765,8 @@
     // Hit Dice, one pool per die size: paladin 5 / fighter 5 is 10d10, paladin 5 / cleric 5 is 5d10 + 5d8.
     const hitDicePools = [];
     classes.forEach((c) => {
-      const die = c.first ? raw.combat.hitDie : c.cd.hitDie;
+      // A later class from a pack that is off: the die it was saved with (js/data/multiclass.js).
+      const die = c.first ? raw.combat.hitDie : (c.cd && c.cd.hitDie) || c.hitDie || raw.combat.hitDie;
       const pool = hitDicePools.find((p) => p.die === die);
       if (pool) pool.max += c.level; else hitDicePools.push({ die, max: c.level });
     });
@@ -785,6 +786,14 @@
     // Features are saved with the character. A pack subclass's are read from the pack instead, so a correction
     // there shows up here; the saved copy is what is left when the pack is off or not on this device.
     let features = raw.features;
+    // A class from a pack: its features were saved as "Lanternwarden 3"; the pack's are shown while it is on.
+    classes.filter((c) => c.cd && c.cd.pack).forEach(({ cd, name, level: lv }) => {
+      const live = Object.keys(cd.features).map(Number).filter((l) => l <= lv).sort((x, y) => x - y)
+        .flatMap((l) => cd.features[l].map((x) => ({ ...x, source: `${name} ${l}`, pack: cd.pack })));
+      const at = features.findIndex((x) => WASD.fromSubclass(x, name));
+      const rest = features.filter((x) => !WASD.fromSubclass(x, name));
+      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
+    });
     classes.filter((c) => c.sub && c.sub.pack).forEach(({ sub, level: lv }) => {
       const live = Object.keys(sub.features).map(Number).filter((l) => l <= lv).sort((x, y) => x - y)
         .flatMap((l) => sub.features[l].map((x) => ({ ...x, source: `${sub.name} ${l}`, pack: sub.pack })));
@@ -809,7 +818,9 @@
         // The race or subrace came from a pack that isn't on: its name, or ''.
         raceMissing: (raw.identity.racePack && !raceDef && split.race) || (raw.identity.subracePack && !raceSub && split.subrace) || '',
         racePack: (raceSub && raceSub.pack) || (raceDef && raceDef.pack) || '',
-        classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass, pack: (c.sub && c.sub.pack) || '', missing: !!(c.cd && c.subclass && !c.sub) })), // missing: the subclass isn't in the app or a pack that is on
+        // missing: the subclass isn't in the app or a pack that is on; classMissing: the same for the class (classPack: its pack)
+        classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass, pack: (c.sub && c.sub.pack) || '', missing: !!(c.cd && c.subclass && !c.sub),
+          classPack: (c.cd && c.cd.pack) || '', classMissing: !c.cd })),
         classLabel: multi ? classes.map((c) => `${c.name} ${c.level}`).join(' / ') : main.name, // "Rogue" or "Fighter 3 / Wizard 2"
       },
       proficiencyBonus: pb,

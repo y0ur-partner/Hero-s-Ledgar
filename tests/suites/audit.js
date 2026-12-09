@@ -203,8 +203,18 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await audit(S('pack-subrace-review')); await click('#wizard-next');
       await click('#pack-new-option-list'); await audit(S('pack-list-1')); await put('#entryName', 'Audit Tricks'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('pack-list-options-error'));
       await put('#opt1-name', 'Feint'); await click('#opt-add'); await put('#opt2-name', 'Trip'); await put('#opt2-text', 'Down they go.'); await click('#wizard-next'); await audit(S('pack-list-review')); await click('#wizard-next');
+      // Classes: every step of the form, then the Class step of New character with it.
+      await click('#pack-new-class'); await click('#wizard-next'); await audit(S('pack-class-1-error')); await put('#entryName', 'Auditor Knight'); await click('#csave-wis'); await put('#primary1', 'wis'); await click('#wizard-next');
+      await click('#prof-armor-light'); await click('#cskill-insight'); await click('#cskill-history'); await audit(S('pack-class-proficiencies')); await click('#wizard-next');
+      await audit(S('pack-class-gear')); await click('#wizard-next');
+      await click('#wizard-next'); await audit(S('pack-class-features-error')); await click('#feature-add'); await put('#feature1-name', 'Ledger'); await put('#feature1-text', 'You count.'); await put('#subTitle', 'Audit Order'); await click('#wizard-next');
+      await click('#col-add'); await put('#col1-label', 'Checks'); await put('#col1-values', '1 2'); await click('#wizard-next'); await audit(S('pack-class-table-error')); await put('#col1-values', '1: 2, 5: 3'); await click('#wizard-next');
+      await put('#fsFrom', '2'); await click('#fs-defense'); await click('#uses-add'); await put('#uses1-name', 'Recount'); await put('#uses1-count', 'column:Checks'); await click('#lp-add'); await audit(S('pack-class-rules')); await click('#wizard-next');
+      await put('#mcNeed1', 'wis'); await put('#mcNeed2', 'int'); await click('#mc-armor-light'); await audit(S('pack-class-multiclass')); await click('#wizard-next');
+      await audit(S('pack-class-review')); await click('#wizard-next');
       location.hash = '#/'; await tick(150); await click('#new-character'); await put('#char-name-input', 'Aud'); await click('#wizard-next'); await click('#className-Fighter'); await click('#wizard-next');
       await click('#race-Auditfolk'); await audit(S('new-character-pack-race')); await click('#wizard-cancel');
+      await click('#new-character'); await put('#char-name-input', 'Aud'); await click('#wizard-next'); await click('#className-Auditor-Knight'); await audit(S('new-character-pack-class')); await click('#wizard-cancel');
       location.hash = '#/content'; await tick(150);
       WASD.packs.change((p) => { p.push({ id: 'two', name: 'Second', on: true, spells: [], subclasses: [{ ...p[0].subclasses[0], spellList: ['Nowhere'] }], subraces: [{ race: 'Nobody', name: 'Lost' }] }, { id: 'off', name: 'Third', on: false, spells: [], subclasses: [] }); });
       await tick(); await audit(S('packs-list')); await click('#pack-rename-two'); await audit(S('pack-rename')); await click('#wizard-cancel'); await click('#pack-delete-two'); await audit(S('pack-delete')); await click('#confirm-no');

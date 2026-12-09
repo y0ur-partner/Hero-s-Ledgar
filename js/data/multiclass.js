@@ -7,6 +7,8 @@
  *   identity: { className: 'Fighter', subclass: 'Champion', level: 5,
  *               classes: [{ name: 'Fighter', level: 3, subclass: 'Champion' }, { name: 'Wizard', level: 2, subclass: '' }] }
  * level is always the CHARACTER level (the sum), className and subclass are always the FIRST class's.
+ * A later class from a content pack also keeps its hit die ({ name, level, subclass, hitDie: 10 }), so its
+ * Hit Dice still work while the pack is off. The first class's die is always combat.hitDie.
  * Nothing already saved has to be converted, and an older copy of the app can still open every character.
  * What belongs to the first class has no class name on it; what belongs to a later class does:
  *   spellcasting.spells[].cls              the class the spell is known or prepared with
@@ -56,20 +58,24 @@ WASD.MULTICLASS_SCORE = 13;
 WASD.classesOf = function (raw) {
   const id = raw.identity;
   if (Array.isArray(id.classes) && id.classes.length > 1) {
-    const list = id.classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass || '' }));
+    const list = id.classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass || '', ...(c.hitDie ? { hitDie: c.hitDie } : {}) }));
     list[0].level += Math.max(0, id.level - list.reduce((n, c) => n + c.level, 0));
     return list;
   }
   return [{ name: id.className, level: id.level, subclass: id.subclass || '' }];
 };
 
-/** Is a saved class list sound? Used when a file is imported. '' = yes, else what is wrong. */
+/**
+ * Is a saved class list sound? Used when a file is imported. '' = yes, else what is wrong.
+ * A class the app doesn't know can be from a content pack that isn't on this device, so any name is kept.
+ */
 WASD.checkClasses = function (id) {
   if (id.classes === undefined) return '';
   const list = id.classes;
   if (!Array.isArray(list) || !list.length) return 'no classes';
-  const ok = list.every((c) => c && typeof c === 'object' && Object.prototype.hasOwnProperty.call(WASD.classData, c.name)
-    && Number.isInteger(c.level) && c.level >= 1 && (c.subclass === undefined || typeof c.subclass === 'string'));
+  const ok = list.every((c) => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim() && c.name.length <= 60 && !(c.name in Object.prototype)
+    && Number.isInteger(c.level) && c.level >= 1 && (c.subclass === undefined || typeof c.subclass === 'string')
+    && (c.hitDie === undefined || [6, 8, 10, 12].includes(c.hitDie)));
   if (!ok) return 'unknown class or level';
   if (new Set(list.map((c) => c.name)).size !== list.length) return 'the same class twice';
   if (list.reduce((n, c) => n + c.level, 0) > id.level) return 'class levels that don’t add up to the level';
@@ -108,7 +114,10 @@ WASD.multiclassGives = function (className) {
     bardSkill: 'one skill of your choice', bardInstruments: 'one musical instrument', rangerSkill: 'one skill from the ranger list', rogueSkill: 'one skill from the rogue list',
   };
   const m = WASD.MULTICLASS[className];
-  return [...m.armorProf, ...m.weaponProf, ...(m.choices || []).map((c) => c.group)].map((k) => words[k]).filter(Boolean).concat((m.tools || []).map((t) => t.toLowerCase()));
+  // A content pack's class can name single weapons, and gives skills from its own list.
+  const weapon = (k) => { const w = !words[k] && WASD.weaponData && WASD.weaponData(k); return w ? `${w.name.toLowerCase()}s` : words[k]; };
+  const skills = (c) => words[c.group] || (/^classSkill-/.test(c.group) ? `${c.count === 1 ? 'one skill' : `${c.count} skills`} from the ${className} list` : '');
+  return [...m.armorProf.map((k) => words[k]), ...m.weaponProf.map(weapon), ...(m.choices || []).map(skills)].filter(Boolean).concat((m.tools || []).map((t) => t.toLowerCase()));
 };
 
 /**
@@ -146,11 +155,12 @@ WASD.gainLevel = function (raw, className, subclass) {
   const list = WASD.classesOf(raw);
   let mine = list.find((c) => c.name === className);
   const isNew = !mine;
-  if (isNew) { mine = { name: className, level: 0, subclass: '' }; list.push(mine); }
+  const cd = Object.prototype.hasOwnProperty.call(WASD.classData, className) ? WASD.classData[className] : null;
+  if (isNew) { mine = { name: className, level: 0, subclass: '', ...(cd && cd.pack ? { hitDie: cd.hitDie } : {}) }; list.push(mine); }
   mine.level += 1;
-  const cd = WASD.classData[className];
   if (cd && cd.subclass && mine.level === cd.subclass.level && !WASD.subclassOf(className, mine.subclass)) {
-    mine.subclass = subclass === null ? '' : (WASD.subclassOf(className, subclass) || cd.subclass).name;
+    // A pack class with no subclass in a pack yet takes none (Change subclass on the Identity card can add it later).
+    mine.subclass = subclass === null ? '' : (WASD.subclassOf(className, subclass) || WASD.subclassesFor(className)[0] || { name: '' }).name;
   }
   id.level = list.reduce((n, c) => n + c.level, 0);
   id.className = list[0].name;

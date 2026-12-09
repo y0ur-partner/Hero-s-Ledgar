@@ -148,12 +148,14 @@
                   aria-label="Restore ${esc(id.name)} to level ${s.level}" aria-haspopup="dialog">Restore</button>
         </li>`).join('');
 
-      const subText = (c) => (c.subclass ? ` (${c.subclass}${c.pack ? `, from your pack ${c.pack}` : ''})` : '');
-      // Change subclass: when a content pack gives a choice, or the one the character has can't be found.
+      // "Bard (College of Tests, from your pack My pack)"; a class from a pack: "Lanternwarden (Oath of Embers), from your pack Lamp Pack".
+      const subText = (c) => `${c.subclass ? ` (${c.subclass}${c.pack && c.pack !== c.classPack ? `, from your pack ${c.pack}` : ''})` : ''}${c.classPack ? `, from your pack ${c.classPack}` : ''}`;
+      // Change subclass: when a content pack gives a choice, or the one the character has can't be found,
+      // or a class from a pack got its first subclass after the character passed that level.
       const changeable = id.classes.filter((c) => WASD.classData[c.name] && WASD.classData[c.name].subclass && c.level >= WASD.classData[c.name].subclass.level
-        && (c.missing || WASD.subclassesFor(c.name).length > 1));
+        && (c.missing || WASD.subclassesFor(c.name).length > 1 || (!c.subclass && WASD.subclassesFor(c.name).length > 0)));
       const changeSub = changeable.map((c) => `
-          <button type="button" class="btn btn--small" id="change-subclass-${c.name.toLowerCase()}" data-action="change-subclass" data-cls="${esc(c.name)}" aria-haspopup="dialog">Change ${id.classes.length > 1 ? `${esc(c.name.toLowerCase())} ` : ''}subclass</button>`).join('');
+          <button type="button" class="btn btn--small" id="change-subclass-${WASD.slug(c.name)}" data-action="change-subclass" data-cls="${esc(c.name)}" aria-haspopup="dialog">${c.subclass ? 'Change' : 'Choose'} ${id.classes.length > 1 ? `${esc(c.name.toLowerCase())} ` : ''}subclass</button>`).join('');
 
       return `
         ${WASD.packForms.missingNote(ch)}

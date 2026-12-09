@@ -1,7 +1,7 @@
 // Monkey test: random keyboard-user actions, invariants checked after every step.
 // ?seed=N&steps=M   &finish=1 pushes dialogs to their last step   &multi=1 plays characters with several classes
-// &packs=1 starts with a content pack (a subclass for every class, two spells, a feat, a background, two items), gives
-// the characters some of it, and visits its page more often
+// &packs=1 starts with a content pack (a class, a subclass for every class, two spells, a feat, a background, two items,
+// a race, subraces and an option list), gives the characters some of it, and visits its page more often
 const out = [];
 const errors = [];
 window.addEventListener('error', (e) => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
@@ -29,12 +29,18 @@ function addPack() {
   const spell = (name, more) => ({ name, level: 1, school: 'evocation', classes: Object.keys(WASD.classData), castingTime: '1 action', range: 'Self', components: 'V', duration: '1 hour', text: ['x'], ...more });
   WASD.packs.change((p) => {
     p.push({ id: `m${p.length}${Math.floor(rand() * 1e9)}`, name: `Monkey ${p.length + 1}`, on: true,
-      subclasses: Object.keys(WASD.classData).map((c) => {
-        const l = WASD.classData[c].subclass.level;
+      classes: [{ name: 'Chaos Knight', hitDie: 10, saves: ['con', 'cha'], primary: ['cha', 'str'], armorProf: ['light', 'shield'], weaponProf: ['simple', 'longsword'], tools: ['Dice set'],
+        skills: { count: 2, from: ['Arcana', 'Athletics', 'Insight'] }, start: { weapon: 'longsword', armor: 'leather' }, asi: [4, 8, 12, 16, 19], subclass: { level: 3, title: 'Chaos Order' },
+        fightingStyle: { from: 2, options: ['Defense', 'Dueling'] }, features: { 1: [{ name: 'Chaos Sense', summary: 'x' }], 2: [{ name: 'Chaos Style', summary: 'x' }], 5: [{ name: 'Chaos Step', summary: 'x' }] },
+        columns: [{ label: 'Chaos die', values: { 1: 'd4', 5: 'd6', 11: 'd8' } }, { label: 'Surges', values: { 1: 1, 6: 2, 13: 3 } }],
+        resources: [{ name: 'Surge', column: 'Surges', recharge: 'short' }, { name: 'Ripple', from: 2, ability: 'cha', recharge: 'long' }],
+        listPicks: [{ list: 'Chaos Tricks', count: 1, level: 1 }, { list: 'Chaos Tricks', count: 1, level: 6 }], multiclass: { armorProf: ['light'], weaponProf: ['simple'], skills: 1 } }],
+      subclasses: [...Object.keys(WASD.classData), 'Chaos Knight'].filter((c, i, all) => all.indexOf(c) === i).map((c) => {
+        const l = ((WASD.classData[c] || {}).subclass || { level: 3 }).level;
         return { class: c, name: `${c} of Chaos`, features: { [l]: [{ name: 'Chaos', summary: 'x' }], 20: [{ name: 'More chaos', summary: 'x' }] }, armorProf: ['heavy'], critOn: { level: l, roll: 18 },
           resources: [{ name: 'Chaos', from: l, prof: true, recharge: 'short' }, { name: 'Charm', from: l, ability: 'cha', recharge: 'long' }],
           listPicks: [{ list: 'Chaos Tricks', count: 2, level: l }, { list: 'Chaos Tricks', count: 1, level: Math.min(20, l + 4) }],
-          ...(WASD.classData[c].casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
+          ...((WASD.classData[c] || {}).casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
       }),
       spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })],
       lists: [{ name: 'Chaos Tricks', blurb: 'x', options: [{ name: 'Feint', summary: 'x' }, { name: 'Trip' }, { name: 'Spin', summary: 'x' }] }],

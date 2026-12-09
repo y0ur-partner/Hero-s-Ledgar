@@ -21,6 +21,8 @@
  *   subclass: { level, title, name, features, critOn, choices, ... }   the SRD's one subclass for
  *                                      the class, taken automatically at `level` (e.g. Fighter 3: Champion)
  *                                      unless a content pack has others: WASD.subclassesFor(class)
+ * Classes from content packs (js/packs.js) are added to WASD.classData while their pack is on, in this
+ * shape, with `pack` (the pack's name). Code that lists or looks up classes reads WASD.classData each time.
  * RACES:
  *   - Every SRD race: Human, Elf, Dwarf, Halfling, Dragonborn, Gnome,
  *     Half-Elf, Half-Orc, Tiefling. Race and subrace are separate; the SRD
@@ -708,11 +710,14 @@ WASD.featuresAt = function (className, level, subclassName) {
   return own.concat(sub ? (sub.features[level] || []).map((x) => ({ name: x.name, summary: x.summary, source: `${sub.name} ${level}` })) : []);
 };
 
-/** Every subclass a class can choose: the SRD's one, then those in the player's content packs (js/packs.js; they have `pack`). */
+/**
+ * Every subclass a class can choose: the SRD's one, then those in the player's content packs (js/packs.js; they have `pack`).
+ * A class from a pack has only a stand-in (`none`) until a pack adds subclasses for it.
+ */
 WASD.subclassesFor = function (className) {
-  const c = WASD.classData[className];
+  const c = Object.prototype.hasOwnProperty.call(WASD.classData, className) ? WASD.classData[className] : null;
   if (!c || !c.subclass) return [];
-  return [c.subclass, ...(WASD.packs ? WASD.packs.subclassesFor(className) : [])];
+  return [...(c.subclass.none ? [] : [c.subclass]), ...(WASD.packs ? WASD.packs.subclassesFor(className) : [])];
 };
 /** A subclass's data by name, or null (none chosen yet, or from a pack that is off or not here). */
 WASD.subclassOf = (className, name) => (name && WASD.subclassesFor(className).find((s) => s.name === name)) || null;

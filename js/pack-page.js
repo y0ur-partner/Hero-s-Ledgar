@@ -1,7 +1,7 @@
 /*
  * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and delete the
- * player's own subclasses, spells, feats, backgrounds, items, races, subraces and option lists. The data is in
- * js/packs.js, the dialogs in js/pack-forms.js, js/feats.js, js/items.js, js/races.js and js/lists.js.
+ * player's own classes, subclasses, spells, feats, backgrounds, items, races, subraces and option lists. The data is
+ * in js/packs.js, the dialogs in js/pack-forms.js, js/pack-classes.js, js/feats.js, js/items.js, js/races.js and js/lists.js.
  */
 (function (WASD) {
   'use strict';
@@ -18,6 +18,7 @@
   const entryOf = (el) => { const p = packOf(el); return p && p[el.dataset.kind].find((s) => keyOf(el.dataset.kind, s) === el.dataset.entry); };
   /** Does a character use an entry? Items aren't here: a character has its own copy, which stays. */
   const USES = {
+    classes: (ch, s) => ch.identity.classes.some((c) => c.name === s.name),
     subclasses: (ch, s) => ch.identity.classes.some((c) => c.name === s.class && c.subclass === s.name),
     spells: (ch, s) => ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name),
     feats: (ch, s) => ch.feats.some((x) => x.name === s.name),
@@ -30,7 +31,7 @@
   const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
   const usedBy = (list) => (list.length ? `${WASD.listNames(list)} ${list.length === 1 ? 'uses' : 'use'} it.` : '');
 
-  /** The dialog for a kind of entry: F.subclass, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
+  /** The dialog for a kind of entry: F.class, F.subclass, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
   const formOf = (kind) => (kind === 'lists' ? F.list : F[K.KINDS[kind].one]);
   const idOf = (kind) => K.KINDS[kind].one.replace(/ /g, '-'); // 'option list' -> 'option-list'
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -158,6 +159,7 @@
 
   /** One line about an entry. */
   const ABOUT = {
+    classes: (s) => WASD.classUI.describe(s),
     subclasses: (s) => `${s.class} subclass · ${many(Object.values(s.features).flat().length, 'feature')}`,
     spells: (s) => WASD.spellPicker.facts(s),
     feats: (s) => { const what = WASD.featUI.applied(s); return what.length ? `The app adds: ${what.join('; ')}` : 'Text only'; },
@@ -174,6 +176,7 @@
     const about = ABOUT[kind](s);
     const clash = p.on && K.clashOf(s);
     const noRace = p.on && kind === 'subraces' && K.raceMissing(s);
+    const noClass = p.on && kind === 'subclasses' && K.classMissing(s);
     const lost = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
     const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : [];
     return `
@@ -181,6 +184,7 @@
         <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>
           ${clash ? `<br>${WASD.icon('warning')} Not used: this name is already in ${esc(clash)}.` : ''}
           ${noRace ? `<br>${WASD.icon('warning')} Not used: there is no race called ${esc(noRace)} in the free rules or a pack that is on.` : ''}
+          ${noClass ? `<br>${WASD.icon('warning')} Not used: ${Object.prototype.hasOwnProperty.call(WASD.classData, noClass) ? `${esc(noClass)} has no subclasses. Edit the class and choose its subclass level.` : `there is no class called ${esc(noClass)} in the free rules or a pack that is on.`}` : ''}
           ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}
           ${noList.length ? `<br>${WASD.icon('warning')} ${noList.length === 1 ? 'List' : 'Lists'} not found: ${esc(noList.join(', '))}. Add ${noList.length === 1 ? 'it' : 'them'} to a pack that is on.` : ''}</span>
         <span class="item-row__buttons">
@@ -213,7 +217,7 @@
     render() {
       const packs = K.list();
       return `
-        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses, spells, feats, backgrounds, items, races, subraces and option lists from a book you own, or your own homebrew.
+        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add classes, subclasses, spells, feats, backgrounds, items, races, subraces and option lists from a book you own, or your own homebrew.
           They are saved in this browser only. Nothing is sent anywhere.</p>
         <div class="button-row">
           ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${idOf(k)}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${/^[aeiou]/.test(K.KINDS[k].one) ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
@@ -234,7 +238,7 @@
           <li>Character files don’t include packs. To move to another device, export both. Items are the exception: a character has its own copy.</li>
           <li>The app adds the bonuses, proficiencies, uses and spells you fill in. Everything else stays as text for you to read at the table.</li>
           <li>Text from a published book belongs to its publisher. Keep it for yourself and share only what you may share.</li>
-          <li>Subclasses that give a class its own spellcasting (a Fighter or Rogue who learns spells) can be added as text, but the app doesn’t track their spell slots yet.</li>
+          <li>Classes and subclasses that cast spells (or give a Fighter or Rogue spells) can be added as text, but the app doesn’t track their spell slots yet.</li>
         </ul>
         <p><a href="#/characters">Go to Characters</a></p>`;
     },

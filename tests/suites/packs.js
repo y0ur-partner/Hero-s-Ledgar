@@ -52,7 +52,7 @@ async function checkingFiles() {
   ok(/not valid JSON/.test(K.check('{').error) && ['[]', 'null', '{"a":1}'].every((x) => /not a content pack/.test(K.check(x).error)), 'other files are refused');
   ok(/different version/.test(K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 2, name: 'x' })).error) && /empty/.test(err({})), 'a newer or empty pack is refused');
   ok(/character file/.test(K.check('{"character":{}}').error) && /content pack/.test(WASD.checkImport(fileOf({ subclasses: [SUB] })).error), 'the wrong page: each import says where the file belongs');
-  ok(['Artificer', 'constructor', 3].every((c) => /no class called/.test(sub({ class: c }))), 'unknown classes');
+  ok(/the class is missing/.test(sub({ class: 3 })) && !sub({ class: 'Artificer' }), 'a subclass names its class; one the app doesn’t know can be a pack class (js/pack-classes.js)');
   ok(/isn’t allowed/.test(sub({ name: '<b>x' })) && /isn’t allowed/.test(sub({ features: { 1: [{ name: 'A', summary: '<img src=x>' }] } })) && /letter or number/.test(sub({ name: '!!!' })), 'no markup, and a name needs a letter or number');
   ok(/level from 1 to 20/.test(sub({ features: { 21: [] } })) && /level from 3 to 20/.test(sub({ class: 'Bard', features: { 1: [{ name: 'A', summary: 'B' }] } })) && /list/.test(sub({ features: { 1: 'x' } })), 'features need a level the subclass has');
   ok(/should look like/.test(spell({ roll: { damage: [{ dice: '2d7', type: 'fire' }] } })) && /one of/.test(spell({ school: 'magic' })) && /0 to 9/.test(spell({ level: 10 })) && /at least one class/.test(spell({ classes: [] })), 'spell values are checked');
@@ -302,8 +302,8 @@ async function reopened(value) {
   return res;
 }
 async function savedPacks() {
-  const a = await reopened(JSON.stringify({ version: 1, packs: [{ id: 'x', name: 'Good', subclasses: [SUB] }, { id: 'y', name: 'Bad', subclasses: [{ class: 'Nope', name: 'Z' }] }] }));
-  ok(a.n === 1 && a.bad === 1 && a.saves && /Nope/.test(a.kept), 'a saved pack that can’t be read is kept as it was');
+  const a = await reopened(JSON.stringify({ version: 1, packs: [{ id: 'x', name: 'Good', subclasses: [SUB] }, { id: 'y', name: 'Bad', subclasses: [{ class: 'Cleric', name: 'Z', critOn: { level: 0, roll: 19 } }] }] }));
+  ok(a.n === 1 && a.bad === 1 && a.saves && /"Bad"/.test(a.kept), 'a saved pack that can’t be read is kept as it was');
   const b = await reopened('{oops'); ok(b.n === 0 && b.saves, 'damaged storage doesn’t break the app');
   localStorage.removeItem('wasd.packs.v1');
 }

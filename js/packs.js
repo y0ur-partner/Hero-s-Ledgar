@@ -1,12 +1,23 @@
 /*
- * packs.js: content packs, the player's own subclasses, spells, feats, backgrounds, items, races, subraces and
- * option lists (from a book they own, or homebrew). The app itself only has SRD content. A pack is typed in on the
- * Content packs page (js/pack-page.js, with the dialogs in js/pack-forms.js, js/feats.js, js/items.js, js/races.js
- * and js/lists.js) or imported from a file, and is kept in this browser only.
+ * packs.js: content packs, the player's own classes, subclasses, spells, feats, backgrounds, items, races, subraces
+ * and option lists (from a book they own, or homebrew). The app itself only has SRD content. A pack is typed in on the
+ * Content packs page (js/pack-page.js, with the dialogs in js/pack-forms.js, js/pack-classes.js, js/feats.js,
+ * js/items.js, js/races.js and js/lists.js) or imported from a file, and is kept in this browser only.
  *
  * A pack file (JSON, data only, never code). Every list is optional:
  *   { format: 'heros-ledger-pack', version: 1, id, name,
- *     subclasses: [{ class: 'Bard', name, blurb,
+ *     classes: [{ name, blurb, hitDie: 10, saves: ['dex', 'int'], primary: ['dex', 'con'],   best scores first
+ *       armorProf, weaponProf: ['simple', 'longsword'], tools, skills: { count: 3, from: [...] (none: any skill) },
+ *       start: { armor: 'leather', weapon: 'longsword' },             ids in js/data/equipment.js
+ *       asi: [4, 8, 12, 16, 19], subclass: { level: 3, title: 'Order' },
+ *       fightingStyle: { from: 2, options: ['Archery', 'Dueling'] },
+ *       features: { 1: [{ name, summary }] },                          by class level
+ *       columns: [{ label: 'Lantern die', values: { 1: 'd4', 5: 'd6' } }],   the class table: a value lasts until the next
+ *       resources: [{ name, from, uses | ability | prof | column: 'Flares', recharge }],
+ *       listPicks: [{ list, count, level }],
+ *       multiclass: { needs: [['str', 'dex'], ['wis']], armorProf, weaponProf, tools, skills: 1 } }],
+ *                     needs: every group, by any one score in it, at 13
+ *     subclasses: [{ class: 'Bard', name, blurb,                       the class can be a pack class
  *       features: { 3: [{ name, summary }] },                          by class level
  *       armorProf: ['medium'], weaponProf: ['martial'],
  *       critOn: { level: 3, roll: 19 },
@@ -57,8 +68,9 @@
  *   WASD.packs.check(text)                 { pack } or { error: 'reason in plain words' }
  *   WASD.packs.subclassesFor(class)        the pack subclasses in use, in the shape of classData[x].subclass
  *   WASD.packs.items()                     the pack items in use. A character gets a copy (js/items.js)
- * WASD.spells, WASD.FEATS, WASD.backgrounds and WASD.raceData hold the SRD's plus the packs' in use (those have `pack`,
- * the pack's name). A pack subrace joins its race's `subraces`, an SRD race's too (on a copy: the SRD data never changes).
+ * WASD.classData, WASD.MULTICLASS, WASD.spells, WASD.FEATS, WASD.backgrounds and WASD.raceData hold the SRD's plus the
+ * packs' in use (those have `pack`, the pack's name). A pack class without subclasses yet has a stand-in subclass
+ * ({ level, title, none: true }) so the code that asks for the subclass level works; WASD.subclassesFor leaves it out. A pack subrace joins its race's `subraces`, an SRD race's too (on a copy: the SRD data never changes).
  * An option list in use is a choice group (WASD.CHOICE_GROUPS and CHOICE_ORDER, id list-<slug of its name>).
  */
 (function (WASD) {
@@ -67,7 +79,9 @@
   const KEY = 'wasd.packs.v1';
   const FORMAT = 'heros-ledger-pack';
   const VERSION = 1;
-  const MAX = { packs: 50, subclasses: 200, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
+  const MAX = { packs: 50, classes: 50, subclasses: 200, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
+  const SRD_CLASSES = WASD.classData;
+  const SRD_MULTICLASS = WASD.MULTICLASS;
   const SRD_SPELLS = WASD.spells;
   const SRD_FEATS = WASD.FEATS;
   const SRD_BACKGROUNDS = WASD.backgrounds;
@@ -89,6 +103,8 @@
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
+  const HIT_DICE = [6, 8, 10, 12];
+  const DEFAULT_ASI = [4, 8, 12, 16, 19];
   const BAD = /[<>`]/; // the same rule as character import
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -97,8 +113,8 @@
   const slug = WASD.slug;
   const same = (a, b) => slug(a) === slug(b);
   const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-  /** The class data, or null for a name the app doesn't know (or one like "constructor"). */
-  const classOf = (name) => (typeof name === 'string' && own(WASD.classData, name) ? WASD.classData[name] : null);
+  /** The SRD's class data, or null for any other name (a pack class, or one like "constructor"). */
+  const classOf = (name) => (typeof name === 'string' && own(SRD_CLASSES, name) ? SRD_CLASSES[name] : null);
 
   // ---------- Checking ----------
 
@@ -151,11 +167,19 @@
   const namesOf = (v, what, max) => listOf(v, what, max || 20).map((x) => nameOf(x, what));
   /** How many uses a limited use has: { uses }, { ability } or { prof }. */
   const usesOf = (r, n) => (r.prof ? { prof: true } : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
-  function usesList(v, name, each) {
+  /** columns: a class's table columns, whose numbers can be the count ({ column: 'Flares' }). */
+  function usesList(v, name, each, columns) {
     const list = listOf(v, `${name}: limited uses`, 20).map((r) => {
       if (!isObject(r)) fail(`${name}: a limited use can’t be read.`);
       const n = nameOf(r.name, `${name}: the name of a limited use`);
-      return { name: n, ...each(r, n), ...usesOf(r, n), recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`) };
+      let count;
+      if (columns && r.column !== undefined) {
+        const col = columns.find((c) => same(c.label, r.column));
+        if (!col) fail(`${n}: the class table has no column called “${String(r.column).slice(0, 40)}”.`);
+        if (!Object.values(col.values).some((x) => /^\d+$/.test(x))) fail(`${n}: the ${col.label} column has no numbers to count uses with.`);
+        count = { column: col.label };
+      } else count = usesOf(r, n);
+      return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`) };
     });
     if (list.some((r, i) => list.findIndex((x) => same(x.name, r.name)) !== i)) fail(`${name}: two limited uses have the same name.`);
     return list;
@@ -189,6 +213,16 @@
       return { list, count: int(x.count, 1, 10, `${name}: how many to choose from ${list}`), ...(lo == null ? {} : { level: int(x.level || lo, lo, 20, `${name}: the level for ${list}`) }) };
     });
   }
+  /** A class table column as 20 values, one per level: { 1: 'd4', 5: 'd6' } -> ['d4' x4, 'd6' ...]. null before the first; numbers as numbers. */
+  const tableOf = (values) => {
+    const out = [];
+    let now = null;
+    for (let l = 1; l <= 20; l++) {
+      if (values[l] !== undefined) now = /^\d+$/.test(values[l]) ? Number(values[l]) : values[l];
+      out.push(now);
+    }
+    return out;
+  };
   /** Leave out what is empty, so a pack file stays short. */
   const filled = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(isObject(v) && !Object.keys(v).length)));
 
@@ -197,11 +231,13 @@
   function cleanSubclass(s, label) {
     if (!isObject(s)) fail(`${label || 'A subclass'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
-    const cls = classOf(s.class);
-    if (!cls || !cls.subclass) fail(`${name}: the app has no class called “${String(s.class).slice(0, 40)}”.`);
-    const from = cls.subclass.level;
+    const className = nameOf(s.class, `${name}: the class`);
+    // An SRD class is checked here. Any other name can be a pack class: when no pack that is on has it,
+    // the subclass isn't used and the Content packs page says why (classMissing).
+    const cls = classOf(className);
+    const from = cls ? cls.subclass.level : 1;
     const out = {
-      class: s.class, name,
+      class: className, name,
       blurb: text(s.blurb, `${name}: the description`, 300, true),
       features: byLevel(s.features, from, `${name}: features`, (x, where) => {
         if (!isObject(x)) fail(`${where}: a feature can’t be read.`);
@@ -218,11 +254,88 @@
     if (resources.length) out.resources = resources;
     const always = byLevel(s.alwaysPrepared, from, `${name}: always prepared spells`, (x, where) => nameOf(x, `${where}: a spell name`));
     const extra = listOf(s.spellList, `${name}: extra spells`, 100).map((x) => nameOf(x, `${name}: a spell name`));
-    if ((Object.keys(always).length || extra.length) && !cls.casting) fail(`${name}: ${s.class}s don’t cast spells in this app, so leave out the spell lists.`);
+    if ((Object.keys(always).length || extra.length) && !(cls && cls.casting)) fail(`${name}: ${className}s don’t cast spells in this app, so leave out the spell lists.`);
     if (Object.keys(always).length) out.alwaysPrepared = always;
     if (extra.length) out.spellList = extra;
     const lists = listPicksOf(s.listPicks, name, from);
     if (lists.length) out.listPicks = lists;
+    return out;
+  }
+
+  /** The class table: [{ label, values: { 1: 'd4', 5: 'd6' } }]. A value lasts until the next one. */
+  function columnsOf(v, name) {
+    const list = listOf(v, `${name}: the class table`, 8).map((c) => {
+      if (!isObject(c)) fail(`${name}: a column of the class table can’t be read.`);
+      const label = nameOf(c.label, `${name}: the name of a column`);
+      if (!isObject(c.values)) fail(`${name}: the ${label} column needs values by level.`);
+      const values = {};
+      Object.keys(c.values).forEach((k) => {
+        if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > 20) fail(`${name}: ${label}: “${k}” isn’t a level from 1 to 20.`);
+        const x = c.values[k];
+        values[Number(k)] = text(typeof x === 'number' && Number.isInteger(x) ? String(x) : x, `${name}: ${label} at level ${k}`, 12);
+        if (/[,;]/.test(values[Number(k)])) fail(`${name}: ${label} at level ${k}: leave out commas.`);
+      });
+      if (!Object.keys(values).length) fail(`${name}: the ${label} column needs at least one value.`);
+      return { label, values };
+    });
+    const twice = list.find((c, i) => list.findIndex((x) => same(x.label, c.label)) !== i);
+    if (twice) fail(`${name}: two columns are called ${twice.label}.`);
+    return list;
+  }
+
+  function cleanClass(s, label) {
+    if (!isObject(s)) fail(`${label || 'A class'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    if (name in Object.prototype) fail(`${name}: choose another name.`);
+    const weaponIds = WASD.WEAPONS.map((w) => w.id);
+    const saves = known(s.saves, ABILITIES, `${name}: saving throws`);
+    if (!saves.length) fail(`${name}: choose at least one saving throw.`);
+    if (!isObject(s.skills)) fail(`${name}: choose how many skills the class gives.`);
+    const skills = s.skills;
+    const skillFrom = known(skills.from, SKILLS, `${name}: class skills`);
+    const skillCount = int(skills.count, 1, 8, `${name}: how many skills`);
+    if (skillFrom.length && skillCount > skillFrom.length) fail(`${name}: there are only ${skillFrom.length} skills to choose ${skillCount} from.`);
+    if (!isObject(s.start)) fail(`${name}: choose a starting weapon.`);
+    const start = { weapon: oneOf(s.start.weapon, weaponIds, `${name}: the starting weapon`) };
+    if (s.start.armor) start.armor = oneOf(s.start.armor, WASD.ARMOR.filter((a) => a.cat !== 'shield').map((a) => a.id), `${name}: the starting armor`);
+    const asi = s.asi === undefined ? DEFAULT_ASI.slice() : listOf(s.asi, `${name}: Ability Score Improvement levels`, 20)
+      .map((x) => int(x, 1, 20, `${name}: an Ability Score Improvement level`)).filter((x, i, all) => all.indexOf(x) === i).sort((a, b) => a - b);
+    let subclass = null;
+    if (s.subclass) {
+      if (!isObject(s.subclass)) fail(`${name}: the subclass can’t be read.`);
+      subclass = { level: int(s.subclass.level, 1, 20, `${name}: the subclass level`), title: nameOf(s.subclass.title, `${name}: what its subclasses are called`) };
+    }
+    let fightingStyle = null;
+    if (s.fightingStyle) {
+      if (!isObject(s.fightingStyle)) fail(`${name}: the fighting style can’t be read.`);
+      const options = known(s.fightingStyle.options, Object.keys(WASD.FIGHTING_STYLES), `${name}: fighting styles`);
+      if (!options.length) fail(`${name}: choose the fighting styles it can pick from.`);
+      fightingStyle = { from: int(s.fightingStyle.from, 1, 20, `${name}: the fighting style level`), options };
+    }
+    const columns = columnsOf(s.columns, name);
+    const mc = s.multiclass === undefined ? {} : s.multiclass;
+    if (!isObject(mc)) fail(`${name}: the multiclassing rules can’t be read.`);
+    const needs = listOf(mc.needs, `${name}: multiclassing prerequisites`, 6).map((g) => known(g, ABILITIES, `${name}: a multiclassing prerequisite`)).filter((g) => g.length);
+    const out = filled({
+      name, blurb: text(s.blurb, `${name}: the description`, 300, true),
+      hitDie: oneOf(s.hitDie, HIT_DICE, `${name}: the hit die`), saves,
+      primary: known(s.primary, ABILITIES, `${name}: the most important abilities`),
+      armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, [...WEAPONS, ...weaponIds], `${name}: weapons`),
+      tools: namesOf(s.tools, `${name}: a tool`), skills: { count: skillCount, ...(skillFrom.length ? { from: skillFrom } : {}) },
+      start, subclass, fightingStyle,
+      features: byLevel(s.features, 1, `${name}: features`, (x, where) => {
+        if (!isObject(x)) fail(`${where}: a feature can’t be read.`);
+        const n = nameOf(x.name, `${where}: a feature name`);
+        return { name: n, summary: text(x.summary, `${name}: the text of ${n}`, MAX.text) };
+      }),
+      columns, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {}), columns),
+      listPicks: listPicksOf(s.listPicks, name, 1),
+      multiclass: filled({
+        needs, armorProf: known(mc.armorProf, ARMOR, `${name}: multiclassing armor`), weaponProf: known(mc.weaponProf, [...WEAPONS, ...weaponIds], `${name}: multiclassing weapons`),
+        tools: namesOf(mc.tools, `${name}: a multiclassing tool`), skills: mc.skills ? int(mc.skills, 1, 4, `${name}: multiclassing skills`) : 0,
+      }),
+    });
+    out.asi = asi; // kept when empty: no Ability Score Improvements (left out of a file, it means the usual levels)
     return out;
   }
 
@@ -429,6 +542,7 @@
 
   /** The lists in a pack: how an entry is checked and what it is called. A subclass name counts within its class, a subrace's within its race. */
   const KINDS = {
+    classes: { one: 'class', many: 'classes', clean: cleanClass },
     subclasses: { one: 'subclass', many: 'subclasses', clean: cleanSubclass },
     spells: { one: 'spell', many: 'spells', clean: cleanSpell },
     feats: { one: 'feat', many: 'feats', clean: cleanFeat },
@@ -478,7 +592,7 @@
   let inUse = {};      // class -> the pack subclasses in use
   let itemsInUse = [];
   let clashes = new Map(); // entry -> where its name is already taken
-  let orphans = new Map(); // subrace -> the name of its race, which isn't in use
+  let orphans = new Map(); // subrace -> the name of its race, subclass -> its class, which isn't in use
   let listGroups = {};     // slug of a list's name -> its choice group id, for the lists in use
 
   function load() {
@@ -502,6 +616,8 @@
   /** Work out what is in use, from the packs that are on. */
   function rebuild() {
     clashes = new Map();
+    orphans = new Map();
+    const SRD = 'the free rules (SRD)';
     const spellAt = new Map(SRD_SPELLS.map((s) => [slug(s.name), { name: s.name, from: 'the free rules (SRD)' }]));
     const extra = [];
     const on = packs.filter((p) => p.on);
@@ -524,10 +640,58 @@
       listGroups[slug(s.name)] = id;
       groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map((o) => ({ id: slug(o.name), name: o.name, summary: o.summary || '' })) };
     }));
-    WASD.CHOICE_GROUPS = { ...SRD_GROUPS, ...groups };
-    WASD.CHOICE_ORDER = [...SRD_ORDER, ...Object.keys(groups)];
     /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
     const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
+
+    // Classes, in the shape of js/data/classes.js, and their multiclassing rules (js/data/multiclass.js).
+    const classes = { ...SRD_CLASSES };
+    const multiclass = { ...SRD_MULTICLASS };
+    const classAt = new Map(Object.keys(SRD_CLASSES).map((n) => [slug(n), SRD]));
+    on.forEach((p) => p.classes.forEach((s) => {
+      if (classAt.has(slug(s.name))) { clashes.set(s, classAt.get(slug(s.name))); return; }
+      classAt.set(slug(s.name), `the pack ${p.name}`);
+      const key = slug(s.name);
+      const track = Object.fromEntries((s.columns || []).map((c) => [c.label, tableOf(c.values)]));
+      // Checked entries always have these; the defaults only keep the app working for data written some other way.
+      const start = s.start || {};
+      const w = WASD.WEAPONS.find((x) => x.id === start.weapon) || WASD.WEAPONS[0];
+      const a = WASD.ARMOR.find((x) => x.id === start.armor && x.cat !== 'shield');
+      const primary = [...(s.primary || []), ...['con', 'dex', 'str', 'wis', 'int', 'cha'].filter((k) => !(s.primary || []).includes(k))];
+      const sk = s.skills || { count: 2 };
+      classes[s.name] = {
+        pack: p.name, blurb: s.blurb || '', hitDie: HIT_DICE.includes(s.hitDie) ? s.hitDie : 8, saves: (s.saves || []).slice(),
+        skillChoice: { count: sk.count, from: sk.from || null },
+        weaponProf: s.weaponProf || [], armorProf: s.armorProf || [], tools: s.tools || [],
+        suggested: Object.fromEntries(primary.map((k, i) => [k, WASD.STANDARD_ARRAY[i]])),
+        start: {
+          armor: a ? { id: a.id, name: a.name, armor: a.cat === 'heavy' ? { base: a.base, addDex: false } : { base: a.base, maxDex: a.maxDex } } : null,
+          weapon: { id: w.id, name: w.name, ability: w.kind === 'ranged' ? 'dex' : w.props.includes('finesse') ? 'finesse' : 'str', dice: w.dice, type: w.type, ...(w.kind === 'ranged' ? { range: `${w.range} ft` } : {}) },
+          skills: {},
+        },
+        asi: (s.asi || DEFAULT_ASI).slice(), features: s.features || {}, track,
+        ...(s.fightingStyle ? { fightingStyle: { from: s.fightingStyle.from, options: s.fightingStyle.options.slice() } } : {}),
+        resources: (s.resources || []).map((r) => {
+          const out = { ...r, id: `class-${key}-${slug(r.name)}` };
+          if (r.column) { delete out.column; out.table = (track[r.column] || []).map((v) => (typeof v === 'number' ? v : 0)); }
+          const most = out.table ? Math.max(...out.table) : out.uses || 0;
+          return most > 6 ? { ...out, pool: true } : out;
+        }),
+        choices: listChoices(s),
+        // The stand-in until a pack has a subclass for it (WASD.subclassesFor leaves it out).
+        ...(s.subclass ? { subclass: { level: s.subclass.level, title: s.subclass.title, name: '', features: {}, none: true } } : {}),
+      };
+      const mc = s.multiclass || {};
+      const skillGroup = `classSkill-${key}`;
+      if (mc.skills) groups[skillGroup] = { name: `Skill (${s.name})`, type: 'skill', from: s.name, pack: p.name, summary: `Proficiency in a skill from the ${s.name} list, for taking ${s.name} as another class.` };
+      multiclass[s.name] = {
+        needs: (mc.needs || []).map((g) => g.slice()), weaponProf: mc.weaponProf || [], armorProf: mc.armorProf || [], tools: mc.tools || [],
+        ...(mc.skills ? { choices: [{ group: skillGroup, level: 1, count: mc.skills }] } : {}),
+      };
+    }));
+    WASD.classData = classes;
+    WASD.MULTICLASS = multiclass;
+    WASD.CHOICE_GROUPS = { ...SRD_GROUPS, ...groups };
+    WASD.CHOICE_ORDER = [...SRD_ORDER, ...Object.keys(groups)];
 
     /** Add the packs' entries of one kind to the SRD's, by name: { name: entry }. */
     const merge = (kind, srd, make) => {
@@ -550,7 +714,6 @@
     itemsInUse = Object.values(merge('items', {}, (s) => s)).sort((a, b) => a.name.localeCompare(b.name));
 
     // Races, in the shape of js/data/classes.js. An SRD subrace's name can't be a race: old saves have "High Elf" as the race.
-    const SRD = 'the free rules (SRD)';
     const raceAt = new Map(Object.keys(SRD_RACES).flatMap((n) => [[slug(n), SRD], ...SRD_RACES[n].subraces.map((x) => [slug(x.name), SRD])]));
     const races = { ...SRD_RACES };
     /** What a race and a subrace share, as the rules read it. `key`: the name its limited uses are kept under. */
@@ -569,7 +732,6 @@
         abilityPicks: s.abilityPicks ? { count: s.abilityPicks.count, value: s.abilityPicks.by, exclude: s.abilityPicks.others ? Object.keys(s.bonuses || {}) : [] } : null,
       };
     }));
-    orphans = new Map();
     on.forEach((p) => p.subraces.forEach((s) => {
       const key = Object.keys(races).find((k) => same(k, s.race));
       if (!key) { orphans.set(s, s.race); return; }
@@ -583,10 +745,12 @@
     // Spell names in a subclass or feat are matched to real spells. One that can't be found is left out (missingSpells).
     inUse = {};
     on.forEach((p) => p.subclasses.forEach((s) => {
-      const srd = WASD.classData[s.class].subclass;
+      const cd = own(classes, s.class) ? classes[s.class] : null;
+      if (!cd || !cd.subclass) { orphans.set(s, s.class); return; } // a pack class that isn't on (or has no subclasses)
+      const srd = cd.subclass;
       const list = inUse[s.class] = inUse[s.class] || [];
       const other = list.find((x) => same(x.name, s.name));
-      if (same(srd.name, s.name) || other) { clashes.set(s, other ? `the pack ${other.pack}` : 'the free rules (SRD)'); return; }
+      if ((!srd.none && same(srd.name, s.name)) || other) { clashes.set(s, other ? `the pack ${other.pack}` : SRD); return; }
       const always = {};
       Object.keys(s.alwaysPrepared || {}).forEach((l) => { always[l] = names(s.alwaysPrepared[l]); });
       list.push({
@@ -625,7 +789,8 @@
   function takenBy(kind, name, owner, except) {
     const srdRace = Object.keys(SRD_RACES).find((k) => same(k, owner || ''));
     const srd = {
-      subclasses: () => [WASD.classData[owner].subclass.name], spells: () => SRD_SPELLS.map((s) => s.name), feats: () => Object.keys(SRD_FEATS),
+      classes: () => Object.keys(SRD_CLASSES),
+      subclasses: () => (classOf(owner) ? [classOf(owner).subclass.name] : []), spells: () => SRD_SPELLS.map((s) => s.name), feats: () => Object.keys(SRD_FEATS),
       backgrounds: () => Object.keys(SRD_BACKGROUNDS), items: () => [...WASD.WEAPONS, ...WASD.ARMOR].map((x) => x.name),
       races: () => Object.keys(SRD_RACES).flatMap((k) => [k, ...SRD_RACES[k].subraces.map((x) => x.name)]),
       subraces: () => (srdRace ? SRD_RACES[srdRace].subraces.map((x) => x.name) : []),
@@ -654,6 +819,8 @@
     clashOf: (entry) => clashes.get(entry) || '',
     /** A subrace whose race isn't in the app or a pack that is on: that race's name ('' when it is). */
     raceMissing: (entry) => orphans.get(entry) || '',
+    /** The same for a subclass whose class isn't (or has no subclasses). */
+    classMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
     items: () => itemsInUse,
     entriesOf,

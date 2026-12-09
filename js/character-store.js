@@ -125,9 +125,25 @@
   };
   WASD.charactersWith = (test) => roster.characters.filter((c) => test(WASD.rules.derive(c.raw))).map((c) => c.raw.identity.name);
 
-  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className), 'spells', 'feats', 'backgrounds', 'races', 'subraces' (of the race in className) or 'lists'. */
+  /**
+   * Follow a new name in every saved character and earlier level. kind: 'classes', 'subclasses' (of className), 'spells',
+   * 'feats', 'backgrounds', 'races', 'subraces' (of the race in className) or 'lists'.
+   */
   WASD.renameContent = function (kind, from, to, className) {
     roster.characters.flatMap((c) => [c.raw, ...c.history.map((h) => h.raw)]).forEach((raw) => {
+      if (kind === 'classes') {
+        const id = raw.identity;
+        if (id.className !== from && !(id.classes || []).some((c) => c.name === from)) return;
+        if (id.className === from) id.className = to;
+        (id.classes || []).forEach((c) => { if (c.name === from) c.name = to; });
+        raw.features.forEach((x) => { if (WASD.fromSubclass(x, from)) x.source = to + x.source.slice(from.length); });
+        const ch = raw.choices || {};
+        if (ch.fightingStylesOf && ch.fightingStylesOf[from]) { ch.fightingStylesOf[to] = ch.fightingStylesOf[from]; delete ch.fightingStylesOf[from]; }
+        const [a, b] = [from, to].map((n) => `classSkill-${WASD.slug(n)}`);
+        if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
+        ((raw.spellcasting || {}).spells || []).forEach((x) => { if (x.cls === from) x.cls = to; });
+        return;
+      }
       if (kind === 'subclasses') {
         const id = raw.identity;
         const mine = [...(id.classes || []).filter((c) => c.name === className), ...(id.className === className ? [id] : [])].filter((c) => c.subclass === from);

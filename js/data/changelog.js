@@ -4,6 +4,17 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-09',
+    title: 'Your own classes',
+    items: [
+      'Content packs can hold whole classes, from a book you own or your own homebrew. Choose one in New character, or as another class in Level Up.',
+      'A class has its hit die, saving throws, proficiencies, skills, starting gear and features by level. The app also handles its Ability Score Improvement levels, subclass level, fighting style, limited uses and choices from an option list.',
+      'Add columns to the class table, like a die that grows with your level. Limited uses can count from a column, so they grow by themselves.',
+      'Add subclasses for your class with Add a subclass. If your character passed the subclass level before the pack had one, press Choose subclass on the Identity card.',
+      'Classes that cast spells aren’t supported yet. Write their spellcasting as a feature for now.',
+    ],
+  },
+  {
     date: '2026-12-08',
     title: 'Your own races, subraces and lists of options',
     items: [
