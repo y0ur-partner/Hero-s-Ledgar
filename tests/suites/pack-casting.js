@@ -71,6 +71,10 @@ async function checkingFiles() {
     && /isn’t a level/.test(err({ ability: 'int', type: 'full', prepare: 'level', cantrips: { 0: 2 } })), 'spells known and cantrips by level are checked');
   ok(/number of pact slots/.test(err({ ability: 'cha', type: 'pact', prepare: 'level' })) && /level of the pact slots/.test(err({ ability: 'cha', type: 'pact', prepare: 'level', pactSlots: { 1: 1 } }))
     && /from 1 to 9/.test(err({ ability: 'cha', type: 'pact', prepare: 'level', pactSlots: { 1: 1 }, pactLevel: { 1: 0 } })), 'pact slots need how many and their level');
+  const PACT = { ability: 'cha', type: 'pact', prepare: 'level', pactSlots: { 1: 1 }, pactLevel: { 1: 1 } };
+  const shared = (pactShare) => K.check(fileOf({ classes: [{ ...BASE, name: 'Testclass', casting: { ...PACT, pactShare } }] }));
+  ok(shared('third').pack.classes[0].casting.pactShare === 'third' && !('pactShare' in shared(undefined).pack.classes[0].casting)
+    && /join another Pact Magic class/.test(shared('quarter').error), 'joining another pact class: third, half or all, or left out');
   const sub = (more) => K.check(fileOf({ subclasses: [{ ...RUNE, ...more }] })).error || '';
   ok(!sub({}) && /already cast spells/.test(sub({ class: 'Wizard' })) && /from 3 to 20/.test(sub({ casting: { ...RUNE.casting, from: 2 } })), 'a subclass brings spellcasting only to a class that doesn’t cast, from its level');
   ok(/don’t cast spells/.test(sub({ casting: undefined, spellList: ['Shield'] })) && !sub({ spellList: ['Shield'], alwaysPrepared: { 3: ['Shield'] } }), 'a Fighter subclass can have spell lists only with spellcasting');
@@ -80,6 +84,10 @@ async function checkingFiles() {
 }
 
 async function slotRules() {
+  const C = WASD.castingForm;
+  const pf = { castType: 'pact', castAbility: 'int', castFrom: '3', castPrepare: 'level', castPactSlots: '3: 1', castPactLevel: '3: 1' };
+  ok(C.from({ ...pf, castPactShare: 'third' }).pactShare === 'third' && !('pactShare' in C.from(pf)) && !('pactShare' in C.from({ ...pf, castType: 'full', castPactShare: 'third' }))
+    && /adding a third of its levels to another Pact Magic class’s level/.test(C.words(C.from({ ...pf, castPactShare: 'third' }))) && C.fields({ ...C.from({ ...pf, castPactShare: 'half' }) }).castPactShare === 'half', 'the form reads, saves and words joining another pact class');
   setPacks([CLEAN()]); await tick(100);
   ok(WASD.castingOf('Gearwright').type === 'halfUp' && !WASD.castingOf('Fighter') && WASD.castingOf('Fighter', 'Runeguard').type === 'third' && WASD.castingOf('Fighter', 'Champion') === null, 'castingOf: the class’s, or its subclass’s');
   ok(WASD.castingOf('Wizard') === WASD.classData.Wizard.casting && WASD.castingOf('constructor') === null, 'SRD classes as before; an odd name is nothing');
@@ -121,6 +129,22 @@ async function slotRules() {
   WASD.gainLevel(raw, 'Gearwright'); ch = WASD.rules.derive(raw);
   ok(slots(ch) === '1:2,1:1p' && ch.spellcasting.classes.map((c) => c.name).join() === 'Ash Knight,Gearwright', 'with a level of Gearwright: its slots, and the pact slot apart: ' + slots(ch));
   ok(raw.spellcasting.pact.used === 1 && !raw.spellcasting.slots.length && ch.spellcasting.slots.find((s) => s.key === 'pact').used === 1, 'the used pact slot moved out of the shared list');
+
+  // Pact Magic that joins another pact class (pactShare): a share of its levels is added to the Warlock's level.
+  raw = raise(mk('Ash Knight'), 'Ash Knight', 3, 'Order of Embers'); raw.abilityScores.cha = 13;
+  WASD.gainLevel(raw, 'Warlock'); WASD.gainLevel(raw, 'Warlock');
+  ok(slots(WASD.rules.derive(raw)) === '1:1p', 'without it, Ash Knight 3 / Warlock 2: only the first pact class counts');
+  setPacks([{ ...CLEAN(), subclasses: CLEAN().subclasses.map((x) => (x.name === 'Order of Embers' ? { ...x, casting: { ...x.casting, pactShare: 'third' } } : x)) }]); await tick(100);
+  ok(WASD.castingOf('Ash Knight', 'Order of Embers').pactShare === 'third', 'castingOf has it');
+  ok(slots(WASD.rules.derive(raw)) === '2:2p', 'Ash Knight 3 (a third: 1) / Warlock 2: a 3rd-level Warlock’s slots, two 2nd-level: ' + slots(WASD.rules.derive(raw)));
+  let w = raise(mk('Warlock'), 'Warlock', 2); w.abilityScores.str = 13;
+  WASD.gainLevel(w, 'Ash Knight'); raise(w, 'Ash Knight', 6, 'Order of Embers');
+  ok(slots(WASD.rules.derive(w)) === '2:2p', 'Warlock first, Ash Knight 6 (a third: 2): a 4th-level Warlock’s slots: ' + slots(WASD.rules.derive(w)));
+  w = raise(mk('Ash Knight'), 'Ash Knight', 3, 'Order of Embers');
+  ok(slots(WASD.rules.derive(w)) === '1:1p', 'alone it uses its own table');
+  w = raise(mk('Warlock'), 'Warlock', 19); WASD.gainLevel(w, 'Ash Knight'); raise(w, 'Ash Knight', 3, 'Order of Embers'); w.abilityScores.str = 13;
+  ok(slots(WASD.rules.derive(w)) === '5:4p', 'Warlock 19 + 1: no higher than a 20th-level Warlock: ' + slots(WASD.rules.derive(w)));
+  setPacks([CLEAN()]); await tick(100);
 
   // Spell lists.
   const P = WASD.spellPicker;
@@ -217,6 +241,9 @@ async function classForm() {
   await click('#edit-cogs-classes-rune-smith');
   for (let i = 0; i < 8 && !/Spellcasting/.test(heading()); i++) await next();
   ok($('#castType').value === 'halfUp' && $('#castKnown').value === '1: 2, 3: 4' && $('#castRitual').checked, 'Edit fills the spellcasting');
+  ok(!$('#castPactShare'), 'only Pact Magic asks about joining another pact class');
+  await put('#castType', 'pact');
+  ok($('#castPactShare') && $('#castPactShare').value === '' && /With another Pact Magic class, like the Warlock/.test(body()), 'Pact Magic asks about joining another pact class');
   await put('#castType', ''); ok(!$('#castAbility') && /Step 7 of 9/.test(heading()), 'Doesn’t cast spells hides the rest and the Spell list step');
   await $('#wizard-cancel').click(); await tick();
 }

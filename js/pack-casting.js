@@ -38,6 +38,9 @@
   };
   const PREPARE = [['level', 'Prepares spells: ability modifier + its level'], ['halfLevel', 'Prepares spells: ability modifier + half its level, rounded down'], ['known', 'Knows a number of spells, by level']];
   const ABILITY_OPTIONS = [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])];
+  // With another Pact Magic class (a Warlock): keep apart, or add a share of its levels to that class's (WASD.PACT_SHARE).
+  const PACT_SHARES = [['', 'Keep its slots apart'], ['third', 'Add a third of its levels (rounded down)'], ['half', 'Add half its levels (rounded down)'], ['all', 'Add all its levels']];
+  const SHARE_WORDS = { third: 'a third of its levels', half: 'half its levels', all: 'all its levels' };
 
   /** "1: 2, 10: 3" -> { values: { 1: 2, 10: 3 } }, or { error } in plain words. Empty text is no values. */
   function parseNumbers(s, lo, hi) {
@@ -71,7 +74,7 @@
     if (!c) return { castType: '', castAbility: '', castFrom: '', castPrepare: 'level', castSpells: [], castListsSaved: [] };
     const f = {
       castType: c.type, castAbility: c.ability, castFrom: String(c.from), castPrepare: c.prepare, castRitual: !!c.ritual,
-      castCantrips: numbersText(c.cantrips), castKnown: numbersText(c.known), castPactSlots: numbersText(c.pactSlots), castPactLevel: numbersText(c.pactLevel),
+      castCantrips: numbersText(c.cantrips), castKnown: numbersText(c.known), castPactSlots: numbersText(c.pactSlots), castPactLevel: numbersText(c.pactLevel), castPactShare: c.pactShare || '',
       castSpells: (c.spells || []).slice(), castListsSaved: (c.lists || []).slice(),
     };
     (c.lists || []).forEach((n) => { f[`castList-${slug(n)}`] = true; });
@@ -95,6 +98,7 @@
         ${select(f, 'castFrom', `Casts spells from ${unit}`, levelsFrom(lo), { narrow: true })}
         ${select(f, 'castPrepare', 'Spells', PREPARE)}
         ${Object.keys(NUMBERS).filter((id) => shown(f)[id]).map(numberField).join('')}
+        ${f.castType === 'pact' ? select(f, 'castPactShare', 'With another Pact Magic class, like the Warlock', PACT_SHARES, { hint: 'If its book says to add its levels to the other class’s level and use that class’s table for pact slots and their level, choose how many. Otherwise its slots stay apart, and only the first class’s count.' }) : ''}
         ${group('Rituals', tick(f, 'castRitual', 'Can cast a ritual spell it knows or has prepared as a ritual'))}
         ${lists ? listBoxes(f, self) : ''}` : ''}`;
   }
@@ -146,7 +150,7 @@
     const out = { ability: f.castAbility, type: f.castType, from: Number(f.castFrom) || 1, prepare: f.castPrepare || 'level' };
     if (Object.keys(nums('castCantrips')).length) out.cantrips = nums('castCantrips');
     if (out.prepare === 'known') out.known = nums('castKnown');
-    if (out.type === 'pact') { out.pactSlots = nums('castPactSlots'); out.pactLevel = nums('castPactLevel'); }
+    if (out.type === 'pact') { out.pactSlots = nums('castPactSlots'); out.pactLevel = nums('castPactLevel'); if (SHARE_WORDS[f.castPactShare]) out.pactShare = f.castPactShare; }
     if (lists.length) out.lists = lists;
     // Spells ticked here, plus any an imported class names that aren't in use now (their pack may be off).
     if ((f.castSpells || []).length) out.spells = f.castSpells.slice();
@@ -176,7 +180,7 @@
     if (!c) return '';
     const how = c.prepare === 'known' ? 'spells known by level' : `prepares ${abilityName(c.ability)} modifier + ${c.prepare === 'halfLevel' ? 'half its level' : 'its level'}`;
     const list = [...(c.lists || []).map((n) => `${n} spells`), ...((c.spells || []).length ? [`${c.spells.length} more ${c.spells.length === 1 ? 'spell' : 'spells'}`] : [])];
-    return `spellcasting: ${TYPE_WORDS[c.type]} with ${abilityName(c.ability)} from level ${c.from}, ${how}${c.cantrips ? ', cantrips by level' : ''}${c.ritual ? ', ritual casting' : ''}${list.length ? `, choosing from ${WASD.listNames(list)}` : ''}`;
+    return `spellcasting: ${TYPE_WORDS[c.type]} with ${abilityName(c.ability)} from level ${c.from}, ${how}${c.cantrips ? ', cantrips by level' : ''}${c.ritual ? ', ritual casting' : ''}${c.pactShare ? `, adding ${SHARE_WORDS[c.pactShare]} to another Pact Magic class’s level` : ''}${list.length ? `, choosing from ${WASD.listNames(list)}` : ''}`;
   }
 
   /** A saved spellcasting in the shape js/data/classes.js reads (only what slots need). */

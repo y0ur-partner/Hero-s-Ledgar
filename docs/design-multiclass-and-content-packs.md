@@ -92,7 +92,7 @@ It is kept only in their browser. The app never includes or uploads that content
 |---|---|
 | **Class** | `name`, `blurb`, `hitDie`, `saves`, `primary` (best scores, for the suggested standard array), `armorProf`, `weaponProf` (categories or SRD weapons), `tools`, `skills` (`count`, `from`; none = any), `start` (an SRD `weapon` and `armor`), `asi` levels, `subclass` (`level`, `title`), `fightingStyle` (`from`, SRD `options`), `features` by class level, `columns` (the class table: `label` and `values` by level, each lasting until the next), `resources` (also `column`: the count from a column), `listPicks` by class level, `casting` (below), `multiclass` (`needs`, `armorProf`, `weaponProf`, `tools`, `skills`) |
 | **Subclass** | `class` (an SRD class or a pack class), `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from), `listPicks` by class level, and `casting` for a class that doesn't cast |
-| **Spellcasting** (`casting`) | `ability`, `type` (`full`, `half`, `halfUp`, `third` or `pact`), `from` (class level), `prepare` (`known`, `level` or `halfLevel`), `cantrips` and `known` by level, `pactSlots` and `pactLevel` by level, `lists` (other classes whose spells it chooses from), `spells` (more spells on its list), `ritual` |
+| **Spellcasting** (`casting`) | `ability`, `type` (`full`, `half`, `halfUp`, `third` or `pact`), `from` (class level), `prepare` (`known`, `level` or `halfLevel`), `cantrips` and `known` by level, `pactSlots` and `pactLevel` by level, `pactShare` (`third`, `half` or `all`: joins another Pact Magic class), `lists` (other classes whose spells it chooses from), `spells` (more spells on its list), `ritual` |
 | **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
 | **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `listPicks`, and the shared effects below |
 | **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
@@ -146,6 +146,9 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
   `halfUp` reads the full table at half the class level rounded up (slots from 1st level); `third` at a third rounded up;
   `pact` from the pack's own two columns (how many, which level), back on a short rest and apart from the shared slots.
   With other classes they count all their levels, half (rounded down, or up for `halfUp`) or a third (rounded down).
+  A `pact` caster with `pactShare` joins another pact class (a Warlock): that share of its levels (rounded down) is added
+  to the other class's level, and the other class's table gives one pool of pact slots (`WASD.PACT_SHARE`, `WASD.slotsFor`).
+  Cantrips and spells known stay per class.
   The form shows the slots by level so the player can check them against their book. Spells are chosen like the SRD's:
   known from a table, or prepared (ability modifier + level or half level), from the class's own pack spells, other
   classes' lists and spells ticked one by one. A subclass's spellcasting starts at the subclass level or later; Level Up
@@ -160,8 +163,8 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 ### Limits
 
 - Spellcasting from a pack: no spellbook (Wizard-style) option; prepared spells are the ability modifier plus the level or
-  half of it. Rules about which schools a subclass's spells come from are text. If two classes have Pact Magic, only the
-  first class's pact slots count. A subclass's spellcasting is ignored when its class casts already (the page says so).
+  half of it. Rules about which schools a subclass's spells come from are text. If two classes have Pact Magic and neither
+  joins the other (`pactShare`), only the first class's pact slots count. Joined, cantrips known still add up per class. A subclass's spellcasting is ignored when its class casts already (the page says so).
   The Features card doesn't show cantrips or spells known; add a column to the class table for that.
 - A pack class doesn't start as a copy of an SRD class: the form starts empty, with the usual Ability Score Improvement
   levels checked.

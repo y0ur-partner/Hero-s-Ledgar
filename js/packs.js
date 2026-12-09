@@ -23,6 +23,9 @@
  *         prepare: 'known' | 'level' | 'halfLevel',     a table of spells known, or prepare the ability modifier + level (or half)
  *         cantrips: { 1: 2, 10: 3 }, known: { 1: 2, 2: 3 },               by class level, each lasting until the next
  *         pactSlots: { 1: 1, 2: 2 }, pactLevel: { 1: 1, 3: 2 },          for 'pact': how many slots, and their level
+ *         pactShare: 'third' | 'half' | 'all',                         for 'pact', optional: with another Pact Magic class
+ *                                                                        (a Warlock), add this share of its levels to that
+ *                                                                        class's level and use that class's slots instead
  *         lists: ['Wizard'], spells: ['Cure Wounds'], ritual: true }     its spell list: other classes' lists, and more spells
  *       Slots (WASD.slotsAt in js/data/classes.js): full, the full casters' table; half, the Paladin's; halfUp, the full table at
  *       half the class level rounded up; third, at a third rounded up. With other classes it counts its level, half (rounded
@@ -118,6 +121,7 @@
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
   const CASTER_TYPES = ['full', 'half', 'halfUp', 'third', 'pact'];
   const PREPARE = ['known', 'level', 'halfLevel'];
+  const PACT_SHARES = ['third', 'half', 'all']; // WASD.PACT_SHARE in js/data/multiclass.js
   const BAD = /[<>`]/; // the same rule as character import
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -270,6 +274,7 @@
       out.pactLevel = numbersByLevel(c.pactLevel, `${name}: the pact slot level`, 1, 9);
       if (!Object.values(out.pactSlots).some((n) => n > 0)) fail(`${name}: give the number of pact slots by class level.`);
       if (!Object.keys(out.pactLevel).length) fail(`${name}: give the level of the pact slots by class level.`);
+      if (c.pactShare !== undefined && c.pactShare !== null && c.pactShare !== '') out.pactShare = oneOf(c.pactShare, PACT_SHARES, `${name}: how its levels join another Pact Magic class`);
     }
     const lists = namesOf(c.lists, `${name}: a class whose spells it can choose`, 12);
     if (lists.length) out.lists = lists;
@@ -712,7 +717,7 @@
         ability: c.ability, type: c.type, from: Number.isInteger(c.from) ? c.from : 1,
         cantrips: isObject(c.cantrips) ? tableOf(c.cantrips) : null,
         ...(c.prepare === 'known' ? { known: numbers(c.known) } : { prepared: c.prepare === 'halfLevel' ? 'halfLevel' : 'level' }),
-        ...(c.type === 'pact' ? { pactCount: numbers(c.pactSlots), pactLevel: numbers(c.pactLevel) } : {}),
+        ...(c.type === 'pact' ? { pactCount: numbers(c.pactSlots), pactLevel: numbers(c.pactLevel), ...(PACT_SHARES.includes(c.pactShare) ? { pactShare: c.pactShare } : {}) } : {}),
         lists: Array.isArray(c.lists) ? c.lists.slice() : [], spells: names(c.spells), ritual: !!c.ritual,
       };
     };

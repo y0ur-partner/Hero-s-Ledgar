@@ -12,7 +12,7 @@ WASD.changelog = [
       'Choose its spell list: one or more classes’ lists, plus single spells you check. Spells in your packs made for the class are on its list too.',
       'The form shows the spell slots the class gets at each level, so you can check them against your book.',
       'A subclass can bring spellcasting to a class that doesn’t cast, like a fighter or rogue who learns spells.',
-      'Spell slots add up the usual way when you multiclass. Pact slots stay apart.',
+      'Spell slots add up the usual way when you multiclass. Pact slots stay apart, unless the class’s book says to add its levels to a Warlock’s: choose that under “With another Pact Magic class”, and the Warlock’s table gives your pact slots.',
     ],
   },
   {

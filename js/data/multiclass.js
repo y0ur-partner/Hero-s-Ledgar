@@ -219,6 +219,8 @@ WASD.changeSubclass = function (raw, className, name, dragonId) {
 
 /** The caster levels a class's levels give for shared spell slots, by its type of spellcasting (pact: none). */
 WASD.CASTER_SHARE = { full: (n) => n, half: (n) => Math.floor(n / 2), halfUp: (n) => Math.ceil(n / 2), third: (n) => Math.floor(n / 3) };
+/** The levels a pack pact caster adds to another pact class's level, by its pactShare (rounded down). */
+WASD.PACT_SHARE = { third: (n) => Math.floor(n / 3), half: (n) => Math.floor(n / 2), all: (n) => n };
 
 /**
  * Spell slots for a list of classes ([{ name, level, subclass }]): { slots: [{ level, total }], pact: { level, total } or null }.
@@ -227,11 +229,19 @@ WASD.CASTER_SHARE = { full: (n) => n, half: (n) => Math.floor(n / 2), halfUp: (n
  * Multiclass Spellcaster table, which is the same as the full casters' table. Pact Magic is separate.
  * Content pack casters count the same way by their type: full, half (rounded down), halfUp (half, rounded up)
  * or third (a third, rounded down). Each type's levels are added before rounding, like the Paladin's and Ranger's.
+ * Pact slots: one pact class's own table; with a pack class whose pactShare joins it, its table at the added level.
  */
 WASD.slotsFor = function (classes) {
   const casting = (c) => WASD.castingOf(c.name, c.subclass);
   const casters = classes.filter((c) => casting(c) && c.level >= casting(c).from);
-  const pactClass = casters.find((c) => casting(c).type === 'pact');
+  const pacts = casters.filter((c) => casting(c).type === 'pact');
+  // A pack pact caster with pactShare joins another pact class (a Warlock): a share of its levels is added to that class's
+  // level, and that class's table gives the slots. Without one to join, pact classes stay apart and the first one counts.
+  const host = pacts.find((c) => !WASD.PACT_SHARE[casting(c).pactShare]);
+  const joining = host ? pacts.filter((c) => c !== host && WASD.PACT_SHARE[casting(c).pactShare]) : [];
+  const pactClass = joining.length
+    ? { ...host, level: Math.min(WASD.CLASS_MAX_LEVEL, host.level + joining.reduce((n, c) => n + WASD.PACT_SHARE[casting(c).pactShare](c.level), 0)) }
+    : pacts[0];
   const regular = casters.filter((c) => casting(c).type !== 'pact');
   let slots = [];
   if (regular.length === 1) slots = WASD.slotTotals(regular[0].name, regular[0].level, regular[0].subclass);
