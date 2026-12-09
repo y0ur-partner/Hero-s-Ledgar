@@ -27,7 +27,9 @@
 
     function close() {
       if (dialog.open) dialog.close();
-      if (opener && document.contains(opener)) opener.focus();
+      // The page may have been redrawn while the dialog was open: then the opener is a new button with the same id.
+      const back = opener && (document.contains(opener) ? opener : opener.id && document.getElementById(opener.id));
+      if (back) back.focus();
       if (opts.onClose) opts.onClose();
     }
 

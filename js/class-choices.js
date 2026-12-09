@@ -63,15 +63,17 @@
   function spellList(ch, g) {
     const sc = ch.spellcasting;
     const own = g.picks.map((p) => p.id);
-    const known = ((sc && sc.spells) || []).map((s) => s.name).filter((n) => !own.includes(n));
-    const maxSlot = sc ? sc.maxSlotLevel || 0 : 0;
+    // Another class's spells don't get in the way: each class knows its own.
+    const ofClass = ((sc && sc.spells) || []).filter((s) => !g.cls || !s.cls || s.cls === g.cls);
+    const known = ofClass.map((s) => s.name).filter((n) => !own.includes(n));
+    const maxSlot = g.maxSpell || 0;
     if (g.def.fromKnown) { // Spell Mastery, Signature Spells: from your spellbook
-      const mine = ((sc && sc.spells) || []).map((s) => s.name);
+      const mine = ofClass.map((s) => s.name);
       return WASD.spells.filter((s) => WASD.spellFitsChoice(g.def, s, maxSlot) && mine.includes(s.name));
     }
     return WASD.spells.filter((s) => WASD.spellFitsChoice(g.def, s, maxSlot) && !known.includes(s.name));
   }
-  function ruleHint(g, ch) {
+  function ruleHint(g) {
     const d = g.def;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
@@ -79,7 +81,7 @@
     if (g.type === 'spell' && d.exactLevel) return `${ordinal(d.exactLevel)}-level spells from the ${d.className.toLowerCase()} list.`;
     if (g.type === 'spell') {
       const from = d.anyClass ? 'any class’s list' : `the ${d.className.toLowerCase()} list`;
-      const lvl = d.maxLevel === 0 ? 'cantrips' : `cantrips or spells up to ${ordinal((ch.spellcasting && ch.spellcasting.maxSlotLevel) || 1)} level`;
+      const lvl = d.maxLevel === 0 ? 'cantrips' : `cantrips or spells up to ${ordinal(g.maxSpell || 1)} level`;
       return `${lvl[0].toUpperCase()}${lvl.slice(1)} from ${from}. ${d.counted ? 'They count against your spells known.' : 'They don’t count against your spells known.'}`;
     }
     return g.summary;
@@ -100,12 +102,12 @@
         <label for="${id}">${esc(g.name)}</label>
         <select class="input" id="${id}" name="${id}" aria-describedby="${id}-hint"><option value="">Choose later</option>
           ${spellList(ch, g).map((s) => `<option value="${esc(s.name)}"${cur === s.name ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
-        <p class="hint" id="${id}-hint">${esc(ruleHint(g, ch))} You can also choose it later on the Features card.</p></div>`;
+        <p class="hint" id="${id}-hint">${esc(ruleHint(g))} You can also choose it later on the Features card.</p></div>`;
     }
     if (g.type === 'spell') {
-      return P().picker(state, { key: `choice-${g.id}`, legend, list: spellList(ch, g), max: g.allowed, hint: ruleHint(g, ch) });
+      return P().picker(state, { key: `choice-${g.id}`, legend, list: spellList(ch, g), max: g.allowed, hint: ruleHint(g) });
     }
-    const hint = ruleHint(g, ch);
+    const hint = ruleHint(g);
     const opt = g.options;
     if (single(g) && opts && opts.compact) {
       const id = `one-${g.id}`;

@@ -29,6 +29,9 @@ const startShown = () => !$('#start-screen').hidden && !!$('#start-new') && docu
       const list = WASD.listCharacters();
       ok(document.documentElement.dataset.theme === 'dark', 'first visit on a dark device: Dark');
       ok(list.length === 1 && list[0].name === 'Kira' && WASD.raw.identity.name === 'Kira', 'broken entry skipped, good one opened');
+      const kept = () => (JSON.parse(localStorage.getItem('wasd.roster.v1')).unreadable || []).map((c) => c.id).join();
+      WASD.updateCharacter((r) => { r.combat.hp.temp = 1; }); await tick();
+      ok(kept() === 'broken,newer', 'characters this version can’t read are kept, not deleted: ' + kept());
       ok(WASD.getHistory().length === 0, 'broken level history entry skipped');
       ok(document.querySelectorAll('.card').length === 7, 'hub shows 7 cards');
     } else {

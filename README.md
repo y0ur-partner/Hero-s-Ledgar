@@ -21,6 +21,8 @@ reorder cards. The visual order is also the screen-reader reading order.
 - **Level Up** to level 20: hit points, Ability Score Improvements, every number that changes,
   new features, class choices and new spells, with a review before anything is saved.
   **Level history** on the Identity card restores an earlier level.
+- **Multiclassing** (2014 rules): Level Up can put a level into another class, with the ability score
+  requirements, shared spell slots, spells per class and Hit Dice by size worked out for you.
 - **Guided practice**: seven real tasks with a practice character that is never saved.
 
 **At the table**
@@ -87,6 +89,7 @@ js/
   wizard.js                  WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
   data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
   data/classes-high.js       Levels 11 to 20 for every class, spell slots to 9th level
+  data/multiclass.js         Multiclassing: prerequisites, proficiencies, shared spell slots, WASD.classesOf() / gainLevel()
   data/backgrounds.js        SRD languages, tools, the Acolyte background and the Grappler feat
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()

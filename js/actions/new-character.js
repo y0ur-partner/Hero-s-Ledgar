@@ -217,11 +217,7 @@
       spellcasting: null, // filled below from the Spells steps (or the class's suggested spells)
       equipment: { items, coins: { cp: 0, sp: 0, gp: 10 + ((bgDef && bgDef.gold) || 0), pp: 0 } },
       features: [
-        ...WASD.featuresAt(f.className, 1, sub ? sub.name : '').map((x) => {
-          // Name the chosen dragon in the Draconic Bloodline's Dragon Ancestor feature.
-          const d = x.name === 'Dragon Ancestor' && WASD.raceData.Dragonborn.ancestry.find((a) => a.id === f.dragonAncestor);
-          return d ? { ...x, summary: `${d.name} dragon: ${d.type} damage. ${x.summary}` } : x;
-        }),
+        ...WASD.nameDragon(WASD.featuresAt(f.className, 1, sub ? sub.name : ''), f.dragonAncestor),
         ...race.features,
       ],
       feats: [],

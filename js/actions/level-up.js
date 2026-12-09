@@ -2,6 +2,8 @@
  * LEVEL UP action (bottom action bar): a step-by-step wizard (test task 2).
  * OWNER: Person A
  *
+ *   0. Class           which class gains this level. Only for a character with several classes, or after
+ *                      "Choose another class" on the Hit points step (multiclassing, js/data/multiclass.js)
  *   1. Hit points      take the average, roll the hit die in the app, or type a real-dice roll
  *   2. Ability Score Improvement   only at the class's ASI levels (e.g. 4 and 8): +2 to one
  *                      ability or +1 to two, never above 20
@@ -44,31 +46,45 @@
     a.abilities.forEach((x, i) => add(`${x.name} save`, signed(x.save), signed(b.abilities[i].save)));
     a.skills.forEach((x, i) => add(x.name, signed(x.bonus), signed(b.skills[i].bonus)));
     add('Passive Perception', a.passivePerception, b.passivePerception);
+    const many = b.identity.classes.length > 1;
     a.combat.attacks.forEach((x, i) => {
-      const y = b.combat.attacks[i];
+      const y = b.combat.attacks.find((z) => z.id === x.id) || b.combat.attacks[i];
       if (x.toHit !== null) add(`${x.name} to hit`, signed(x.toHit), signed(y.toHit));
       add(`${x.name} damage`, WASD.rules.formatDamage(x.damage), WASD.rules.formatDamage(y.damage));
     });
+    // A new class can bring an attack: Sneak Attack, or a Monk's unarmed strike.
+    if (many) b.combat.attacks.filter((y) => !a.combat.attacks.some((x) => x.id === y.id)).forEach((y) => add(`${y.name} damage`, '—', WASD.rules.formatDamage(y.damage)));
     add('Hit dice', a.combat.hitDice, b.combat.hitDice);
     // Class table numbers (Rages, Ki points, Channel Divinity uses...). "—" = not yet.
-    const track = (sheet) => Object.fromEntries((sheet.classTrack || []).map((t) => [t.label, t.value == null ? '—' : String(t.value)]));
+    const track = (sheet) => Object.fromEntries((sheet.classTrack || []).map((t) => [many ? `${t.label} (${t.cls})` : t.label, t.value == null ? '—' : String(t.value)]));
     const ta = track(a);
     const tb = track(b);
     Object.keys({ ...ta, ...tb }).forEach((k) => add(k, ta[k] || '—', tb[k] || '—'));
-    if (a.spellcasting && b.spellcasting) {
-      add('Spell save DC', a.spellcasting.saveDC, b.spellcasting.saveDC);
-      add('Spell attack', signed(a.spellcasting.attackBonus), signed(b.spellcasting.attackBonus));
-    }
     // Spell slots per slot level, and how many cantrips and spells the class table allows. "—" = none.
     const ord = (n) => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][n - 1];
-    const slotMap = (sheet) => Object.fromEntries(((sheet.spellcasting || {}).slots || []).map((x) => [x.level, x.total]));
+    // With several classes, Pact Magic slots are a line of their own, apart from the shared slots.
+    const slotMap = (sheet) => Object.fromEntries(((sheet.spellcasting || {}).slots || []).map((x) => (many && x.pact ? ['pact', `${x.total} (${ord(x.level)} level)`] : [x.level, x.total])));
     const sa = slotMap(a);
     const sb = slotMap(b);
-    Object.keys({ ...sa, ...sb }).sort().forEach((n) => add(`${ord(Number(n))}-level spell slots`, String(sa[n] || '—'), String(sb[n] || '—')));
-    const sc = (sheet, k) => (sheet.spellcasting && sheet.spellcasting[k] != null ? String(sheet.spellcasting[k]) : '—');
-    add('Cantrips known', sc(a, 'cantripsKnown'), sc(b, 'cantripsKnown'));
-    add('Spells known', sc(a, 'spellsKnown'), sc(b, 'spellsKnown'));
-    add('Spells you can prepare', sc(a, 'preparedMax'), sc(b, 'preparedMax'));
+    const slotLines = Object.keys({ ...sa, ...sb }).sort().map((n) => [n === 'pact' ? 'Pact Magic slots' : `${ord(Number(n))}-level spell slots`, String(sa[n] || '—'), String(sb[n] || '—')]);
+    // Each casting class has its own numbers. One (or none): the sheet's, with plain labels.
+    const casting = (b.spellcasting || {}).classes || [];
+    const sets = casting.length > 1
+      ? casting.map((c) => [`${c.name}: `, (((a.spellcasting || {}).classes) || []).find((x) => x.name === c.name), c])
+      : [['', a.spellcasting, b.spellcasting]];
+    const label = (pre, text) => (pre ? pre + text.charAt(0).toLowerCase() + text.slice(1) : text);
+    sets.forEach(([pre, x, y]) => {
+      if (!x || !y) return;
+      add(label(pre, 'Spell save DC'), x.saveDC, y.saveDC);
+      add(label(pre, 'Spell attack'), signed(x.attackBonus), signed(y.attackBonus));
+    });
+    slotLines.forEach((x) => add(...x));
+    const num = (x, k) => (x && x[k] != null ? String(x[k]) : '—');
+    sets.forEach(([pre, x, y]) => {
+      add(label(pre, 'Cantrips known'), num(x, 'cantripsKnown'), num(y, 'cantripsKnown'));
+      add(label(pre, 'Spells known'), num(x, 'spellsKnown'), num(y, 'spellsKnown'));
+      add(label(pre, 'Spells you can prepare'), num(x, 'preparedMax'), num(y, 'preparedMax'));
+    });
     return out;
   }
 
@@ -79,36 +95,53 @@
     }
     const raw = WASD.raw;
     const name = raw.identity.name;
-    const cls = raw.identity.className;
     const level = raw.identity.level;
     if (level >= MAX_LEVEL) {
       WASD.announce(`${name} is already level ${MAX_LEVEL}, the highest level.`);
       return;
     }
-    const newLevel = level + 1;
-    const die = raw.combat.hitDie;
+    const newLevel = level + 1; // the character's level; a class's own level is plan(f).classLevel
     const con = WASD.rules.abilityMod(WASD.character.abilities.find((a) => a.key === 'con').score);
-    const average = die / 2 + 1;
     const before = WASD.character;
-    const classInfo = WASD.classData[cls];
-    const sub = classInfo && classInfo.subclass;
-    // The SRD has one subclass per class, taken automatically at the class's subclass level.
-    const gainsSubclass = !!sub && newLevel === sub.level && raw.identity.subclass !== sub.name;
-    const subName = gainsSubclass ? sub.name : raw.identity.subclass;
-    const asiHere = !!classInfo && newLevel <= WASD.CLASS_MAX_LEVEL && (classInfo.asi || []).includes(newLevel);
-    const newFeatures = WASD.featuresAt(cls, newLevel, subName); // null = no data for this level
-
+    const mine = before.identity.classes; // [{ name, level, subclass }]
+    const firstClass = mine[0].name;
+    const several = mine.length > 1;
     // Extra hit points every level: Hill Dwarf (Dwarven Toughness), Draconic Bloodline (Draconic Resilience).
     const raceHp = (WASD.raceInfo(raw.identity.race, { subrace: raw.identity.subrace }) || {}).hpPerLevel || 0;
-    const subHp = sub && sub.hpPerLevel && subName === sub.name ? sub.hpPerLevel : 0;
-    const toughness = raceHp + subHp;
-    const conText = `${signed(con)} Constitution${raceHp ? `, +${raceHp} Dwarven Toughness` : ''}${subHp ? `, +${subHp} ${sub.hpPerLevelName || sub.name}` : ''}`;
+
+    /** Everything that depends on which class gains the level (f.levelClass). */
+    const plans = {};
+    function makePlan(cls) {
+      const had = mine.find((c) => c.name === cls);
+      const info = WASD.classData[cls];
+      const classLevel = (had ? had.level : 0) + 1;
+      const sub = info && info.subclass;
+      const oldSub = had ? had.subclass : '';
+      // The SRD has one subclass per class, taken automatically at the class's subclass level.
+      const gainsSubclass = !!sub && classLevel === sub.level && oldSub !== sub.name;
+      const subName = gainsSubclass ? sub.name : oldSub;
+      const die = cls === firstClass ? raw.combat.hitDie : info.hitDie;
+      const all = WASD.featuresAt(cls, classLevel, subName); // null = no data for this level
+      const { features, notes } = all ? WASD.overlaps(before, cls, all) : { features: null, notes: [] };
+      const subHp = sub && sub.hpPerLevel && subName === sub.name ? sub.hpPerLevel : 0;
+      return {
+        cls, info, classLevel, isNew: !had, sub, gainsSubclass, die, average: die / 2 + 1,
+        asiHere: !!info && classLevel <= WASD.CLASS_MAX_LEVEL && (info.asi || []).includes(classLevel),
+        features, notes,
+        toughness: raceHp + subHp,
+        conText: `${signed(con)} Constitution${raceHp ? `, +${raceHp} Dwarven Toughness` : ''}${subHp ? `, +${subHp} ${sub.hpPerLevelName || sub.name}` : ''}`,
+        castBefore: ((before.spellcasting || {}).classes || []).find((c) => c.name === cls) || null,
+      };
+    }
+    const planFor = (cls) => { plans[cls] = plans[cls] || makePlan(cls); return plans[cls]; };
+    const plan = (f) => planFor(f.levelClass || firstClass);
+    const newFeatures = (f) => { const p = plan(f); return p.features && (p.isNew ? WASD.nameDragon(p.features, f.dragonAncestor) : p.features); };
 
     const ABIL = WASD.rules.ABILITIES;
     const abilityName = (k) => ABIL.find((a) => a.key === k).name;
     /** The Ability Score Improvement picked: { dex: 2 } or { dex: 1, con: 1 } (empty if none yet). */
     function asiBonus(f) {
-      if (!asiHere) return {};
+      if (!plan(f).asiHere) return {};
       if (f.asiMode === 'plus2' && f.asiA) return { [f.asiA]: 2 };
       if (f.asiMode === 'split' && f.asiA && f.asiB && f.asiA !== f.asiB) return { [f.asiA]: 1, [f.asiB]: 1 };
       return {};
@@ -125,8 +158,7 @@
     /** The character as it will be after leveling up with these choices. */
     function nextRaw(f) {
       const r = clone(raw);
-      r.identity.level = newLevel;
-      if (gainsSubclass) r.identity.subclass = sub.name;
+      WASD.gainLevel(r, plan(f).cls);
       const bonus = asiBonus(f);
       Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
       WASD.choiceUI.applyAll(r, f); // class choices picked in this dialog
@@ -145,6 +177,7 @@
      * Die + Con is floored at 1: a common table ruling, not SRD text.
      */
     function gain(f) {
+      const { die, average, toughness } = plan(f);
       let dieValue = null;
       if (f.hpMethod === 'average') dieValue = average;
       else if (f.hpMethod === 'roll' && f.hpRolled) dieValue = Number(f.hpRolled);
@@ -153,12 +186,15 @@
     }
     // New spells at this level: only when the class table gives something new.
     const P = WASD.spellPicker;
-    const castBefore = before.spellcasting;
-    const spellRules = (st) => (classInfo && classInfo.casting ? P.rulesFor(afterFor(st.fields), 'levelup', castBefore ? castBefore.spellsChosen : 0) : null);
+    const spellRules = (st) => {
+      const p = plan(st.fields);
+      // A new class starts with the spells of a level 1 character (a Wizard's 6 in the spellbook).
+      return p.info && p.info.casting ? P.rulesFor(afterFor(st.fields), p.isNew ? 'create' : 'levelup', p.castBefore ? p.castBefore.spellsChosen : 0, p.cls) : null;
+    };
     function spellGains(st) {
       const r = spellRules(st);
       if (!r) return {};
-      const b = castBefore || {};
+      const b = plan(st.fields).castBefore || {};
       return {
         cantrips: r.cantripMax > (b.cantripsKnown || 0),
         spells: r.kind === 'known' ? r.spellMax > (b.spellsKnown || 0)
@@ -178,7 +214,7 @@
     const gainsSpells = (st) => Object.values(spellGains(st)).some(Boolean);
     /** Spells picked on the spell steps that the character didn't have before. */
     const newSpellNames = (f) => {
-      const had = ((castBefore || {}).spells || []).map((x) => x.name);
+      const had = ((before.spellcasting || {}).spells || []).filter((x) => x.cls === plan(f).cls).map((x) => x.name);
       return [...(f.pickCantrips || []), ...(f.pickSpells || [])].filter((n) => !had.includes(n));
     };
 
@@ -191,11 +227,73 @@
         <label for="hp-method-${value}">${label}</label>
       </div>`;
 
+    /** The dialog's answers for a class: its spells and choices as they are now, everything else open. */
+    const freshFields = (cls) => ({
+      hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '',
+      ...P.currentPicks(before, cls), ...WASD.choiceUI.initialFields(before),
+    });
+    const classId = (cls) => `level-class-${cls.toLowerCase()}`;
+    /** One class on the Class step: what its next level brings. */
+    function classRadio(cls, f) {
+      const p = planFor(cls);
+      const gives = p.isNew ? WASD.multiclassGives(cls) : [];
+      const news = [...(p.features || []).map((x) => x.name), ...(p.asiHere ? ['Ability Score Improvement'] : [])];
+      const desc = [`d${p.die} hit die.`, news.length ? `New: ${news.join(', ')}.` : 'No new features.', gives.length ? `Proficiencies: ${gives.join(', ')}.` : ''].filter(Boolean).join(' ');
+      return `
+        <div class="choice">
+          <input type="radio" name="levelClass" id="${classId(cls)}" value="${WASD.esc(cls)}"${f.levelClass === cls ? ' checked' : ''}>
+          <label for="${classId(cls)}"><strong>${WASD.esc(cls)}${p.isNew ? ' 1' : ` ${p.classLevel - 1} → ${p.classLevel}`}</strong>${p.isNew ? ' (new class)' : ''}<span class="choice__desc">${WASD.esc(desc)}</span></label>
+        </div>`;
+    }
+    const needsDragon = (f) => { const p = plan(f); return !!f.levelClass && p.isNew && !!(p.info.start || {}).dragonAncestor; };
+
     const steps = [
+      {
+        title: 'Class',
+        when: ({ fields: f }) => several || !!f.chooseClass,
+        rerenderOnChange: true, // a Sorcerer also picks a dragon
+        render({ fields: f }) {
+          const stop = WASD.whyNoNewClass(before);
+          const others = Object.keys(WASD.classData).filter((c) => !mine.some((m) => m.name === c));
+          const open = stop ? [] : others.filter((c) => !WASD.whyNotClass(before, c));
+          const closed = stop ? [] : others.filter((c) => !open.includes(c));
+          const dragon = needsDragon(f) ? `
+            <div class="field">
+              <label for="dragonAncestor">Dragon ancestor (Draconic Bloodline)</label>
+              <select class="input" id="dragonAncestor" name="dragonAncestor"><option value="">Choose</option>${WASD.raceData.Dragonborn.ancestry
+                .map((a) => `<option value="${a.id}"${f.dragonAncestor === a.id ? ' selected' : ''}>${WASD.esc(`${a.name}: ${a.type}`)}</option>`).join('')}</select>
+            </div>` : '';
+          return `
+            <p>Each level goes to one class. A level in another class (multiclassing) gives that class’s features, but your own class doesn’t go up.</p>
+            <fieldset class="choices">
+              <legend>Which class gains this level?</legend>
+              ${mine.map((c) => classRadio(c.name, f)).join('')}
+              ${open.map((c) => classRadio(c, f)).join('')}
+            </fieldset>
+            ${dragon}
+            ${stop ? `<p class="callout">${WASD.esc(stop)}</p>` : ''}
+            ${closed.length ? `<h3>Classes you can’t take yet</h3>
+            <ul class="plain-list">${closed.map((c) => `<li>${WASD.esc(WASD.whyNotClass(before, c))}</li>`).join('')}</ul>` : ''}`;
+        },
+        validate({ fields: f }) {
+          if (!f.levelClass) return { message: 'Choose which class gains this level.', field: classId(firstClass) };
+          if (needsDragon(f) && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
+          // Another class than before: its die, spells and choices are different, so start those again.
+          if (f.startedWith !== f.levelClass) {
+            Object.keys(f).filter((k) => /^(one|choice|pick)/.test(k)).forEach((k) => delete f[k]);
+            Object.assign(f, freshFields(f.levelClass), { startedWith: f.levelClass });
+          }
+          return null;
+        },
+      },
       {
         title: 'Hit points',
         rerenderOnChange: true,
         render({ fields: f }) {
+          const { cls, die, average, conText, toughness } = plan(f);
+          const other = several || f.chooseClass ? '' : `
+            <div class="button-row level-class"><span>This level goes to <strong>${WASD.esc(cls)}</strong>.</span>
+              <button type="button" class="btn btn--small" id="other-class" data-wiz-action="otherClass">Choose another class</button></div>`;
           let extra = '';
           if (f.hpMethod === 'roll') {
             extra = f.hpRolled
@@ -213,11 +311,11 @@
           const preview = g === null
             ? ''
             : `<p class="callout"><strong>Max HP ${raw.combat.hp.max} → ${raw.combat.hp.max + g}</strong> (gain ${g}${conBoost(f) ? `, including ${conBoost(f)} from higher Constitution` : ''}).</p>`;
-          return `
+          return `${other}
             <p>${WASD.esc(cls)}s use a d${die} hit die. You add your Constitution modifier (${signed(con)}) to it.</p>
             <fieldset class="choices">
               <legend>How do you want to increase hit points?</legend>
-              ${radio('average', `Take the average: ${average} ${conText} = <strong>${Math.max(1, average + con) + toughness} HP</strong>`, f)}
+              ${radio('average', `Take the average: ${average} (${die / 2 + 0.5} rounded up) ${conText} = <strong>${Math.max(1, average + con) + toughness} HP</strong>`, f)}
               ${radio('roll', `Roll a d${die} in the app (${conText})`, f)}
               ${radio('manual', `Enter a roll from real dice (${conText})`, f)}
             </fieldset>
@@ -225,21 +323,24 @@
             ${f.hpMethod === 'manual' ? '' : preview}`;
         },
         actions: {
+          otherClass(state) { state.fields.chooseClass = true; }, // the Class step appears before this one
           roll(state) {
-            state.fields.hpRolled = String(WASD.dice.roll(1, die)[0]);
+            state.fields.hpRolled = String(WASD.dice.roll(1, plan(state.fields).die)[0]);
             const g = total(state.fields);
             return `Rolled ${state.fields.hpRolled}. Gain ${g} HP. Max HP ${raw.combat.hp.max + g}.`;
           },
         },
         validate({ fields: f }) {
+          const { die } = plan(f);
           if (!f.hpMethod) return { message: 'Choose how to increase hit points.', field: 'hp-method-average' };
           if (f.hpMethod === 'roll' && !f.hpRolled) return { message: `Press "Roll d${die}" first.`, field: 'hp-roll' };
           if (f.hpMethod === 'manual' && gain(f) === null) return { message: `Enter a whole number from 1 to ${die}.`, field: 'hp-manual' };
           return null;
         },
       },
-      ...(asiHere ? [{
+      {
         title: 'Ability Score Improvement',
+        when: ({ fields: f }) => plan(f).asiHere,
         rerenderOnChange: true,
         render({ fields: f }) {
           // Only abilities that can take the increase without going above 20 are offered.
@@ -270,7 +371,7 @@
                 : 'The free rules (SRD) have one feat, Grappler.'}</p>
             </div>` : '';
           return `
-            <p>At ${WASD.esc(cls)} level ${newLevel} you can raise one ability by 2, or two abilities by 1 each. No score can go above 20.
+            <p>At ${WASD.esc(plan(f).cls)} level ${plan(f).classLevel} you can raise one ability by 2, or two abilities by 1 each. No score can go above 20.
               With the optional feats rule, you can take a feat instead.</p>
             <fieldset class="choices">
               <legend>How do you want to raise your scores?</legend>
@@ -300,7 +401,7 @@
           if (over) return { message: `${abilityName(over)} can't go above 20.`, field: 'asiA' };
           return null;
         },
-      }] : []),
+      },
       {
         title: 'Proficiency and bonuses',
         render({ fields: f }) {
@@ -324,19 +425,25 @@
       },
       {
         title: 'New features',
-        render() {
-          if (!newFeatures) {
-            return `<p class="callout">${WASD.icon('warning')} This app has no ${WASD.esc(cls)} level ${newLevel} feature data yet,
+        render({ fields: f }) {
+          const { cls, classLevel, sub, gainsSubclass, asiHere, notes, isNew } = plan(f);
+          const list = newFeatures(f);
+          if (!list) {
+            return `<p class="callout">${WASD.icon('warning')} This app has no ${WASD.esc(cls)} level ${classLevel} feature data yet,
               so no features are added. You can still finish leveling up.</p>`;
           }
           const subLine = gainsSubclass
             ? `<p class="callout">${WASD.esc(sub.title)}: <strong>${WASD.esc(sub.name)}</strong>. It is the only ${WASD.esc(sub.title.toLowerCase())} in the free rules (SRD), so it is chosen for you.</p>`
             : '';
+          const gives = isNew ? WASD.multiclassGives(cls) : [];
+          const profLine = isNew ? `<p>${WASD.esc(gives.length ? `Proficiencies from ${cls} as an added class: ${gives.join(', ')}.` : `${cls} gives no new proficiencies as an added class.`)}
+            Saving throws and starting equipment come only from your first class.</p>` : '';
+          const noteLines = notes.map((n) => `<p class="callout">${WASD.esc(n)}</p>`).join('');
           const asiLine = asiHere ? '<p>Plus the Ability Score Improvement you chose.</p>' : '';
-          if (!newFeatures.length) return `${subLine}<p>No new features at ${WASD.esc(cls)} level ${newLevel}.</p>${asiLine}`;
-          return `${subLine}<p>At ${WASD.esc(cls)} level ${newLevel}, ${WASD.esc(name)} gains:</p>
-            <ul class="plain-list plain-list--spaced">${newFeatures.map((x) =>
-              `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${asiLine}`;
+          if (!list.length) return `${subLine}${noteLines}<p>No new features at ${WASD.esc(cls)} level ${classLevel}.</p>${profLine}${asiLine}`;
+          return `${subLine}<p>At ${WASD.esc(cls)} level ${classLevel}, ${WASD.esc(name)} gains:</p>
+            <ul class="plain-list plain-list--spaced">${list.map((x) =>
+              `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${noteLines}${profLine}${asiLine}`;
         },
       },
       choiceStep,
@@ -344,6 +451,8 @@
       {
         title: 'Review',
         render({ fields: f }) {
+          const { cls, classLevel, conText, asiHere, gainsSubclass, sub } = plan(f);
+          const list = newFeatures(f);
           const g = total(f);
           const hp = raw.combat.hp;
           const after = afterFor(f);
@@ -354,7 +463,8 @@
           const asiText = f.asiMode === 'feat' ? `Feat: ${f.featName}` : Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ');
           return `
             <dl class="pair-list review-list">
-              <div><dt>Level</dt><dd>${level} → <strong>${newLevel}</strong></dd></div>
+              <div><dt>${after.identity.classes.length > 1 ? 'Character level' : 'Level'}</dt><dd>${level} → <strong>${newLevel}</strong></dd></div>
+              ${after.identity.classes.length > 1 ? `<div><dt>Class</dt><dd><strong>${WASD.esc(`${cls} ${classLevel}`)}</strong>${classLevel === 1 ? ' (new class)' : ''}. You are now ${WASD.esc(after.identity.classLabel)}</dd></div>` : ''}
               <div><dt>Max HP</dt><dd>${hp.max} → <strong>${hp.max + g}</strong> (gain ${g}, ${how} ${conText})</dd></div>
               <div><dt>Current HP</dt><dd>${hp.current} → <strong>${Math.min(hp.max + g, hp.current + g)}</strong></dd></div>
               <div><dt>Proficiency bonus</dt><dd>${signed(before.proficiencyBonus)} → <strong>${signed(after.proficiencyBonus)}</strong></dd></div>
@@ -363,7 +473,7 @@
               ${choiceStep.gained(f).length ? `<div><dt>Choices</dt><dd>${WASD.esc(choiceNames(f))}</dd></div>` : ''}
               ${gainsSpells({ fields: f }) ? `<div><dt>New spells</dt><dd>${WASD.esc(newSpellNames(f).join(', ') || 'none chosen')}</dd></div>` : ''}
               <div><dt>Other values changed</dt><dd>${Math.max(0, changes.length - (before.proficiencyBonus === after.proficiencyBonus ? 0 : 1))}</dd></div>
-              <div><dt>New features</dt><dd>${newFeatures ? WASD.esc(newFeatures.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
+              <div><dt>New features</dt><dd>${list ? WASD.esc(list.map((x) => x.name).join(', ')) : 'none (no data)'}</dd></div>
             </dl>
             <p class="hint">Nothing is saved until you choose “Confirm level up”. Use Back to change your choices.
               Level ${level} is kept in Level history on the Identity card, so you can go back to it.</p>`;
@@ -372,19 +482,26 @@
     ];
 
     WASD.wizard.open({
-      title: `Level Up: ${name}, ${cls} ${level} → ${newLevel}`,
+      title: ({ fields: f }) => {
+        if (!several && plan(f).cls === firstClass) return `Level Up: ${name}, ${firstClass} ${level} → ${newLevel}`;
+        return `Level Up: ${name}, level ${level} → ${newLevel}${f.levelClass ? ` (${f.levelClass} ${plan(f).classLevel})` : ''}`;
+      },
       finishLabel: 'Confirm level up',
       opener: btn,
       steps,
-      initial: { ...P.currentPicks(before), ...WASD.choiceUI.initialFields(before) },
+      // With several classes the player says which one gains the level; with one it is that class.
+      initial: several ? { levelClass: '' } : { levelClass: firstClass, startedWith: firstClass, ...freshFields(firstClass) },
       onFinish({ fields: f }) {
+        const { cls, info, asiHere, gainsSubclass, sub } = plan(f);
         const g = total(f);
         const bonus = asiBonus(f);
+        // Worked out before anything is saved: they compare with the character as it is now.
+        const features = newFeatures(f) || [];
+        const spellKind = gainsSpells({ fields: f }) ? spellRules({ fields: f }).kind : '';
         // Keep the level being left in the character's Level history (Identity card), so it can be restored.
         WASD.saveSnapshot();
         WASD.updateCharacter((r) => {
-          r.identity.level = newLevel;
-          if (gainsSubclass) r.identity.subclass = sub.name;
+          WASD.gainLevel(r, cls);
           Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
           if (asiHere && f.asiMode === 'feat' && WASD.FEATS[f.featName]) {
             r.feats = r.feats || [];
@@ -392,15 +509,12 @@
           }
           WASD.choiceUI.applyAll(r, f);
           r.combat.hp.max += g;
-          if (gainsSpells({ fields: f })) {
-            const kind = spellRules({ fields: f }).kind;
-            P.apply(r, f, kind, classInfo.casting.ability);
-          }
+          if (spellKind) P.apply(r, f, spellKind, info.casting.ability, cls);
           const wasDown = r.combat.hp.current === 0;
           r.combat.hp.current = Math.min(r.combat.hp.max, r.combat.hp.current + g);
           // Gaining hit points at 0 HP ends dying, like any healing: death saves reset.
           if (wasDown && r.combat.hp.current > 0) r.combat.deathSaves = { successes: 0, failures: 0 };
-          (newFeatures || []).forEach((feat) => {
+          features.forEach((feat) => {
             r.features.push({ name: feat.name, source: feat.source, summary: feat.summary });
           });
         });
@@ -408,7 +522,8 @@
         const subText = gainsSubclass ? ` ${sub.title}: ${sub.name}.` : '';
         const asiText = f.asiMode === 'feat' && asiHere ? ` New feat: ${f.featName}.`
           : Object.keys(bonus).length ? ` ${Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ')}.` : '';
-        WASD.announce(`${name} is now level ${newLevel}.${subText}${asiText} Max HP ${hp.max}. Proficiency bonus ${signed(WASD.character.proficiencyBonus)}.`);
+        const id = WASD.character.identity;
+        WASD.announce(`${name} is now level ${newLevel}${id.classes.length > 1 ? `: ${id.classLabel}` : ''}.${subText}${asiText} Max HP ${hp.max}. Proficiency bonus ${signed(WASD.character.proficiencyBonus)}.`);
       },
       onCancel() {
         WASD.announce('Level up cancelled. Nothing changed.');

@@ -8,7 +8,8 @@
  */
 /*
  * Fighting Style picker (Fighter, Paladin, Ranger): a select and a Set button for each style the
- * character can have (two for a level 10 Champion). Saved in raw.choices.fightingStyles.
+ * character can have (two for a level 10 Champion, one per class that has them). Saved in
+ * raw.choices.fightingStyles, and for a class taken later in raw.choices.fightingStylesOf[class].
  */
 (function () {
   const picks = WASD.fightingStylePicks = {}; // select value per slot until Set is pressed (kept across redraws)
@@ -17,17 +18,18 @@
   WASD.actions['fighting-style-set'] = (btn) => {
     const slot = Number(btn.dataset.slot);
     const fs = WASD.character.fightingStyle;
+    const mine = fs && fs.slots[slot];
     const el = document.getElementById(`fighting-style-${slot}`);
     const name = el ? el.value : picks[slot];
-    if (!fs) return;
-    if (!name || !fs.options.includes(name)) { WASD.announce('Choose a Fighting Style first.'); if (el) el.focus(); return; }
-    const current = fs.chosen.map((x) => x.name);
-    if (current.some((n, i) => n === name && i !== slot)) { WASD.announce(`You already have ${name}. Choose a different style.`); if (el) el.focus(); return; }
+    if (!mine) return;
+    if (!name || !mine.options.includes(name)) { WASD.announce('Choose a Fighting Style first.'); if (el) el.focus(); return; }
+    if (fs.slots.some((x, i) => x.chosen === name && i !== slot)) { WASD.announce(`You already have ${name}. Choose a different style.`); if (el) el.focus(); return; }
     WASD.updateCharacter((raw) => {
       raw.choices = raw.choices || {};
-      const list = current.slice();
-      list[slot] = name;
-      raw.choices.fightingStyles = list.filter(Boolean);
+      const list = fs.slots.filter((x) => x.cls === mine.cls).map((x) => x.chosen);
+      list[mine.index] = name;
+      if (mine.first) raw.choices.fightingStyles = list.filter(Boolean);
+      else raw.choices.fightingStylesOf = { ...(raw.choices.fightingStylesOf || {}), [mine.cls]: list.filter(Boolean) };
     });
     delete picks[slot];
     const info = WASD.FIGHTING_STYLES[name];
@@ -57,19 +59,23 @@ WASD.registerCard({
       `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span><br>${esc(f.summary)}</li>`;
 
     // Class table numbers at this level, e.g. "Rages 3", "Ki points 5". Not-yet values are left out.
-    const track = ch.classTrack.filter((x) => x.value != null);
-    const table = track.length ? `
-      <${h}>${esc(ch.identity.className)} table, level ${ch.identity.level}</${h}>
-      <dl class="pair-list">${track.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>
+    // Each class has its own table, at its own level.
+    const tables = ch.identity.classes.map((c) => {
+      const track = ch.classTrack.filter((x) => x.cls === c.name && x.value != null);
+      return track.length ? `
+      <${h}>${esc(c.name)} table, level ${c.level}</${h}>
+      <dl class="pair-list">${track.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>` : '';
+    }).join('');
+    const table = tables ? `${tables}
       <${h}>Features</${h}>` : '';
     const fs = ch.fightingStyle;
     let styleHTML = '';
     if (fs) {
-      const slots = Array.from({ length: fs.allowed }, (_, i) => {
-        const chosen = fs.chosen[i];
-        const shown = (WASD.fightingStylePicks || {})[i] != null ? WASD.fightingStylePicks[i] : (chosen ? chosen.name : '');
-        const label = i === 0 ? 'Fighting Style' : 'Second Fighting Style';
-        const opts = fs.options.map((n) => `<option value="${esc(n)}"${shown === n ? ' selected' : ''}>${esc(n)}</option>`).join('');
+      const several = fs.slots.some((x) => x.cls !== fs.slots[0].cls);
+      const slots = fs.slots.map((slot, i) => {
+        const shown = (WASD.fightingStylePicks || {})[i] != null ? WASD.fightingStylePicks[i] : slot.chosen;
+        const label = (slot.index === 0 ? 'Fighting Style' : 'Second Fighting Style') + (several ? ` (${slot.cls})` : '');
+        const opts = slot.options.map((n) => `<option value="${esc(n)}"${shown === n ? ' selected' : ''}>${esc(n)}</option>`).join('');
         return `
         <div class="field">
           <label for="fighting-style-${i}">${label}</label>

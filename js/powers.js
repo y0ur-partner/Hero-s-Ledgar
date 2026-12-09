@@ -9,6 +9,8 @@
  *               buttons under "Last roll" on the Abilities and Skills cards.
  * Each power: { id, name, cls or race, sub (needs the subclass), from (level), res + cost, text(x),
  *   needs(x) -> why it can't be used now ('' = it can), run(x, p, el), atZero: usable at 0 hit points }
+ * x is the character as the power sees it: for a class power, x.level is the level in that class and
+ * x.spellDC is that class's save DC (they differ from the character's only with several classes).
  * Powers that stay on (rage, frenzy, reckless, sacred) are saved in raw.combat.active; their effect
  * on the numbers is in js/rules.js.
  */
@@ -23,12 +25,15 @@
   function context() {
     const ch = WASD.character;
     const mod = (k) => ch.abilities.find((a) => a.key === k).mod;
+    const inClass = (list, name) => list.find((c) => c.name === name);
     return {
       ch,
       mod,
       track: (label) => ((ch.classTrack || []).find((t) => t.label === label) || {}).value,
       name: ch.identity.name,
       level: ch.identity.level,
+      cls: (name) => inClass(ch.identity.classes, name), // { name, level, subclass }, or undefined without that class
+      dcOf: (name) => (inClass((ch.spellcasting || {}).classes || [], name) || { saveDC: 0 }).saveDC,
       hp: ch.combat.hp,
       active: WASD.raw.combat.active || {},
       slots: ch.spellcasting ? ch.spellcasting.slots : [],
@@ -37,6 +42,9 @@
       res: (id) => ch.combat.resources.find((r) => r.id === id),
     };
   }
+
+  /** The character as power p sees it. */
+  const at = (p, x) => (p.cls ? { ...x, level: (x.cls(p.cls) || { level: 0 }).level, spellDC: x.dcOf(p.cls) } : x);
 
   // ---------- Shared pieces ----------
 
@@ -143,7 +151,9 @@
 
   // ---------- Getting spell slots back ----------
 
-  const slotField = (s) => `slot${s.level}`;
+  const slotField = (s) => `slot${s.key}`;
+  /** "3rd-level" or "3rd-level pact": which slot this is. */
+  const slotName = (s) => `${ORD[s.level]}-level${s.pact ? ' pact' : ''}`;
   /** Expended slots with a combined level up to half yours (Arcane Recovery, Natural Recovery). */
   function recoverSlots(x, p, el) {
     const budget = Math.ceil(x.level / 2);
@@ -155,10 +165,10 @@
       el,
       initial: {},
       render: (f) => `
-        <p>Choose spent slots with a combined level of up to <strong>${budget}</strong> (half your level, rounded up). None can be 6th level or higher.</p>
+        <p>Choose spent slots with a combined level of up to <strong>${budget}</strong> (half your ${esc(p.cls.toLowerCase())} level, rounded up). None can be 6th level or higher.</p>
         ${spent.map((s) => `
           <div class="field">
-            <label for="${slotField(s)}">${ORD[s.level]}-level slots (${s.used} spent)</label>
+            <label for="${slotField(s)}">${slotName(s)} slots (${s.used} spent)</label>
             <select class="input" id="${slotField(s)}" name="${slotField(s)}">${Array.from({ length: Math.min(s.used, Math.floor(budget / s.level)) + 1 }, (_, i) => `<option value="${i}"${i === count(f, s) ? ' selected' : ''}>${i}</option>`).join('')}</select>
           </div>`).join('')}`,
       validate: (f) => {
@@ -169,7 +179,7 @@
       done: (f) => {
         WASD.updateCharacter((raw) => {
           pay(raw, p);
-          spent.forEach((s) => { WASD.spellSlots.rawSlot(raw, s.level).used = s.used - count(f, s); });
+          spent.forEach((s) => { WASD.spellSlots.rawSlot(raw, s.key).used = s.used - count(f, s); });
         });
         const got = spent.filter((s) => count(f, s)).map((s) => `${count(f, s)} of ${ORD[s.level]} level`);
         WASD.announce(`${p.name}: spell slots back, ${WASD.listNames(got)}.`);
@@ -178,7 +188,7 @@
   }
   const noSpentSlots = (x) => (x.slots.some((s) => s.level <= 5 && s.used > 0) ? '' : 'No spent slots to get back.');
   const openSlots = (x) => x.slots.filter((s) => s.total > s.used);
-  const spendSlot = (raw, x, level) => { WASD.spellSlots.rawSlot(raw, level).used = x.slots.find((s) => s.level === level).used + 1; };
+  const spendSlot = (raw, s) => { WASD.spellSlots.rawSlot(raw, s.key).used = s.used + 1; };
   const SLOT_COST = { 1: 2, 2: 3, 3: 5, 4: 6, 5: 7 }; // SRD table: Creating Spell Slots
 
   // ---------- Small lookups ----------
@@ -275,18 +285,18 @@
           title: p.name,
           finish: 'Smite',
           el,
-          initial: { smiteSlot: String(open[0].level), smiteFoe: 'no' },
+          initial: { smiteSlot: String(open[0].key), smiteFoe: 'no' },
           render: (f) => `
             ${crit ? '<p class="callout">Critical hit is on, so the smite dice are doubled too.</p>' : ''}
-            ${radios('smiteSlot', 'Spell slot to spend', open.map((s) => ({ value: s.level, label: `${ORD[s.level]} level: ${dice(s.level)}d8 (${s.total - s.used} of ${s.total} left)` })), f.smiteSlot)}
+            ${radios('smiteSlot', 'Spell slot to spend', open.map((s) => ({ value: s.key, label: `${ORD[s.level]} level${s.pact ? ' (pact)' : ''}: ${dice(s.level)}d8 (${s.total - s.used} of ${s.total} left)` })), f.smiteSlot)}
             ${radios('smiteFoe', 'Is the target undead or a fiend?', [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes: 1d8 more' }], f.smiteFoe)}`,
           done: (f) => {
-            const level = Number(f.smiteSlot);
-            const n = (dice(level) + (f.smiteFoe === 'yes' ? 1 : 0)) * (crit ? 2 : 1);
+            const slot = open.find((s) => String(s.key) === f.smiteSlot);
+            const n = (dice(slot.level) + (f.smiteFoe === 'yes' ? 1 : 0)) * (crit ? 2 : 1);
             const rolls = WASD.dice.roll(n, 8);
-            WASD.updateCharacter((raw) => spendSlot(raw, x, level));
+            WASD.updateCharacter((raw) => spendSlot(raw, slot));
             WASD.combat.showRoll({ title: p.name, lines: [`${n}d8 radiant: rolled ${rolls.join(', ')}`], total: `${sum(rolls)} radiant`, note: 'Add it to the weapon’s damage.' },
-              `Divine Smite with a ${ORD[level]}-level slot: ${n}d8, total ${sum(rolls)} radiant damage.`);
+              `Divine Smite with a ${slotName(slot)} slot: ${n}d8, total ${sum(rolls)} radiant damage.`);
           },
         });
       } },
@@ -417,13 +427,14 @@
           title: p.name,
           finish: 'Get points',
           el,
-          initial: { sellLevel: String(open[0].level) },
+          initial: { sellLevel: String(open[0].key) },
           render: (f) => radios('sellLevel', 'Slot to spend',
-            open.map((s) => ({ value: s.level, label: `${ORD[s.level]} level: ${gain(s.level)} point${gain(s.level) === 1 ? '' : 's'} (${s.total - s.used} of ${s.total} left)` })), f.sellLevel),
+            open.map((s) => ({ value: s.key, label: `${ORD[s.level]} level${s.pact ? ' (pact)' : ''}: ${gain(s.level)} point${gain(s.level) === 1 ? '' : 's'} (${s.total - s.used} of ${s.total} left)` })), f.sellLevel),
           done: (f) => {
-            const n = Number(f.sellLevel);
-            WASD.updateCharacter((raw) => { spendSlot(raw, x, n); WASD.combat.setUsed(raw, 'sorcery', used - gain(n)); });
-            WASD.announce(`Spent a ${ORD[n]}-level slot for ${gain(n)} sorcery point${gain(n) === 1 ? '' : 's'}.${leftText({ res: 'sorcery' })}`);
+            const slot = open.find((s) => String(s.key) === f.sellLevel);
+            const n = slot.level;
+            WASD.updateCharacter((raw) => { spendSlot(raw, slot); WASD.combat.setUsed(raw, 'sorcery', used - gain(n)); });
+            WASD.announce(`Spent a ${slotName(slot)} slot for ${gain(n)} sorcery point${gain(n) === 1 ? '' : 's'}.${leftText({ res: 'sorcery' })}`);
           },
         });
       } },
@@ -452,7 +463,7 @@
       text: () => 'Takes 1 minute: all your Pact Magic slots come back.',
       needs: (x) => (x.slots.some((s) => s.pact && s.used) ? '' : 'Your pact slots are full.'),
       run: (x, p) => {
-        WASD.updateCharacter((raw) => { pay(raw, p); x.slots.filter((s) => s.pact).forEach((s) => { WASD.spellSlots.rawSlot(raw, s.level).used = 0; }); });
+        WASD.updateCharacter((raw) => { pay(raw, p); x.slots.filter((s) => s.pact).forEach((s) => { WASD.spellSlots.rawSlot(raw, s.key).used = 0; }); });
         WASD.announce('Eldritch Master: all Pact Magic slots are back.');
       } },
 
@@ -479,10 +490,9 @@
       } },
   ];
 
-  const has = (p, x) => x.level >= p.from
-    && (!p.cls || p.cls === x.ch.identity.className)
+  const has = (p, x) => at(p, x).level >= p.from
     && (!p.race || p.race === x.ch.identity.race)
-    && (!p.sub || x.ch.identity.subclass === WASD.classData[p.cls].subclass.name)
+    && (!p.sub || x.cls(p.cls).subclass === WASD.classData[p.cls].subclass.name)
     && (!p.res || !!x.res(p.res))
     && (!p.when || p.when(x));
 
@@ -492,12 +502,12 @@
     const r = p.res && x.res(p.res);
     if (r && !r.unlimited && r.left < (p.cost || 1)) return 'Not enough left.';
     if (x.hp.current === 0 && !p.atZero) return 'Not at 0 hit points.';
-    return p.needs ? p.needs(x) : '';
+    return p.needs ? p.needs(at(p, x)) : '';
   }
   function run(p, x, el) {
     const no = whyNot(p, x);
     if (no) WASD.announce(`${p.name}: ${no}`);
-    else p.run(x, p, el);
+    else p.run(at(p, x), p, el);
   }
   const label = (p, x) => (p.isOn && p.isOn(x) && p.onLabel ? p.onLabel : p.offLabel || 'Use');
   /** The button's full name. It starts with the visible label, so voice control can use it. */
@@ -505,6 +515,7 @@
     const l = label(p, x);
     return l.toLowerCase().includes(p.name.toLowerCase()) ? l : `${l} ${p.name}`;
   }
+  const textOf = (p, x) => p.text(at(p, x));
   const ownPower = (id, x) => POWERS.find((p) => p.own && p.res === id && has(p, x));
 
   WASD.actions.power = (el) => {
@@ -563,7 +574,7 @@
     const x = context();
     const p = usableNow(x).find((y) => y.id === power);
     if (!p) return;
-    p.run(x, p);
+    p.run(at(p, x), p);
     // The button goes away when it can't be used again: move focus to the result.
     const result = document.getElementById(`last-check-${key}`);
     if (!document.getElementById(`after-${power}-${key}`) && result) result.focus();
@@ -591,7 +602,7 @@
       const no = whyNot(p, x);
       const r = x.res(id);
       const shown = r.unlimited || r.left ? no : ''; // "0 of 1 left" already says why
-      return { label: label(p, x), name: fullName(p, x), off: !!no, text: [p.text(x), shown].filter(Boolean).join(' ') };
+      return { label: label(p, x), name: fullName(p, x), off: !!no, text: [textOf(p, x), shown].filter(Boolean).join(' ') };
     },
     /** Run the power behind a resource's Use button. False = there is none, so just count the use. */
     runFor(id, el) {
@@ -612,7 +623,7 @@
         return `
           <li class="resource-row">
             <span class="resource-row__info"><strong>${esc(p.name)}</strong> <span class="tag">${esc(costText(p))}</span><br>
-              <span class="muted">${esc(p.text(x))}${no ? ` <strong>${esc(no)}</strong>` : ''}</span></span>
+              <span class="muted">${esc(textOf(p, x))}${no ? ` <strong>${esc(no)}</strong>` : ''}</span></span>
             <span class="resource-row__buttons"><button type="button" class="btn btn--small${p.toggle ? ' btn--toggle' : ''}" id="power-${p.id}" data-action="power" data-power="${p.id}"
               ${p.toggle ? `aria-pressed="${on}"` : `aria-label="${esc(name)}"`}${no ? ' aria-disabled="true"' : ''}>${esc(p.toggle ? p.name : label(p, x))}</button></span>
           </li>`;
@@ -636,11 +647,11 @@
     /** Rolling initiative with nothing left: Perfect Self (Monk 20), Superior Inspiration (Bard 20). */
     onInitiative() {
       const x = context();
-      const rule = {
-        Monk: { res: 'ki', n: 4, text: 'Perfect Self: you regain 4 ki points.' },
-        Bard: { res: 'inspiration', n: 1, text: 'Superior Inspiration: you regain one use of Bardic Inspiration.' },
-      }[x.ch.identity.className];
-      const r = rule && x.level >= 20 && x.res(rule.res);
+      const rule = [
+        { cls: 'Monk', res: 'ki', n: 4, text: 'Perfect Self: you regain 4 ki points.' },
+        { cls: 'Bard', res: 'inspiration', n: 1, text: 'Superior Inspiration: you regain one use of Bardic Inspiration.' },
+      ].find((k) => at(k, x).level >= 20);
+      const r = rule && x.res(rule.res);
       if (!r || r.left > 0) return '';
       WASD.updateCharacter((raw) => WASD.combat.setUsed(raw, rule.res, r.max - rule.n));
       return rule.text;

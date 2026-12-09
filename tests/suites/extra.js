@@ -59,7 +59,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
         WASD.setCharacter(WASD.newCharacter.build(f)); await tick();
         await click('#level-up-btn');
         const lbl = $('label[for="hp-method-average"]').textContent;
-        ok(/6 \+3 Constitution, \+1 Dwarven Toughness = 10 HP/.test(lbl), 'Hill Dwarf level up average 10 HP: ' + lbl);
+        ok(/6 \(5\.5 rounded up\) \+3 Constitution, \+1 Dwarven Toughness = 10 HP/.test(lbl), 'Hill Dwarf level up average 10 HP: ' + lbl);
         await click('#hp-method-average'); await tick();
         ok(/Max HP 14 → 24/.test($('#wizard-body').textContent), 'Max HP 14 -> 24: ' + ($('#wizard-body .callout') || {}).textContent);
         await click('#wizard-cancel');

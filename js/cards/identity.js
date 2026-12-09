@@ -126,7 +126,8 @@
 
     summary(ch) {
       const id = ch.identity;
-      return `${id.raceLabel} ${id.className} ${id.level} · ${id.background}`;
+      // "High Elf Rogue 5", or "High Elf Rogue 3 / Wizard 2" with several classes.
+      return `${id.raceLabel} ${id.classLabel}${id.classes.length > 1 ? '' : ` ${id.level}`} · ${id.background}`;
     },
 
     render(ch, ctx) {
@@ -146,8 +147,11 @@
           <div><dt>Name</dt><dd>${esc(id.name)}</dd></div>
           <div><dt>Race</dt><dd>${esc(id.race)}</dd></div>
           <div><dt>Subrace</dt><dd>${id.subrace ? esc(id.subrace) : 'None'}</dd></div>
-          <div><dt>Class</dt><dd>${esc(id.className)}${id.subclass ? ` (${esc(id.subclass)})` : ''}</dd></div>
-          <div><dt>Level</dt><dd>${id.level}</dd></div>
+          ${id.classes.length > 1
+            ? `<div><dt>Classes</dt><dd>${id.classes.map((c) => esc(`${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`)).join('<br>')}</dd></div>
+          <div><dt>Character level</dt><dd>${id.level}</dd></div>`
+            : `<div><dt>Class</dt><dd>${esc(id.className)}${id.subclass ? ` (${esc(id.subclass)})` : ''}</dd></div>
+          <div><dt>Level</dt><dd>${id.level}</dd></div>`}
           <div><dt>Background</dt><dd>${esc(id.background)}</dd></div>
           <div><dt>Languages</dt><dd>${ch.languages.length ? esc(ch.languages.join(', ')) : 'None'}</dd></div>
           <div><dt>Tool proficiencies</dt><dd>${ch.tools.length ? esc(ch.tools.join(', ')) : 'None'}</dd></div>

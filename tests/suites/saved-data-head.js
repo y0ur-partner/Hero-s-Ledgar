@@ -33,6 +33,6 @@ if (q.includes('old=1')) {
   // One good character, one broken one, and an active id that doesn't exist.
   localStorage.setItem('wasd.roster.v1', JSON.stringify({
     active: 'gone',
-    characters: [{ id: 'broken', raw: { schema: 2, identity: {} }, history: [] }, { id: 'kira', raw: window.KIRA, history: [{ level: 3, raw: { nope: 1 } }] }],
+    characters: [{ id: 'broken', raw: { schema: 2, identity: {} }, history: [] }, { id: 'newer', raw: { ...window.KIRA, schema: 99 }, history: [] }, { id: 'kira', raw: window.KIRA, history: [{ level: 3, raw: { nope: 1 } }] }],
   }));
 }

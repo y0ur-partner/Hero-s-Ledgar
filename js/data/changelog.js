@@ -5,6 +5,21 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Multiclassing',
+    items: [
+      'Level Up can now put a level into another class. Press “Choose another class” on the first step. You see what each class would give you, and why a class isn’t open to you yet (for example “Rogue needs Dexterity 13”).',
+      'With two or more classes, Level Up asks which class gains the level.',
+      'Spellcasting has a section for each class with its own ability, save DC, attack bonus and spells. Your classes share their spell slots, and a Warlock’s pact slots are listed beside them.',
+      'Hit dice are counted by size, with a button for each. A long rest gives back the largest dice first.',
+      'Class powers, features and uses go by the level in their own class. Your proficiency bonus and cantrip damage go by your total level.',
+      'Level Up shows where the average hit points come from: a d6 averages 3.5, and the rules round it up to 4.',
+      'Characters with one class work as before, and your saved characters don’t change.',
+      'Fixed: a High Elf’s extra cantrip now uses Intelligence, whatever your class.',
+      'Fixed: in rare cases, closing a dialog lost your place on the keyboard.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Full width for every card at once',
     items: [
       'Edit layout has a new button, “All cards full width”. Press it again to put every card back to normal width.',

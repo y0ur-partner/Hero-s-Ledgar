@@ -68,7 +68,7 @@
         <ul class="plain-list plain-list--spaced">
           <li><strong>Quick Page</strong> jumps to any card. On a keyboard, press its number (1 to 7).</li>
           <li><strong>Roll</strong> rolls any dice, with a modifier.</li>
-          <li><strong>Level Up</strong> goes one step at a time. Nothing is saved until you confirm.</li>
+          <li><strong>Level Up</strong> goes one step at a time. Nothing is saved until you confirm. To multiclass, press <strong>Choose another class</strong> on its first step.</li>
           <li>The line above these buttons shows, and reads out, every change.</li>
         </ul>`,
     },

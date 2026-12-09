@@ -242,6 +242,7 @@
 
 /* Rows of small buttons (death saves, rests, export) */
 .button-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.level-class { align-items: center; justify-content: space-between; } /* Level Up: "This level goes to Rogue." and its button */
 .undo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .undo-row .hint { margin: 0; flex: 1 1 12rem; }
 

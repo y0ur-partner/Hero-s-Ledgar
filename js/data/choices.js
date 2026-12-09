@@ -16,6 +16,7 @@
  *   spell      a spell or cantrip from a class list (or any list) that you always know
  *              (exactLevel: one spell level only; fromKnown: pick from spells you already have,
  *              e.g. the Wizard's Spell Mastery, which marks them instead of adding new ones)
+ * A pick belongs to the class that grants it: its level, its spells and its spellcasting ability count.
  *
  * What the app applies: skills and expertise, spells (always known; at-will invocations cast
  * without a slot), Circle of the Land spells (always prepared), Agonizing Blast (+Charisma to
@@ -72,6 +73,10 @@
     invocations: { name: 'Eldritch Invocations', type: 'option', options: INVOCATIONS },
     tomeCantrips: { name: 'Book of Shadows cantrips', type: 'spell', anyClass: true, maxLevel: 0, requires: { group: 'pactBoon', pick: 'tome' }, source: 'Pact of the Tome' },
     loreSkills: { name: 'Bonus Proficiencies (College of Lore)', type: 'skill' },
+    // One skill for a class taken later (js/data/multiclass.js). `from`: that class's skill list, or any skill.
+    bardSkill: { name: 'Skill (Bard)', type: 'skill', from: 'Bard', summary: 'Proficiency in one skill of your choice, for becoming a bard.' },
+    rangerSkill: { name: 'Skill (Ranger)', type: 'skill', from: 'Ranger', summary: 'Proficiency in one skill from the ranger’s list, for becoming a ranger.' },
+    rogueSkill: { name: 'Skill (Rogue)', type: 'skill', from: 'Rogue', summary: 'Proficiency in one skill from the rogue’s list, for becoming a rogue.' },
     expertise: { name: 'Expertise', type: 'expertise' },
     metamagic: {
       name: 'Metamagic', type: 'option',
@@ -121,7 +126,7 @@
     },
     extraLanguage: { name: 'Extra language', type: 'language', summary: 'One extra language of your choice (race).' },
     backgroundLanguages: { name: 'Background languages', type: 'language', summary: 'Languages of your choice from your background.' },
-    bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with three musical instruments of your choice.' },
+    bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with musical instruments of your choice.' },
     monkTool: { name: 'Artisan’s tools or instrument (Monk)', type: 'tool', pool: () => WASD.TOOLS.artisan.concat(WASD.TOOLS.instruments), summary: 'Proficiency with one type of artisan’s tools or one musical instrument.' },
     dwarfTools: { name: 'Artisan’s tools (Dwarf)', type: 'tool', pool: () => ['Smith’s tools', 'Brewer’s supplies', 'Mason’s tools'], summary: 'Tool Proficiency: smith’s tools, brewer’s supplies or mason’s tools.' },
     huntersMultiattack: {
@@ -153,7 +158,7 @@
   };
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
-  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'bardInstruments', 'monkTool', 'dwarfTools', 'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
+  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'bardInstruments', 'monkTool', 'dwarfTools', 'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'expertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
     'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip',
     'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
@@ -182,26 +187,35 @@
 
   /**
    * Work out every choice this character has at its level, from the raw save.
-   *   ctx: { level, cd, sub, raceDef, raceSub, maxSpell }
-   * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options }],
+   *   ctx: { level, classes: [{ name, level, first, cd, sub }], raceDef, raceSub, maxSpellOf(class) }
+   * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
+   *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
    *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
    *      spells: [{ name, source, atWill, once, ritual, counted }], agonizing: bool, landSpells: [] }
    * Picks that no longer fit (prerequisite gone, unknown name) are ignored, never deleted.
    */
   WASD.resolveChoices = function (raw, ctx) {
-    const { level, cd, sub, raceDef, raceSub, bgDef } = ctx;
+    const { level, classes, raceDef, raceSub, bgDef } = ctx;
     const fixedLangs = ctx.languages || [];
     const fixedTools = ctx.tools || [];
     const saved = raw.choices || {};
-    const grants = [
-      ...((cd && cd.choices) || []), ...((sub && sub.choices) || []),
-      ...((raceDef && raceDef.choices) || []), ...((raceSub && raceSub.choices) || []),
-      ...((bgDef && bgDef.choices) || []),
-    ].filter((g) => level >= g.level);
+    /** What a class grants. A class taken later swaps its starting proficiency picks for the multiclass ones. */
+    const ofClass = (c) => {
+      const own = [...((c.cd && c.cd.choices) || []), ...((c.sub && c.sub.choices) || [])];
+      const later = (!c.first && WASD.MULTICLASS[c.name]) || {};
+      return [...own.filter((g) => !(later.skipChoices || []).includes(g.group)), ...(later.choices || [])].filter((g) => c.level >= g.level);
+    };
     const allowedOf = {};
-    grants.forEach((g) => { allowedOf[g.group] = (allowedOf[g.group] || 0) + g.count; });
+    const ownerOf = {}; // group -> the class that grants it (none for race and background)
+    const grant = (g, owner) => { allowedOf[g.group] = (allowedOf[g.group] || 0) + g.count; if (owner && !ownerOf[g.group]) ownerOf[g.group] = owner; };
+    classes.forEach((c) => ofClass(c).forEach((g) => grant(g, c)));
+    [...((raceDef && raceDef.choices) || []), ...((raceSub && raceSub.choices) || []), ...((bgDef && bgDef.choices) || [])]
+      .filter((g) => level >= g.level).forEach((g) => grant(g, null));
 
-    const known = ((raw.spellcasting && raw.spellcasting.spells) || []).map((s) => s.name);
+    const savedSpells = (raw.spellcasting && raw.spellcasting.spells) || [];
+    const anyKnown = savedSpells.map((s) => s.name);
+    // Saved spells without a class belong to the first one (js/data/multiclass.js).
+    const knownIn = (c) => savedSpells.filter((s) => (s.cls || classes[0].name) === c.name).map((s) => s.name);
     const baseSkills = { ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
     const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [], picked: {} };
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
@@ -211,12 +225,16 @@
       const def = WASD.CHOICE_GROUPS[id];
       if (!allowed || !def) return;
       if (def.requires && !(out.picked[def.requires.group] || []).includes(def.requires.pick)) return;
+      const owner = ownerOf[id] || null;
+      const ownLevel = owner ? owner.level : level;
+      const known = owner ? knownIn(owner) : anyKnown;
+      const maxSpell = owner ? ctx.maxSpellOf(owner) : 0;
       const already = (n) => out.groups.some((g) => g.type === 'spell' && g.picks.some((p) => p.name === n));
       let options;
       if (def.type === 'option') {
         options = def.options.map((o) => {
           let why = '';
-          if (o.level && level < o.level) why = `Needs warlock level ${o.level}`;
+          if (o.level && ownLevel < o.level) why = `Needs warlock level ${o.level}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} cantrip`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
           return { id: o.id, name: o.name, summary: o.summary || '', why };
@@ -228,7 +246,8 @@
       } else if (def.type === 'tool') {
         options = def.pool().map((n) => ({ id: n, name: n, summary: '', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' }));
       } else if (def.type === 'skill') {
-        options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] ? 'Already proficient' : '' }));
+        const list = (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
+        options = list.map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] || out.skills[n] ? 'Already proficient' : '' }));
       } else if (def.type === 'expertise') {
         options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] === 'expertise' ? 'Already has expertise' : proficient(n) ? '' : 'Not proficient yet' }));
       } else {
@@ -240,34 +259,34 @@
         seen.add(v);
         if (options) { const o = options.find((x) => x.id === v); return !!o && !o.why; }
         const s = WASD.spells.find((x) => x.name === v);
-        if (def.fromKnown) return spellFits(def, s, ctx.maxSpell) && known.includes(v); // a spell you already have
-        return spellFits(def, s, ctx.maxSpell) && !known.includes(v) && !already(v);
+        if (def.fromKnown) return spellFits(def, s, maxSpell) && known.includes(v); // a spell you already have
+        return spellFits(def, s, maxSpell) && !known.includes(v) && !already(v);
       }).slice(0, allowed);
       out.picked[id] = picks;
       const named = picks.map((v) => {
         if (options) { const o = options.find((x) => x.id === v); return { id: v, name: o.name, summary: o.summary }; }
         return { id: v, name: v, summary: '' };
       });
-      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: allowed - picks.length, options, def });
+      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: allowed - picks.length, options, def, cls: owner ? owner.name : '', maxSpell });
 
       // Effects
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
       if (def.type === 'language') out.languages.push(...picks);
       if (def.type === 'tool') out.tools.push(...picks);
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
-      if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source }; });
-      else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability, arcanum: !!def.arcanum }));
+      if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source, cls: owner.name }; });
+      else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability, arcanum: !!def.arcanum, cls: owner ? owner.name : '' }));
       if (def.type === 'option') {
         picks.forEach((v) => {
           const o = def.options.find((x) => x.id === v);
           if (o.skills) o.skills.forEach((n) => { if (!baseSkills[n]) out.skills[n] = 'proficient'; });
-          if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual });
+          if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual, cls: owner ? owner.name : '' });
           if (o.id === 'agonizing-blast') out.agonizing = true;
         });
       }
       if (id === 'landCircle' && picks[0]) {
         const table = WASD.LAND_SPELLS[picks[0]];
-        [3, 5, 7, 9].filter((l) => level >= l).forEach((l) => out.landSpells.push(...table[l]));
+        [3, 5, 7, 9].filter((l) => ownLevel >= l).forEach((l) => out.landSpells.push(...table[l]));
       }
     });
     return out;

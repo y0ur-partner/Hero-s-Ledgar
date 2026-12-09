@@ -14,6 +14,8 @@
  *   - Spells with one cast per rest (Mystic Arcanum, Signature Spells without a slot, some
  *     invocations) are marked used when cast. A rest, or Regain, brings them back.
  *   - Magic Missile darts, Scorching Ray rays and Eldritch Blast beams are rolled one by one.
+ * With several classes each spell uses its own class's ability, save DC and attack bonus, any slot can
+ * cast any class's spells, and a Warlock's pact slots are listed beside the shared ones.
  * Concentration: one spell at a time. Starting another ends the first. Taking damage
  * reminds you of the Constitution save (DC 10 or half the damage, whichever is higher);
  * dropping to 0 hit points ends it.
@@ -36,12 +38,15 @@
   /** Cantrip tier: 1 at levels 1-4, 2 at 5-10, 3 at 11-16, 4 at 17+. */
   const tier = (level) => (level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1);
 
-  /** The character's spell entry (with SRD data) by name. */
-  const entry = (name) => ((WASD.character.spellcasting || {}).spells || []).find((x) => x.name === name);
+  /** The character's spell entry (with SRD data) by key (one per class that has the spell), or by name. */
+  const entry = (id) => {
+    const list = (WASD.character.spellcasting || {}).spells || [];
+    return list.find((x) => x.key === id) || list.find((x) => x.name === id);
+  };
 
   /** Can this spell be cast as a ritual by this character? */
   function canRitual(sp) {
-    return !!(sp.data && sp.data.ritual && RITUAL_CLASSES.includes(WASD.character.identity.className));
+    return !!(sp.data && sp.data.ritual && RITUAL_CLASSES.includes(sp.cls));
   }
 
   /** Ways to cast: [{ value: '3', label: '3rd-level slot (2 left)' }, { value: 'ritual', ... }]. */
@@ -54,7 +59,7 @@
     const free = sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
       : sp.signature && !sp.limit.used ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }] : [];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
-      .map((s) => ({ value: String(s.level), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
+      .map((s) => ({ value: String(s.key), label: `${ORD[s.level]}-level ${s.pact ? 'pact ' : ''}slot (${s.total - s.used} of ${s.total} left)` }));
     if (canRitual(sp) || (sp.ritual && sp.data && sp.data.ritual)) opts.push({ value: 'ritual', label: 'As a ritual: no slot, 10 minutes longer' });
     return free.concat(opts);
   }
@@ -65,7 +70,7 @@
   function ways(sp) {
     const opts = castOptions(sp);
     if (sp.prepared) return opts;
-    return WASD.character.identity.className === 'Wizard' ? opts.filter((o) => o.value === 'ritual') : [];
+    return sp.cls === 'Wizard' ? opts.filter((o) => o.value === 'ritual') : [];
   }
   /** Does casting it this way spend its one cast per rest? (A Signature Spell cast with a slot doesn't.) */
   const spendsUse = (sp, how) => !!sp.limit && (!sp.signature || how === 'atwill');
@@ -87,18 +92,20 @@
   }
 
   /**
-   * Cast `name`. how: null (cantrip), a slot level number, or 'ritual'.
+   * Cast a spell (its key or name). how: null (cantrip), a slot's key (its level, or 'pact'), 'ritual' or 'atwill'.
    * Spends the slot, sets concentration, rolls, shows "Last roll" and announces.
    */
-  function cast(name, how) {
+  function cast(id, how) {
     const ch = WASD.character;
     const sc = ch.spellcasting;
-    const sp = entry(name);
+    const sp = entry(id);
+    const { name } = sp;
     const d = sp.data;
     const r = d.roll || {};
-    const level = ch.identity.level;
-    const mod = ch.abilities.find((a) => a.key === sc.abilityKey).mod;
-    const slot = typeof how === 'number' && how > 0 ? how : null;
+    const level = ch.identity.level; // character level: cantrips grow with it, whatever the class
+    const mod = ch.abilities.find((a) => a.key === sp.abilityKey).mod;
+    const used = how === 'pact' || (typeof how === 'number' && how > 0) ? WASD.spellSlots.shown(how) : null;
+    const slot = used ? used.level : null;
     const above = slot ? slot - d.level : 0;
     const extra = r.upcast && above > 0 ? Math.floor(above / (r.upcastEvery || 1)) : 0;
     const times = r.cantripScale && d.level === 0 ? tier(level) : 1;
@@ -106,7 +113,7 @@
     // Spend the slot and handle concentration.
     let ended = '';
     WASD.updateCharacter((raw) => {
-      if (slot) { const s = WASD.spellSlots.rawSlot(raw, slot); s.used = Math.min(s.used + 1, WASD.spellSlots.shown(slot).total); }
+      if (used) WASD.spellSlots.rawSlot(raw, used.key).used = Math.min(used.used + 1, used.total);
       if (spendsUse(sp, how)) raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [sp.limit.id]: 1 };
       if (d.concentration) {
         if (raw.spellcasting.concentrating && raw.spellcasting.concentrating !== name) ended = raw.spellcasting.concentrating;
@@ -116,7 +123,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level slot` : '';
+    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level ${used.key === 'pact' ? 'pact ' : ''}slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);
@@ -140,8 +147,8 @@
         const dr = WASD.d20(effects); // the chosen Advantage / Disadvantage applies to the first attack only (then resets)
         const d20 = dr.roll;
         crit = d20 === 20;
-        const total = d20 + sc.attackBonus;
-        lines.push(`${tag}${r.attack} spell attack: d20 rolled ${dr.text}, ${signed(sc.attackBonus)} = ${total}${crit ? ' (natural 20: critical hit, damage dice doubled)' : d20 === 1 ? ' (natural 1: miss)' : ''}`);
+        const total = d20 + sp.attackBonus;
+        lines.push(`${tag}${r.attack} spell attack: d20 rolled ${dr.text}, ${signed(sp.attackBonus)} = ${total}${crit ? ' (natural 20: critical hit, damage dice doubled)' : d20 === 1 ? ' (natural 1: miss)' : ''}`);
         said.push(`${tag}attack ${total}${crit ? ', critical hit' : d20 === 1 ? ', natural 1, miss' : ''}`);
         hit = d20 !== 1;
       }
@@ -154,8 +161,8 @@
     }
     if (r.save) {
       const half = /half as much damage/.test(d.text.join(' '));
-      lines.push(`Targets make a ${ABIL[r.save]} saving throw against DC ${sc.saveDC}${half && baseParts.length ? '; half damage on a success' : ''}.`);
-      said.unshift(`${ABIL[r.save]} save DC ${sc.saveDC}`);
+      lines.push(`Targets make a ${ABIL[r.save]} saving throw against DC ${sp.saveDC}${half && baseParts.length ? '; half damage on a success' : ''}.`);
+      said.unshift(`${ABIL[r.save]} save DC ${sp.saveDC}`);
     }
     if (r.heal) {
       const healDice = dice(r.heal.dice, extra * Number(/^(\d+)d/.exec(r.upcast || '1d1')[1]));
@@ -192,20 +199,21 @@
       note: '',
     };
     WASD.refresh();
-    const left = slot ? ` ${ORD[slot]}-level slots left: ${WASD.spellSlots.shown(slot).total - WASD.spellSlots.shown(slot).used}.` : '';
+    const after = used && WASD.spellSlots.shown(used.key);
+    const left = after ? ` ${ORD[slot]}-level ${after.key === 'pact' ? 'pact ' : ''}slots left: ${after.total - after.used}.` : '';
     const summary = said.join('; ');
     WASD.announce(`Cast ${name}${how2}.${summary ? ` ${summary.charAt(0).toUpperCase()}${summary.slice(1)}.` : ''}${d.concentration ? ` Concentrating on ${name}.` : ''}${ended ? ` ${ended} ends.` : ''}${left}${spendsUse(sp, how) ? ` Back after ${restText(sp)}.` : ''}`);
   }
 
-  const howOf = (v) => (v === 'ritual' || v === 'atwill' ? v : Number(v));
+  const howOf = (v) => (v === 'ritual' || v === 'atwill' || v === 'pact' ? v : Number(v));
   WASD.actions['cast-spell'] = (el) => {
     const sp = entry(el.dataset.spell);
     if (!sp || !sp.data) return;
     if (WASD.character.combat.raging) { WASD.announce(whyNot(sp)); return; }
-    if (sp.level === 0) { cast(sp.name, null); return; }
+    if (sp.level === 0) { cast(sp.key, null); return; }
     const opts = ways(sp);
     if (!opts.length) { WASD.announce(whyNot(sp)); return; }
-    if (opts.length === 1) { cast(sp.name, howOf(opts[0].value)); return; }
+    if (opts.length === 1) { cast(sp.key, howOf(opts[0].value)); return; }
     // Several ways to cast: ask which, in the step-by-step dialog (one step).
     WASD.wizard.open({
       title: `Cast ${sp.name}`,
@@ -223,7 +231,7 @@
           </fieldset>`,
         validate: ({ fields: f }) => (f.castHow ? null : { message: 'Choose how to cast it.', field: `cast-how-${opts[0].value}` }),
       }],
-      onFinish({ fields: f }) { cast(sp.name, howOf(f.castHow)); },
+      onFinish({ fields: f }) { cast(sp.key, howOf(f.castHow)); },
       onCancel() { WASD.announce(`${sp.name} not cast.`); },
     });
   };

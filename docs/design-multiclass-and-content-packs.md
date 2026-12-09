@@ -1,7 +1,6 @@
 # Design note: multiclassing and your own rules (content packs)
 
-Status: **proposal, nothing built yet** (2026-11-30, branch `levels-and-homebrew`).
-Both features change how a character is saved, so they are designed together here before any code.
+Status: **multiclassing is built** (2026-12-08, section 1 describes it as it is). **Content packs are still a proposal.**
 
 ## 1. Multiclassing (2014 rules, all in the SRD 5.1)
 
@@ -22,34 +21,51 @@ The SRD 5.1 has the full multiclassing rules (pages 56-58), so no Player's Handb
 | **Spells known and prepared** are worked out per class, each with that class's ability | The Spellcasting card groups spells by class, with each class's save DC and attack bonus |
 | **Pact Magic** slots stay separate, but either kind of slot can cast either class's spells | Warlock pact slots shown next to the shared pool |
 
-### How a character would be saved
+### How a character is saved
 
-Today: `identity: { className, subclass, level }`. Proposed (schema 3):
+The first version of this note planned a new format (schema 3) and a conversion of every character. That was
+dropped: an older copy of the app (offline, or after going back a version) deletes characters it can't read.
+Instead the format only gains fields, and the schema stays 2:
 
 ```js
-identity: { ...,
-  classes: [                        // in the order they were taken; the first is the starting class
+identity: { className: 'Fighter', subclass: 'Champion', level: 5,   // the first class, and the TOTAL level
+  classes: [                        // only with two or more classes, in the order they were taken
     { name: 'Fighter', level: 3, subclass: 'Champion' },
-    { name: 'Wizard',  level: 2, subclass: '' },
+    { name: 'Wizard',  level: 2, subclass: 'School of Evocation' },
   ],
 }
-spellcasting: { spellsByClass: { Wizard: [...] }, slots: [...], concentrating }
+spellcasting: { spells: [{ name, level, cls: 'Wizard' }], slots: [...], pact: { used: 1 } }
+combat:  { hitDiceUsed: 1, hitDiceOther: { 6: 1 } }     // the first class's die, and the other sizes
+choices: { fightingStyles: [...], fightingStylesOf: { Paladin: ['Defense'] } }
 ```
 
-- `level` (total) and `className` (the first class) stay as derived values, so cards that only show them keep working.
-- **Old saves are converted, not dropped:** a schema 2 character becomes `classes: [{ name, level, subclass }]`. Import does the same for old files.
-- Level history keeps working: each snapshot is a whole character.
+- A single-class character is saved exactly as before, so nothing had to be converted.
+- Anything without a class name belongs to the first class.
+- If an older copy of the app raises `level`, the extra levels count for the first class.
+- Saved characters that this version can't read are kept in the saved list (`unreadable`), not deleted.
 
-### What changes in the app
+### Where it is in the app
 
-1. `rules.js`: every "class level" lookup (features, tracks, resources, choices, cantrip scaling stays on total level) takes the level of that class; slots from the multiclass table.
-2. **Level Up**: a first step "Which class gains this level?": your classes, plus new classes you qualify for (with the reason if not). Then the same steps as now, for that class.
-3. **Spellcasting card**: one section per casting class (ability, DC, attack, spells), shared slots above.
-4. **Combat card**: Hit Dice by size; rests spend the right die.
-5. **Identity and header**: "Fighter 3 / Wizard 2".
-6. Tests: a multiclass suite with hand-worked examples from the SRD text (the ranger 4 / wizard 3 slot example, paladin 5 / cleric 5 Hit Dice, cleric 6 / paladin 4 Channel Divinity).
+1. `js/data/multiclass.js`: the prerequisites and proficiencies tables, `WASD.classesOf(raw)`, `WASD.gainLevel(raw, cls)`,
+   `WASD.whyNotClass(ch, cls)`, `WASD.slotsFor(classes)` and the features that don't add up.
+2. `js/rules.js`: every class rule uses the level in that class; proficiency bonus, cantrip dice and racial traits use the total.
+3. **Level Up**: a "Class" step (which class gains this level, what it brings, why a class isn't open yet). It comes first
+   for a character with several classes. With one class it appears after "Choose another class" on the Hit points
+   step, so an ordinary level up has no extra step.
+4. **Spellcasting card**: shared slots, then one section per class. **Combat card**: Hit Dice by size. **Features card**:
+   a table and a Fighting Style per class. **Identity and header**: "Fighter 3 / Wizard 2".
+5. Tests: the `multiclass` suite, with the SRD's own examples.
 
-Rough size: the biggest change since the start (every rule that reads `level`). Two to three working sessions, done in stages: data model and migration, then rules, then Level Up, then the cards.
+### How unclear rules were read
+
+- **Paladin and Ranger together:** their levels are added, then halved and rounded down, as the SRD sentence reads.
+  Some tables halve each class first, which is one lower when both levels are odd.
+- **Long rest:** the rules don't say which Hit Dice come back. The largest do first, since they heal the most.
+
+### Not built
+
+- New character makes a level 1 character with one class; further classes come through Level Up.
+- Changing the order of classes, or taking a level out of the middle (Level history goes back to a whole saved level).
 
 ## 2. Your own rules: content packs
 
@@ -107,11 +123,8 @@ More work, but friendlier for players who don't write JSON.
 
 ## Suggested order
 
-1. **6th-9th level spells** (needed by levels 11-20, and a pack's spells use the same shape).
+1. **6th-9th level spells**: done (needed by levels 11-20, and a pack's spells use the same shape).
 2. **Content packs** with subclasses and spells first (a pack page, import and validation, the subclass choice step).
    Then races, backgrounds and feats.
-3. **Multiclassing** (schema 3), designed so packs' subclasses work for any of a character's classes.
-
-Packs come before multiclassing because they don't change the saved character shape much (a subclass name and
-a list of pack ids), while multiclassing changes almost every rule; doing packs first means the
-multiclass work only has to be done once, with packs already in place.
+3. **Multiclassing**: done first after all (2026-12-08). Each class in `identity.classes` has its own `subclass`, so a
+   pack's subclass can belong to any of a character's classes.

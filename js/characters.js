@@ -84,7 +84,7 @@
       WASD.router.go('#/');
       const ch = WASD.character;
       WASD.announce(names.length === 1
-        ? `Imported ${names[0]}, a level ${ch.identity.level} ${ch.identity.raceLabel} ${ch.identity.className}. HP ${ch.combat.hp.current} of ${ch.combat.hp.max}.`
+        ? `Imported ${names[0]}, a level ${ch.identity.level} ${ch.identity.raceLabel} ${ch.identity.classLabel}. HP ${ch.combat.hp.current} of ${ch.combat.hp.max}.`
         : `Imported ${names.length} characters: ${names.join(', ')}. Now showing ${names[0]}.`);
     };
     reader.readAsText(file);
@@ -127,7 +127,7 @@
     WASD.switchCharacter(el.dataset.id);
     WASD.router.go('#/');
     const ch = WASD.character;
-    WASD.announce(`Now showing ${ch.identity.name}, ${ch.identity.raceLabel} ${ch.identity.className}, level ${ch.identity.level}.`);
+    WASD.announce(`Now showing ${ch.identity.name}, ${ch.identity.raceLabel} ${ch.identity.classLabel}, level ${ch.identity.level}.`);
   };
 
   WASD.actions['char-delete'] = async (el) => {

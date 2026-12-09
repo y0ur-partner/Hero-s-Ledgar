@@ -38,7 +38,9 @@
     try { WASD.rules.derive(raw); return true; } catch (e) { return false; }
   }
 
-  let roster = { active: null, characters: [] };
+  // unreadable: saved characters this version can't open (damaged, or from a newer version). They aren't
+  // listed, but they are saved again as they were, so opening the app never deletes one.
+  let roster = { active: null, characters: [], unreadable: [] };
   // Guided practice: a character kept in memory only. While it is set, it is the active
   // character, and nothing about it is saved (the saved roster stays exactly as it was).
   let practice = null;
@@ -48,10 +50,11 @@
   function load() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(ROSTER_KEY)); } catch (e) { saved = null; }
-    const out = { active: null, characters: [] };
+    const out = { active: null, characters: [], unreadable: [] };
     if (saved && Array.isArray(saved.characters)) {
-      saved.characters.forEach((c) => {
-        if (!c || typeof c.id !== 'string' || !usable(c.raw)) return;
+      saved.characters.concat(Array.isArray(saved.unreadable) ? saved.unreadable : []).forEach((c) => {
+        if (!c || typeof c.id !== 'string' || !c.raw) return;
+        if (!usable(c.raw)) { out.unreadable.push(c); return; }
         const history = (Array.isArray(c.history) ? c.history : []).filter((h) => h && usable(h.raw));
         out.characters.push({ id: c.id, raw: c.raw, history });
       });
@@ -152,7 +155,7 @@
         id: c.id,
         name: ch.identity.name,
         level: ch.identity.level,
-        label: `${ch.identity.raceLabel} ${ch.identity.className}, level ${ch.identity.level}`,
+        label: `${ch.identity.raceLabel} ${ch.identity.classLabel}, level ${ch.identity.level}`,
         active: c.id === roster.active,
         historyCount: c.history.length,
       };
@@ -232,6 +235,7 @@
       || !int(hp.max, 1, 9999) || !int(hp.current, 0, hp.max) || !int(hp.temp, 0, 9999)) {
       return 'This character file has missing or impossible numbers (level, ability scores or hit points).';
     }
+    if (WASD.checkClasses(id)) return `This character file has a class list that doesn’t work (${WASD.checkClasses(id)}).`;
     if (!usable(raw)) return 'This character file could not be read.';
     return '';
   }

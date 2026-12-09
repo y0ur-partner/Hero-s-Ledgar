@@ -57,6 +57,7 @@
       hp: { ...c.hp },
       deathSaves: { ...(c.deathSaves || { successes: 0, failures: 0 }) },
       hitDiceUsed: c.hitDiceUsed || 0,
+      hitDiceOther: c.hitDiceOther && { ...c.hitDiceOther },
     });
     if (undo.length > UNDO_LIMIT) undo.shift();
   }
@@ -199,6 +200,7 @@
       raw.combat.hp = { ...last.hp };
       raw.combat.deathSaves = { ...last.deathSaves };
       raw.combat.hitDiceUsed = last.hitDiceUsed;
+      if (last.hitDiceOther) raw.combat.hitDiceOther = { ...last.hitDiceOther }; else delete raw.combat.hitDiceOther;
       if (last.before) { raw.combat.active = last.before.active; raw.combat.exhaustion = last.before.exhaustion; } // the rage this damage ended
     });
     const hp = WASD.raw.combat.hp;
@@ -248,22 +250,33 @@
 
   // ---------- Rests ----------
 
-  WASD.actions['spend-hit-die'] = () => {
+  /** Change how many Hit Dice of one size are spent. Sizes other than the starting class's are kept apart. */
+  function setHitDice(raw, die, used) {
+    const c = raw.combat;
+    if (die === c.hitDie) c.hitDiceUsed = used;
+    else c.hitDiceOther = { ...(c.hitDiceOther || {}), [die]: used };
+  }
+
+  WASD.actions['spend-hit-die'] = (el) => {
     const ch = WASD.character;
     const c = ch.combat;
+    const several = c.hitDicePools.length > 1;
+    const die = Number(el.dataset.die) || c.hitDie;
+    const pool = c.hitDicePools.find((p) => p.die === die);
     if (c.hitDiceLeft <= 0) { WASD.announce('No hit dice left. A long rest gives some back.'); return; }
+    if (pool.left <= 0) { WASD.announce(`No d${die} hit dice left. You can still spend another size.`); return; }
     if (c.hp.current >= c.hp.max) { WASD.announce(`${ch.identity.name} is already at full HP. No hit die spent.`); return; }
     const con = ch.abilities.find((a) => a.key === 'con').mod;
-    const r = WASD.dice.roll(1, c.hitDie)[0];
+    const r = WASD.dice.roll(1, die)[0];
     const gain = Math.max(0, r + con); // a negative total heals nothing
     remember('spending a hit die');
     WASD.updateCharacter((raw) => {
-      raw.combat.hitDiceUsed = (raw.combat.hitDiceUsed || 0) + 1;
+      setHitDice(raw, die, pool.used + 1);
       if (raw.combat.hp.current === 0 && gain > 0) resetSaves(raw);
       raw.combat.hp.current = Math.min(raw.combat.hp.max, raw.combat.hp.current + gain);
     });
     const after = WASD.character.combat;
-    WASD.announce(`Hit die: rolled ${r}, ${signed(con)} Constitution, regain ${gain} HP. HP ${after.hp.current} of ${after.hp.max}. ${hitDice(after.hitDiceLeft)} left.`);
+    WASD.announce(`${several ? `d${die} hit die` : 'Hit die'}: rolled ${r}, ${signed(con)} Constitution, regain ${gain} HP. HP ${after.hp.current} of ${after.hp.max}. ${several ? `${after.hitDicePools.map((p) => `${p.left} d${p.die}`).join(' and ')} hit dice` : hitDice(after.hitDiceLeft)} left.`);
   };
 
   // Short rest: Warlock pact slots come back. Hit dice are spent with "Spend a hit die".
@@ -329,7 +342,7 @@
     let back = [];
     let ended = '';
     WASD.updateCharacter((raw) => {
-      if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.level).used = 0;
+      if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.key).used = 0;
       back = refillResources(raw, 'short');
       ended = WASD.powers.endAll(raw); // rage and other 1-minute powers are over
     });
@@ -358,12 +371,19 @@
       const c = raw.combat;
       c.hp.current = c.hp.max;
       c.hp.temp = 0;
-      c.hitDiceUsed = Math.max(0, (c.hitDiceUsed || 0) - regain);
+      // Half of all your Hit Dice come back, of any size: the largest first, which heal the most.
+      let back = regain;
+      ch.combat.hitDicePools.slice().sort((a, b) => b.die - a.die).forEach((p) => {
+        const n = Math.min(back, p.used);
+        back -= n;
+        setHitDice(raw, p.die, p.used - n);
+      });
       resetSaves(raw);
       WASD.powers.endAll(raw);
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
       refillResources(raw, 'long');
       if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; delete s.extra; });
+      if (raw.spellcasting && raw.spellcasting.pact) raw.spellcasting.pact.used = 0;
     });
     const c = WASD.character.combat;
     WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${WASD.raw.spellcasting ? ' Spell slots restored.' : ''}`);
@@ -626,11 +646,13 @@
       const activeHtml = c.active.length ? `
         <div class="callout active-powers"><ul class="plain-list">${c.active.map((x) => `<li><strong>${esc(x.name)}:</strong> ${esc(x.text)}</li>`).join('')}</ul></div>` : '';
 
+      const several = c.hitDicePools.length > 1; // one button per die size
+      const dieButtons = c.hitDicePools.map((p, i) => `
+          <button type="button" class="btn btn--small" id="spend-hit-die${i ? `-${p.die}` : ''}" data-action="spend-hit-die" data-die="${p.die}" aria-describedby="rest-hint"${p.left ? '' : ' aria-disabled="true"'}>Spend a ${several ? `d${p.die} ` : ''}hit die</button>`).join('');
       const rests = `
         <${h}>Rest</${h}>
-        <p>Hit dice: <strong>${c.hitDiceLeft} of ${level}</strong> left (d${c.hitDie})</p>
-        <div class="button-row">
-          <button type="button" class="btn btn--small" id="spend-hit-die" data-action="spend-hit-die" aria-describedby="rest-hint"${c.hitDiceLeft ? '' : ' aria-disabled="true"'}>Spend a hit die</button>
+        <p>Hit dice: ${several ? c.hitDicePools.map((p) => `<strong>${p.left} of ${p.max}</strong> d${p.die}`).join(', ') + ' left' : `<strong>${c.hitDiceLeft} of ${level}</strong> left (d${c.hitDie})`}</p>
+        <div class="button-row">${dieButtons}
           <button type="button" class="btn btn--small" id="short-rest" data-action="short-rest" aria-describedby="rest-hint">Short rest</button>
           <button type="button" class="btn btn--small" id="long-rest" data-action="long-rest" aria-describedby="rest-hint">Long rest</button>
         </div>

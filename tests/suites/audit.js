@@ -198,6 +198,16 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       // Powers: a raging Barbarian, a Paladin's smite dialog, a Wizard's Arcane Recovery, Indomitable under the last roll
       const barb = mk('Barbarian'); barb.identity.level = 11; barb.identity.subclass = 'Path of the Berserker'; barb.combat.active = { rage: true, frenzy: true, reckless: true };
       WASD.addCharacter(barb); location.hash = '#/card/combat'; await tick(150); await audit(S('combat-raging'));
+      // Several classes: the Class step of Level Up (choices, a dragon, reasons, error) and the cards that list classes
+      const both = mk('Cleric'); both.abilityScores = { str: 10, dex: 12, con: 14, int: 14, wis: 16, cha: 14 };
+      both.spellcasting.spells = [{ name: 'Sacred Flame', level: 0 }, { name: 'Detect Magic', level: 1 }];
+      ['Cleric', 'Wizard', 'Wizard', 'Warlock', 'Warlock'].forEach((c) => WASD.gainLevel(both, c));
+      both.spellcasting.spells.push({ name: 'Detect Magic', level: 1, prepared: true, cls: 'Wizard' }, { name: 'Eldritch Blast', level: 0, cls: 'Warlock' });
+      both.combat.hitDiceOther = { 6: 2 };
+      WASD.addCharacter(both);
+      for (const c of ['spellcasting', 'combat', 'features', 'identity']) { location.hash = `#/card/${c}`; await tick(150); await audit(S(`multiclass-${c}`)); }
+      await click('#level-up-btn'); await click('#wizard-next'); await audit(S('levelup-class-error'));
+      await click('#level-class-sorcerer'); await audit(S('levelup-class-dragon')); await click('#wizard-cancel');
       const pal = mk('Paladin'); pal.identity.level = 5; pal.identity.subclass = 'Oath of Devotion'; pal.combat.hp.current = 1; WASD.addCharacter(pal); await tick(150); await audit(S('combat-paladin-powers'));
       await click('#power-divinesmite'); await audit(S('smite-dialog')); await click('#wizard-cancel');
       await click('#power-layself'); await audit(S('lay-on-hands-dialog')); await click('#wizard-cancel');

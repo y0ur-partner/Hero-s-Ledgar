@@ -51,6 +51,7 @@ WASD.classData = {
     hitDie: 12,
     saves: ['str', 'con'],
     skillChoice: { count: 2, from: ['Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'] },
+    unarmoredDefense: true, // can't be gained from a second class
     weaponProf: ['simple', 'martial'], // SRD 5.1 class proficiencies: categories or weapon ids (js/data/equipment.js)
     armorProf: ['light', 'medium', 'shield'],
     blurb: 'A fierce warrior who fights in a rage. Huge hit points, tough without armor.',
@@ -336,6 +337,7 @@ WASD.classData = {
       'Unarmored Movement': [null, '+10 ft', '+10 ft', '+10 ft', '+10 ft', '+15 ft', '+15 ft', '+15 ft', '+15 ft', '+20 ft'],
     },
     speedBonus: { values: [0, 10, 10, 10, 10, 15, 15, 15, 15, 20], needs: 'noArmor', name: 'Unarmored Movement' }, // no armor and no shield
+    unarmoredDefense: true, // can't be gained from a second class
     unarmoredNoShield: true, // Unarmored Defense and Unarmored Movement only work without a shield
     features: {
       1: [
@@ -703,6 +705,12 @@ WASD.featuresAt = function (className, level, subclassName) {
     ? (c.subclass.features[level] || []).map((x) => ({ ...x, source: `${c.subclass.name} ${level}` }))
     : [];
   return own.concat(sub);
+};
+
+/** Put the chosen dragon (an id from the Dragonborn ancestry table) in the Draconic Bloodline's Dragon Ancestor feature. */
+WASD.nameDragon = function (features, dragonId) {
+  const d = WASD.raceData.Dragonborn.ancestry.find((a) => a.id === dragonId);
+  return features.map((x) => (d && x.name === 'Dragon Ancestor' ? { ...x, summary: `${d.name} dragon: ${d.type} damage. ${x.summary}` } : x));
 };
 
 /*

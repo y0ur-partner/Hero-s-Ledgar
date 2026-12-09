@@ -2,7 +2,7 @@
  * wizard.js: one step-by-step dialog, shared by Level Up and the guided build.
  *
  *   WASD.wizard.open({
- *     title: 'Level Up',                 // small label above the step heading
+ *     title: 'Level Up',                 // small label above the step heading (text, or state => text)
  *     finishLabel: 'Confirm level up',   // text of the button on the last step
  *     opener: buttonEl,                  // focus returns here when the wizard closes
  *     initial: { ... },                  // starting values for state.fields
@@ -10,7 +10,8 @@
  *       title: 'Hit points',
  *       render(state) -> HTML string,
  *       validate(state) -> null | { message, field }   // field = id to focus
- *       actions: { name(state, el) },     // <button data-wiz-action="name">
+ *       actions: { name(state, el) },     // <button data-wiz-action="name">; if it makes a `when` step
+ *                                         // appear before this one, that step is shown
  *       rerenderOnChange: true,           // redraw after a radio/select changes
  *       when(state) -> boolean,            // optional: show this step only when true
  *     }, ...],
@@ -80,11 +81,17 @@
     }
   }
 
+  /** The title and "Step 2 of 4: ...". Choices can change both (another class has other steps). */
+  function labels() {
+    const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    set(kicker, typeof cfg.title === 'function' ? cfg.title(state) : cfg.title);
+    set(heading, `Step ${index + 1} of ${visible().length}: ${step().title}`);
+  }
+
   /** Draw the current step. focusHeading: true when arriving at a new step. */
   function render(focusHeading) {
     const total = visible().length;
-    kicker.textContent = cfg.title;
-    heading.textContent = `Step ${index + 1} of ${total}: ${step().title}`;
+    labels();
     body.innerHTML = step().render(state);
     showError(null);
     backBtn.hidden = index === 0;
@@ -98,6 +105,7 @@
    * moves to Next, the logical next action, so focus never falls out of the dialog.
    */
   function redraw(focusId) {
+    labels();
     body.innerHTML = step().render(state);
     const el = focusId && document.getElementById(focusId);
     if (el) el.focus();
@@ -121,9 +129,11 @@
     if (!btn || btn.getAttribute('aria-disabled') === 'true') return;
     const fn = step().actions && step().actions[btn.dataset.wizAction];
     if (!fn) return;
+    const was = step();
     const message = fn(state, btn);
     showError(null);
-    redraw(btn.id);
+    if (step() !== was) render(true); // the action added a step here: go to it
+    else redraw(btn.id);
     if (message) say(message);
   });
 

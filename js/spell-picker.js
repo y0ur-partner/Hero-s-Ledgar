@@ -9,6 +9,7 @@
  *              (ability modifier + level, or + half level for Paladins)
  *   spellbook  Wizard: 6 spells in the spellbook at 1st level, 2 more each level,
  *              and prepare some of them (Intelligence modifier + level)
+ * With several classes, each class picks its own spells, as if it were the only one (`cls` below).
  * Cantrips are picked separately. Domain and oath spells are always prepared and
  * never count. Spells come from js/data/spells.js (SRD text, levels 0 to 5).
  *
@@ -116,13 +117,15 @@
 
   /**
    * What a character can pick, from a sheet (rules.derive) and the dialog's purpose:
-   *   mode 'create' | 'levelup' | 'manage'; spellbookBefore = spells already in a Wizard's book.
+   *   mode 'create' | 'levelup' | 'manage'; spellbookBefore = spells already in a Wizard's book;
+   *   cls = the class to pick for (left out: the first class that casts).
    * -> { kind, cantripMax, spellMax, preparedMax, maxSpellLevel, always } or null for non-casters.
    */
-  function rulesFor(ch, mode, spellbookBefore) {
-    const sc = ch && ch.spellcasting;
-    const c = ch && WASD.classData[ch.identity.className];
-    if (!sc || !sc.classCasts || !c || !c.casting) return null;
+  function rulesFor(ch, mode, spellbookBefore, cls) {
+    const all = (ch && ch.spellcasting && ch.spellcasting.classes) || [];
+    const sc = cls ? all.find((x) => x.name === cls) : all[0];
+    if (!sc) return null;
+    const c = WASD.classData[sc.name];
     const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
     let spellMax;
     if (kind === 'known') spellMax = sc.spellsKnown - (sc.countedGranted || 0); // Magical Secrets use some up
@@ -130,18 +133,19 @@
     else spellMax = mode === 'create' ? 6 : mode === 'levelup' ? (spellbookBefore || 0) + 2 : Infinity;
     return {
       kind,
-      className: ch.identity.className,
+      className: sc.name,
       cantripMax: sc.cantripsKnown || 0,
       spellMax,
+      several: ch.identity.classes.length > 1,
       preparedMax: sc.preparedMax,
       maxSpellLevel: sc.maxSpellLevel,
-      always: sc.spells.filter((x) => x.always).map((x) => x.name),
+      always: ch.spellcasting.spells.filter((x) => x.always && (!x.cls || x.cls === sc.name)).map((x) => x.name),
     };
   }
 
-  /** The current picks of a sheet, as dialog fields. */
-  function currentPicks(ch) {
-    const own = ((ch.spellcasting || {}).spells || []).filter((x) => !x.always);
+  /** The current picks of a sheet, as dialog fields: one class's (cls), or everything. */
+  function currentPicks(ch, cls) {
+    const own = ((ch.spellcasting || {}).spells || []).filter((x) => !x.always && (!cls || x.cls === cls));
     return {
       pickCantrips: own.filter((x) => x.level === 0).map((x) => x.name),
       pickSpells: own.filter((x) => x.level > 0).map((x) => x.name),
@@ -180,8 +184,8 @@
           const r = getRules(st);
           const label = { known: `Choose ${r.spellMax} spells you know`, prepared: `Prepare up to ${r.spellMax} spells`, spellbook: r.spellMax === Infinity ? 'Spells in your spellbook' : `Choose ${r.spellMax} spells for your spellbook` }[r.kind];
           const hint = {
-            known: `Up to ${LEVEL_NAME[r.maxSpellLevel]}, the highest slot you have`,
-            prepared: `Change them after a long rest. ${alwaysNote(r)}`.trim(),
+            known: `Up to ${LEVEL_NAME[r.maxSpellLevel]}, the highest ${r.several ? `your ${r.className.toLowerCase()} level allows` : 'slot you have'}`,
+            prepared: `${r.several ? `Up to ${LEVEL_NAME[r.maxSpellLevel]}, the highest your ${r.className.toLowerCase()} level allows. ` : ''}Change them after a long rest. ${alwaysNote(r)}`.trim(),
             spellbook: r.spellMax === Infinity ? 'Add spells you have copied into your book' : 'You prepare some of them on the next step',
           }[r.kind];
           return picker(st, { key: 'pickSpells', legend: label, list: listFor(r.className, 1, r.maxSpellLevel, r.always), max: r.spellMax, hint });
@@ -205,15 +209,24 @@
 
   /**
    * Save picks into a raw character: its spell list becomes the cantrips and spells picked.
-   * Wizards also keep which spellbook spells are prepared.
+   * Wizards also keep which spellbook spells are prepared. With several classes, pass the class:
+   * only its spells are replaced, and the new ones are marked with it.
    */
-  function apply(raw, fields, kind, abilityKey) {
+  function apply(raw, fields, kind, abilityKey, cls) {
     const cantrips = (fields.pickCantrips || []).map((name) => ({ name, level: 0 }));
     const prepared = fields.pickPrepared || [];
     const spells = (fields.pickSpells || []).map((name) => ({
       name, level: levelOf(name), ...(kind === 'spellbook' ? { prepared: prepared.includes(name) } : {}),
     }));
-    raw.spellcasting = { ability: abilityKey, slots: [], ...(raw.spellcasting || {}), spells: cantrips.concat(spells) };
+    const sc = { ability: abilityKey, slots: [], ...(raw.spellcasting || {}) };
+    const classes = WASD.classesOf(raw);
+    const mine = cantrips.concat(spells);
+    if (classes.length > 1) {
+      const name = cls || classes[0].name;
+      const others = (sc.spells || []).filter((x) => (x.cls || classes[0].name) !== name);
+      sc.spells = others.concat(mine.map((x) => ({ ...x, cls: name })));
+    } else sc.spells = mine;
+    raw.spellcasting = sc;
   }
 
   /** Suggested level 1 picks for a class (js/data/classes.js), trimmed to what the rules allow. */

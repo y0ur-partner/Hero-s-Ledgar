@@ -166,7 +166,7 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
     location.hash = '#/'; await tick(120);
     // level up Mira 1 -> 2: hit die d6, avg 4 + 2
     click('#level-up-btn'); await tick(100);
-    ok(/d6 hit die/.test(body()) && /4 \+2 Constitution = 6 HP/.test(body()), 'wizard level up uses d6: ' + (body().match(/Take the average.*?HP/) || [''])[0]);
+    ok(/d6 hit die/.test(body()) && /4 \(3\.5 rounded up\) \+2 Constitution = 6 HP/.test(body()), 'wizard level up uses d6: ' + (body().match(/Take the average.*?HP/) || [''])[0]);
     click('#wizard-cancel'); await tick(100);
 
     // Characters page: switch back to Kira

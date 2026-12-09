@@ -57,9 +57,9 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-11-30 (branch): languages and tools, the Acolyte background, the Grappler feat (optional feats rule), Inspiration, optional carrying weight and encumbrance |
 | ✅ | 2026-12-08: merged into `main`; conditions, exhaustion, heavy load and untrained armor applied to d20 rolls; once-per-rest spells tracked; Primal Champion hit points |
 | ✅ | 2026-12-08: class powers as buttons (`js/powers.js`: Rage, Divine Smite, ki, Metamagic, Flexible Casting, Arcane and Natural Recovery...), Brutal Critical and Savage Attacks dice, Compact mode |
-| ⬜ | Next: content packs (subclasses and spells first), then multiclassing |
+| ✅ | 2026-12-08: **multiclassing** (`js/data/multiclass.js`): Level Up "Class" step with prerequisites, limited proficiencies, shared spell slots and pact slots, spells per class, Hit Dice by size, class powers by class level. Single-class saves unchanged |
+| ⬜ | Next: content packs (subclasses and spells first) |
 | ⬜ | Not started: Book of Ancient Secrets rituals as spells |
-| ⬜ | Not started: **multiclassing** (2014 rules: ability prerequisites, limited proficiencies, multiclass spell slot table, per-class features and hit dice). Needs the class level kept per class, so a schema change |
 | ⬜ | Not started: adventuring gear list, ammunition counting |
 | ⬜ | Not started: replacing a known spell on level up |
 | ⬜ | Powers still left to the player: Twinned Spell's cost (use Spend), Elemental Affinity, Empowered Evocation, Overchannel, Potent Cantrip, Disciple of Life, Blessed Healer, Foe Slayer, Halfling Lucky, Danger Sense, halving damage while raging, Wild Shape beast stats |

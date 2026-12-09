@@ -103,23 +103,16 @@
   /** What the chosen weapon or armor does, in words, and whether this character is proficient. */
   function itemFacts(kind, id) {
     const ch = WASD.character;
-    const cls = WASD.classData[ch.identity.className] || {};
+    const { weaponProfs, armorProfs } = ch.equipment; // null: unknown class, everything counts
     if (kind === 'weapon') {
       const w = WASD.weaponData(id);
       if (!w) return '';
-      const profs = [...(cls.weaponProf || [])];
-      const race = WASD.raceData[ch.identity.race];
-      if (race && race.weaponProf) profs.push(...race.weaponProf);
-      const sub = race && race.subraces.find((x) => x.name === ch.identity.subrace);
-      if (sub && sub.weaponProf) profs.push(...sub.weaponProf);
-      const prof = !cls.weaponProf || profs.includes(w.cat) || profs.includes(w.id);
+      const prof = !weaponProfs || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
       return `${w.dice} ${w.type}. ${w.cat === 'simple' ? 'Simple' : 'Martial'} ${w.kind} weapon.${w.props.length ? ` ${WASD.weaponPropsText(w)}.` : ''}${w.special ? ` ${w.special}` : ''} ${prof ? `${ch.identity.name} is proficient.` : `${ch.identity.name} is not proficient (no proficiency bonus to hit).`}`;
     }
     const a = WASD.armorData(id);
     if (!a) return '';
-    const sub = WASD.classData[ch.identity.className] && WASD.classData[ch.identity.className].subclass;
-    const profs = [...(cls.armorProf || []), ...(sub && sub.name === ch.identity.subclass && sub.armorProf ? sub.armorProf : [])];
-    const prof = !cls.armorProf || profs.includes(a.cat);
+    const prof = !armorProfs || armorProfs.includes(a.cat);
     const ac = a.cat === 'shield' ? '+2 AC while you hold it' : a.cat === 'heavy' ? `AC ${a.base}` : a.maxDex === 2 ? `AC ${a.base} + Dex modifier (max 2)` : `AC ${a.base} + Dex modifier`;
     return `${ac}.${a.str ? ` Needs Strength ${a.str}, or your speed drops by 10 feet.` : ''}${a.stealth ? ' Disadvantage on Stealth checks.' : ''} ${prof ? `${ch.identity.name} is proficient.` : `${ch.identity.name} is not proficient: disadvantage on Strength and Dexterity rolls, and no spellcasting while wearing it.`}`;
   }

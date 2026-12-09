@@ -1,5 +1,5 @@
 // Monkey test: random keyboard-user actions, invariants checked after every step.
-// ?seed=N&steps=M
+// ?seed=N&steps=M   &finish=1 pushes dialogs to their last step   &multi=1 plays characters with several classes
 const out = [];
 const errors = [];
 window.addEventListener('error', (e) => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
@@ -22,8 +22,22 @@ function candidates() {
     && !['export-character', 'char-export', 'export-all'].includes(el.dataset.action || el.id) && el.type !== 'file');
 }
 
+/** A random character with two or three classes, damaged and with some slots to spend, for ?multi=1. */
+function addMix() {
+  const names = Object.keys(WASD.classData);
+  const f = { charName: 'Mix', className: pick(names), race: 'Human' };
+  Object.keys(WASD.classData[f.className].suggested).forEach((k) => { f['score-' + k] = '14'; });
+  const raw = WASD.newCharacter.build(f);
+  const mine = [f.className, pick(names.filter((n) => n !== f.className)), pick(names)];
+  mine.slice(1).forEach((c) => WASD.gainLevel(raw, c));
+  for (let i = Math.floor(rand() * 12); i > 0; i--) WASD.gainLevel(raw, pick(mine));
+  raw.combat.hp = { max: 40, current: 20, temp: 0 };
+  WASD.addCharacter(raw);
+  return WASD.character.identity.classLabel;
+}
+
 const log = [];
-const seen = { maxLevel: 0, names: new Set(), classes: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
+const seen = { maxLevel: 0, names: new Set(), classes: new Set(), multi: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
 document.addEventListener('wasd:character-replaced', () => { seen.resets++; });
 const failures = {};
 function fail(kind, detail) {
@@ -51,6 +65,12 @@ function checkInvariants(lastEl) {
   if (Object.values(r.equipment.coins).some((v) => v < 0)) fail('coins-negative', JSON.stringify(r.equipment.coins));
   if (r.equipment.items.some((i) => i.qty < 0)) fail('qty-negative', '');
   if (!(r.identity.level >= 1 && r.identity.level <= 20)) fail('level-range', r.identity.level);
+  if (r.identity.classes) {
+    seen.multi.add(WASD.character.identity.classLabel);
+    const sum = r.identity.classes.reduce((n, c) => n + c.level, 0);
+    if (r.identity.classes.length < 2 || sum !== r.identity.level || r.identity.classes[0].name !== r.identity.className || WASD.checkClasses(r.identity)) fail('class-list', JSON.stringify(r.identity.classes) + ' level ' + r.identity.level);
+    if (WASD.character.combat.hitDicePools.reduce((n, p) => n + p.max, 0) !== r.identity.level) fail('hit-dice-pools', WASD.character.combat.hitDice);
+  }
   if (r.equipment.items.filter((i) => i.armor && i.equipped).length > 1) fail('two-armors', '');
   const used = r.combat.hitDiceUsed || 0;
   if (!(used >= 0 && used <= r.identity.level)) fail('hit-dice-range', used + ' used at level ' + r.identity.level);
@@ -58,7 +78,10 @@ function checkInvariants(lastEl) {
   if (!(ds.successes >= 0 && ds.successes <= 3 && ds.failures >= 0 && ds.failures <= 3)) fail('death-saves-range', JSON.stringify(ds));
   if (hp.current > 0 && (ds.successes || ds.failures)) fail('death-saves-above-0-hp', JSON.stringify(ds) + ' at HP ' + hp.current);
   if (!((r.combat.exhaustion || 0) >= 0 && (r.combat.exhaustion || 0) <= 6)) fail('exhaustion-range', r.combat.exhaustion);
-  if (r.spellcasting && (r.spellcasting.slots || []).some((s) => s.used < 0 || s.used > s.total)) fail('slots-range', JSON.stringify(r.spellcasting.slots));
+  // Slots used, against the total on the sheet (from the class tables; the saved `total` isn't read for casters).
+  const slotMax = (key) => (((WASD.character.spellcasting || {}).slots || []).find((s) => s.key === key) || { total: 0 }).total;
+  if (r.spellcasting && (r.spellcasting.slots || []).some((s) => s.used < 0 || s.used > slotMax(s.level))) fail('slots-range', JSON.stringify(r.spellcasting.slots) + ' ' + WASD.character.identity.classLabel);
+  if (r.spellcasting && r.spellcasting.pact && !(r.spellcasting.pact.used >= 0 && r.spellcasting.pact.used <= slotMax('pact'))) fail('pact-range', JSON.stringify(r.spellcasting.pact));
   if (JSON.stringify(WASD.character) !== JSON.stringify(WASD.rules.derive(r))) fail('stale-sheet', 'WASD.character differs from derive(raw)');
   try {
     const roster = JSON.parse(localStorage.getItem('wasd.roster.v1'));
@@ -106,6 +129,10 @@ function checkPage(lastEl) {
         log.push(step + ': add Kira');
         WASD.resetCharacter(); await tick(25); checkInvariants(null); continue;
       }
+      if (params.get('multi') && !dlg && WASD.hasCharacter() && !WASD.inPractice() && roll < (WASD.raw.identity.classes ? 0.01 : 0.3)) {
+        document.getElementById('level-up-btn').focus(); // the cards are about to be replaced from outside
+        log.push(step + ': add ' + addMix()); await tick(25); checkInvariants(null); continue;
+      }
       if (dlg && dlg.id === 'wizard-dialog' && params.get('finish') && roll < 0.35) {
         // "finish" mode: push wizards forward so level-ups and new characters actually happen
         el = document.getElementById('wizard-next'); el.focus();
@@ -152,7 +179,7 @@ function checkPage(lastEl) {
       checkInvariants(el);
     }
   } catch (e) { out.push('EXCEPTION ' + e.stack); }
-  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
+  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | multiclass ${seen.multi.size} | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
   const kinds = Object.keys(failures);
   out.push(kinds.length ? `INFO ${kinds.length} kinds of failure:` : 'PASS no rule broken in any step');
   kinds.forEach((k) => out.push(`FAIL ${k} (x${failures[k].count}): ${failures[k].detail}\n   leading steps:\n     ${failures[k].steps.join('\n     ')}`));
