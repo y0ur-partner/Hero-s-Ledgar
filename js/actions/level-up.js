@@ -4,13 +4,15 @@
  *
  *   0. Class           which class gains this level. Only for a character with several classes, or after
  *                      "Choose another class" on the Hit points step (multiclassing, js/data/multiclass.js)
+ *   0. Subclass        only at the class's subclass level, and only when a content pack (js/packs.js) has
+ *                      others than the SRD's one. "Choose another class" is then on this step
  *   1. Hit points      take the average, roll the hit die in the app, or type a real-dice roll
  *   2. Ability Score Improvement   only at the class's ASI levels (e.g. 4 and 8): +2 to one
  *                      ability or +1 to two, never above 20
  *   3. Proficiency     proficiency bonus and EVERY number that changes because of the new level
  *                      (and the ASI choice), including class table values such as Rages
  *   4. New features    from js/data/classes.js (class + subclass). The SRD has one subclass per
- *                      class, so it is taken automatically at its level. Missing data is shown
+ *                      class, so without packs it is taken automatically at its level. Missing data is shown
  *                      as missing, never invented.
  *   5. Class choices   only when the level adds picks (invocations, Expertise, Metamagic...),
  *                      see js/class-choices.js. It comes before the spell steps.
@@ -109,23 +111,29 @@
     // Extra hit points every level: Hill Dwarf (Dwarven Toughness), Draconic Bloodline (Draconic Resilience).
     const raceHp = (WASD.raceInfo(raw.identity.race, { subrace: raw.identity.subrace }) || {}).hpPerLevel || 0;
 
-    /** Everything that depends on which class gains the level (f.levelClass). */
+    /** Everything that depends on which class gains the level (f.levelClass) and the subclass picked (f.subclassPick). */
     const plans = {};
-    function makePlan(cls) {
+    function makePlan(cls, pick) {
       const had = mine.find((c) => c.name === cls);
       const info = WASD.classData[cls];
       const classLevel = (had ? had.level : 0) + 1;
-      const sub = info && info.subclass;
       const oldSub = had ? had.subclass : '';
-      // The SRD has one subclass per class, taken automatically at the class's subclass level.
-      const gainsSubclass = !!sub && classLevel === sub.level && oldSub !== sub.name;
-      const subName = gainsSubclass ? sub.name : oldSub;
+      // At the class's subclass level: the SRD's one is taken automatically, unless a content pack has more.
+      const options = info && info.subclass && classLevel === info.subclass.level && !WASD.subclassOf(cls, oldSub) ? WASD.subclassesFor(cls) : [];
+      const picksSub = options.length > 1;
+      const gained = picksSub ? options.find((s) => s.name === pick) : options[0];
+      const gainsSubclass = !!gained;
+      const subName = options.length ? (gained || { name: '' }).name : oldSub;
+      const sub = gained || WASD.subclassOf(cls, oldSub);
       const die = cls === firstClass ? raw.combat.hitDie : info.hitDie;
       const all = WASD.featuresAt(cls, classLevel, subName); // null = no data for this level
       const { features, notes } = all ? WASD.overlaps(before, cls, all) : { features: null, notes: [] };
-      const subHp = sub && sub.hpPerLevel && subName === sub.name ? sub.hpPerLevel : 0;
+      const subHp = (sub && sub.hpPerLevel) || 0;
+      if (had && had.missing && !options.length) notes.push(`${oldSub} isn’t in a content pack that is on, so its features for this level aren’t shown. They appear when you turn the pack on or import it.`);
       return {
-        cls, info, classLevel, isNew: !had, sub, gainsSubclass, die, average: die / 2 + 1,
+        cls, info, classLevel, isNew: !had, sub, gainsSubclass, picksSub, subTitle: options.length ? options[0].title : '',
+        takes: options.length ? subName || null : undefined, // what WASD.gainLevel gets
+        die, average: die / 2 + 1,
         asiHere: !!info && classLevel <= WASD.CLASS_MAX_LEVEL && (info.asi || []).includes(classLevel),
         features, notes,
         toughness: raceHp + subHp,
@@ -133,8 +141,8 @@
         castBefore: ((before.spellcasting || {}).classes || []).find((c) => c.name === cls) || null,
       };
     }
-    const planFor = (cls) => { plans[cls] = plans[cls] || makePlan(cls); return plans[cls]; };
-    const plan = (f) => planFor(f.levelClass || firstClass);
+    const planFor = (cls, pick) => { const key = `${cls}/${pick || ''}`; plans[key] = plans[key] || makePlan(cls, pick); return plans[key]; };
+    const plan = (f) => planFor(f.levelClass || firstClass, f.subclassPick);
     const newFeatures = (f) => { const p = plan(f); return p.features && (p.isNew ? WASD.nameDragon(p.features, f.dragonAncestor) : p.features); };
 
     const ABIL = WASD.rules.ABILITIES;
@@ -158,7 +166,7 @@
     /** The character as it will be after leveling up with these choices. */
     function nextRaw(f) {
       const r = clone(raw);
-      WASD.gainLevel(r, plan(f).cls);
+      WASD.gainLevel(r, plan(f).cls, plan(f).takes);
       const bonus = asiBonus(f);
       Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
       WASD.choiceUI.applyAll(r, f); // class choices picked in this dialog
@@ -229,7 +237,7 @@
 
     /** The dialog's answers for a class: its spells and choices as they are now, everything else open. */
     const freshFields = (cls) => ({
-      hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '',
+      hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '', subclassPick: '',
       ...P.currentPicks(before, cls), ...WASD.choiceUI.initialFields(before),
     });
     const classId = (cls) => `level-class-${cls.toLowerCase()}`;
@@ -237,7 +245,7 @@
     function classRadio(cls, f) {
       const p = planFor(cls);
       const gives = p.isNew ? WASD.multiclassGives(cls) : [];
-      const news = [...(p.features || []).map((x) => x.name), ...(p.asiHere ? ['Ability Score Improvement'] : [])];
+      const news = [...(p.features || []).map((x) => x.name), ...(p.picksSub ? [`${p.subTitle} (your choice)`] : []), ...(p.asiHere ? ['Ability Score Improvement'] : [])];
       const desc = [`d${p.die} hit die.`, news.length ? `New: ${news.join(', ')}.` : 'No new features.', gives.length ? `Proficiencies: ${gives.join(', ')}.` : ''].filter(Boolean).join(' ');
       return `
         <div class="choice">
@@ -245,7 +253,14 @@
           <label for="${classId(cls)}"><strong>${WASD.esc(cls)}${p.isNew ? ' 1' : ` ${p.classLevel - 1} → ${p.classLevel}`}</strong>${p.isNew ? ' (new class)' : ''}<span class="choice__desc">${WASD.esc(desc)}</span></label>
         </div>`;
     }
-    const needsDragon = (f) => { const p = plan(f); return !!f.levelClass && p.isNew && !!(p.info.start || {}).dragonAncestor; };
+    // A new Sorcerer picks a dragon: on the Class step, or on the Subclass step when there is a choice.
+    const F = WASD.packForms;
+    const needsDragon = (f) => { const p = plan(f); return !!f.levelClass && p.isNew && !p.picksSub && F.wantsDragon(p.cls, p.sub && p.sub.name); };
+    /** "This level goes to Bard. Choose another class": on the first step of a character with one class. */
+    const otherClass = (f) => (several || f.chooseClass ? '' : `
+            <div class="button-row level-class"><span>This level goes to <strong>${WASD.esc(plan(f).cls)}</strong>.</span>
+              <button type="button" class="btn btn--small" id="other-class" data-wiz-action="otherClass">Choose another class</button></div>`);
+    const openClassStep = (state) => { state.fields.chooseClass = true; }; // the Class step appears before this one
 
     const steps = [
       {
@@ -257,12 +272,7 @@
           const others = Object.keys(WASD.classData).filter((c) => !mine.some((m) => m.name === c));
           const open = stop ? [] : others.filter((c) => !WASD.whyNotClass(before, c));
           const closed = stop ? [] : others.filter((c) => !open.includes(c));
-          const dragon = needsDragon(f) ? `
-            <div class="field">
-              <label for="dragonAncestor">Dragon ancestor (Draconic Bloodline)</label>
-              <select class="input" id="dragonAncestor" name="dragonAncestor"><option value="">Choose</option>${WASD.raceData.Dragonborn.ancestry
-                .map((a) => `<option value="${a.id}"${f.dragonAncestor === a.id ? ' selected' : ''}>${WASD.esc(`${a.name}: ${a.type}`)}</option>`).join('')}</select>
-            </div>` : '';
+          const dragon = needsDragon(f) ? F.dragonField(f) : '';
           return `
             <p>Each level goes to one class. A level in another class (multiclassing) gives that class’s features, but your own class doesn’t go up.</p>
             <fieldset class="choices">
@@ -287,13 +297,26 @@
         },
       },
       {
+        title: 'Subclass',
+        when: ({ fields: f }) => !!f.levelClass && plan(f).picksSub,
+        rerenderOnChange: true,
+        render: ({ fields: f }) => `${otherClass(f)}
+            <p>At ${WASD.esc(plan(f).cls)} level ${plan(f).classLevel} you choose a subclass.</p>
+            ${F.subclassChoices(plan(f).cls, f.subclassPick, 'subclassPick')}
+            ${F.wantsDragon(plan(f).cls, f.subclassPick) ? F.dragonField(f) : ''}`,
+        actions: { otherClass: openClassStep },
+        validate({ fields: f }) {
+          if (!plan(f).gainsSubclass) return { message: 'Choose a subclass.', field: F.firstChoice(plan(f).cls, 'subclassPick') };
+          if (F.wantsDragon(plan(f).cls, f.subclassPick) && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
+          return null;
+        },
+      },
+      {
         title: 'Hit points',
         rerenderOnChange: true,
         render({ fields: f }) {
           const { cls, die, average, conText, toughness } = plan(f);
-          const other = several || f.chooseClass ? '' : `
-            <div class="button-row level-class"><span>This level goes to <strong>${WASD.esc(cls)}</strong>.</span>
-              <button type="button" class="btn btn--small" id="other-class" data-wiz-action="otherClass">Choose another class</button></div>`;
+          const other = plan(f).picksSub ? '' : otherClass(f);
           let extra = '';
           if (f.hpMethod === 'roll') {
             extra = f.hpRolled
@@ -323,7 +346,7 @@
             ${f.hpMethod === 'manual' ? '' : preview}`;
         },
         actions: {
-          otherClass(state) { state.fields.chooseClass = true; }, // the Class step appears before this one
+          otherClass: openClassStep,
           roll(state) {
             state.fields.hpRolled = String(WASD.dice.roll(1, plan(state.fields).die)[0]);
             const g = total(state.fields);
@@ -426,13 +449,15 @@
       {
         title: 'New features',
         render({ fields: f }) {
-          const { cls, classLevel, sub, gainsSubclass, asiHere, notes, isNew } = plan(f);
+          const { cls, classLevel, sub, gainsSubclass, picksSub, asiHere, notes, isNew } = plan(f);
           const list = newFeatures(f);
           if (!list) {
             return `<p class="callout">${WASD.icon('warning')} This app has no ${WASD.esc(cls)} level ${classLevel} feature data yet,
               so no features are added. You can still finish leveling up.</p>`;
           }
-          const subLine = gainsSubclass
+          const subLine = gainsSubclass && picksSub
+            ? `<p class="callout">${WASD.esc(sub.title)}: <strong>${WASD.esc(sub.name)}</strong>${sub.pack ? `, from your pack ${WASD.esc(sub.pack)}` : ''}.</p>`
+            : gainsSubclass
             ? `<p class="callout">${WASD.esc(sub.title)}: <strong>${WASD.esc(sub.name)}</strong>. It is the only ${WASD.esc(sub.title.toLowerCase())} in the free rules (SRD), so it is chosen for you.</p>`
             : '';
           const gives = isNew ? WASD.multiclassGives(cls) : [];
@@ -492,7 +517,7 @@
       // With several classes the player says which one gains the level; with one it is that class.
       initial: several ? { levelClass: '' } : { levelClass: firstClass, startedWith: firstClass, ...freshFields(firstClass) },
       onFinish({ fields: f }) {
-        const { cls, info, asiHere, gainsSubclass, sub } = plan(f);
+        const { cls, info, asiHere, gainsSubclass, sub, takes } = plan(f);
         const g = total(f);
         const bonus = asiBonus(f);
         // Worked out before anything is saved: they compare with the character as it is now.
@@ -501,7 +526,7 @@
         // Keep the level being left in the character's Level history (Identity card), so it can be restored.
         WASD.saveSnapshot();
         WASD.updateCharacter((r) => {
-          WASD.gainLevel(r, cls);
+          WASD.gainLevel(r, cls, takes);
           Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
           if (asiHere && f.asiMode === 'feat' && WASD.FEATS[f.featName]) {
             r.feats = r.feats || [];

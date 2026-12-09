@@ -6,6 +6,7 @@
  *   #/              -> Hub (all cards), or the start screen when there is no character
  *   #/card/combat   -> Card view for one card (needs a character)
  *   #/characters    -> Characters page (js/characters.js)
+ *   #/content       -> Content packs page: the player's own subclasses and spells (js/pack-page.js)
  *   #/help          -> Help page: tutorial, keyboard keys, what's new (js/help.js)
  *
  * Pages register themselves in WASD.pages[id] = { title, render() }.

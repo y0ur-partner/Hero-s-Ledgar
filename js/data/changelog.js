@@ -5,6 +5,18 @@
 WASD.changelog = [
   {
     date: '2026-12-08',
+    title: 'Add your own subclasses and spells',
+    items: [
+      'New Content packs page (linked from Characters and Help): type in subclasses and spells from a book you own, or your own homebrew. They are saved in your browser only.',
+      'Features show up at the right level. The app can also apply proficiencies, critical hits on 19 or 18, limited uses, always prepared spells and extra spells to choose from.',
+      'Your spells can be chosen and cast like the others, with their attack, save, damage and healing rolls.',
+      'Level Up asks which subclass you want when you have more than one. Already past that level? Use Change subclass on the Identity card.',
+      'Export a pack to a file to keep a copy or move it to another device, and turn packs on and off.',
+      'Fixed: Warlocks of the Fiend can now choose their patron’s extra spells, such as burning hands and fireball.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Your initiative stays on screen, and Halflings get lucky',
     items: [
       'After you roll initiative, the total stays next to the button on the Combat card, even if you attack, take damage or reload the page. It also shows on the closed card, and at the top if you chose Initiative as a header stat.',

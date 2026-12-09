@@ -193,7 +193,14 @@
   WASD.actions['practice-start'] = () => start();
   WASD.actions['practice-skip'] = () => advance('skipped');
   WASD.actions['practice-end'] = () => stop(true);
-  WASD.actions['practice-create'] = (el) => { stop(true); setTimeout(() => WASD.newCharacter.open(el), 200); };
+  WASD.actions['practice-create'] = () => {
+    stop(true);
+    setTimeout(() => {
+      if (document.querySelector('dialog[open]')) return; // the player has already opened something else
+      // This button is gone with the panel, so Cancel returns focus to the page's own button.
+      WASD.newCharacter.open(document.getElementById('start-new') || document.getElementById('new-character'));
+    }, 200);
+  };
   WASD.actions['practice-show'] = () => {
     const s = STEPS[state.index];
     const first = s.show();

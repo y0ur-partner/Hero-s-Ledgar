@@ -172,8 +172,10 @@
           <button type="button" class="btn btn--primary" id="characters-new" data-action="characters-new" aria-haspopup="dialog">New character</button>
         </div>
         ${importField('characters-import', 'Import a character file (.json)')}
+        <h2>Your own subclasses and spells</h2>
+        <p>Add content from a book you own, or your homebrew, on the <a href="#/content">Content packs page</a>.</p>
         <h2>Back up</h2>
-        <p>Save every character, with their earlier levels, in one file.</p>
+        <p>Save every character, with their earlier levels, in one file. Content packs are exported on their own page.</p>
         <div class="button-row">
           <button type="button" class="btn" id="export-all" data-action="export-all"${list.length ? '' : ' aria-disabled="true"'}>Export all characters</button>
         </div>`;
@@ -183,5 +185,5 @@
   // A different character (or none) means old import errors no longer apply.
   document.addEventListener('wasd:character-replaced', () => { importError = ''; });
 
-  WASD.characters = { startScreen, exportOne, exportAll };
+  WASD.characters = { download, startScreen, exportOne, exportAll };
 })(window.WASD);

@@ -20,6 +20,7 @@
  *   speedBonus, unarmored, saveAura, halfProf   class rules applied in js/rules.js
  *   subclass: { level, title, name, features, critOn, choices, ... }   the SRD's one subclass for
  *                                      the class, taken automatically at `level` (e.g. Fighter 3: Champion)
+ *                                      unless a content pack has others: WASD.subclassesFor(class)
  * RACES:
  *   - Every SRD race: Human, Elf, Dwarf, Halfling, Dragonborn, Gnome,
  *     Half-Elf, Half-Orc, Tiefling. Race and subrace are separate; the SRD
@@ -607,6 +608,8 @@ WASD.classData = {
       level: 1, // chosen at 1st level; the Fiend is the only otherworldly patron in the SRD
       title: 'Otherworldly Patron',
       name: 'The Fiend',
+      // Expanded Spell List: more spells to choose from (the spell picker adds them to the warlock list).
+      spellList: ['Burning Hands', 'Command', 'Blindness/Deafness', 'Scorching Ray', 'Fireball', 'Stinking Cloud', 'Fire Shield', 'Wall of Fire', 'Flame Strike', 'Hallow'],
       resources: [{ id: 'darkluck', name: 'Dark One’s Own Luck', from: 6, uses: 1, recharge: 'short', note: 'After a check or save, the d10 button is under Last roll on the Abilities and Skills cards.' }],
       features: {
         1: [
@@ -701,11 +704,21 @@ WASD.featuresAt = function (className, level, subclassName) {
   const c = WASD.classData[className];
   if (!c || level > WASD.CLASS_MAX_LEVEL) return null;
   const own = (c.features[level] || []).map((x) => ({ ...x, source: `${className} ${level}` }));
-  const sub = c.subclass && subclassName === c.subclass.name
-    ? (c.subclass.features[level] || []).map((x) => ({ ...x, source: `${c.subclass.name} ${level}` }))
-    : [];
-  return own.concat(sub);
+  const sub = WASD.subclassOf(className, subclassName);
+  return own.concat(sub ? (sub.features[level] || []).map((x) => ({ name: x.name, summary: x.summary, source: `${sub.name} ${level}` })) : []);
 };
+
+/** Every subclass a class can choose: the SRD's one, then those in the player's content packs (js/packs.js; they have `pack`). */
+WASD.subclassesFor = function (className) {
+  const c = WASD.classData[className];
+  if (!c || !c.subclass) return [];
+  return [c.subclass, ...(WASD.packs ? WASD.packs.subclassesFor(className) : [])];
+};
+/** A subclass's data by name, or null (none chosen yet, or from a pack that is off or not here). */
+WASD.subclassOf = (className, name) => (name && WASD.subclassesFor(className).find((s) => s.name === name)) || null;
+/** Did this saved feature come from that subclass? Its source is "Champion 7". */
+WASD.fromSubclass = (feature, name) => !!name && typeof feature.source === 'string'
+  && (feature.source === name || (feature.source.startsWith(`${name} `) && /^\d+$/.test(feature.source.slice(name.length + 1))));
 
 /** Put the chosen dragon (an id from the Dragonborn ancestry table) in the Draconic Bloodline's Dragon Ancestor feature. */
 WASD.nameDragon = function (features, dragonId) {

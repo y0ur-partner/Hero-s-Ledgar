@@ -56,7 +56,7 @@ WASD.registerCard({
     const t = ch.traits;
 
     const li = (f) =>
-      `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span><br>${esc(f.summary)}</li>`;
+      `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span>${f.pack ? ` <span class="tag">From your pack ${esc(f.pack)}</span>` : ''}<br>${esc(f.summary)}</li>`;
 
     // Class table numbers at this level, e.g. "Rages 3", "Ki points 5". Not-yet values are left out.
     // Each class has its own table, at its own level.
@@ -92,7 +92,7 @@ WASD.registerCard({
     }
     const choicesHTML = WASD.choiceUI ? WASD.choiceUI.section(ch, h) : '';
     const before = styleHTML + choicesHTML;
-    const features = `${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
+    const features = `${WASD.packForms.missingNote(ch)}${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
 
     const feats = ch.feats.length
       ? `<ul class="plain-list plain-list--spaced">${ch.feats.map(li).join('')}</ul>`

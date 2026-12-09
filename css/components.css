@@ -273,6 +273,16 @@
 .character-row__info { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; flex: 1 1 12rem; }
 .character-row .item-row__buttons { flex-wrap: wrap; }
 
+/* ---- Content packs page and its dialogs ---- */
+.pack { margin: 0 0 var(--space-4); padding: var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.pack h3 { margin-top: 0; overflow-wrap: anywhere; }
+.pack h4 { margin: var(--space-3) 0 var(--space-1); }
+.pack-entry { flex-wrap: wrap; }
+.pack-entry > span:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.choices.form-group { padding: var(--space-2) var(--space-3) var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); }
+.form-group legend { padding: 0 var(--space-1); margin: 0; }
+.form-group .field { margin: 0 0 var(--space-3); }
+
 /* ---- Help page: What's new ---- */
 .changelog-entry { margin: 0 0 var(--space-4); }
 .changelog-entry h3 { margin-bottom: var(--space-2); }

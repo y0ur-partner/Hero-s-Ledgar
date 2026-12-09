@@ -165,6 +165,24 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       location.hash = '#/characters'; await tick(150); await audit(S('characters'));
       await click('[data-action="char-delete"]'); await audit(S('confirm-delete')); await click('#confirm-no');
       location.hash = '#/help'; await tick(150); await audit(S('help'));
+      // Content packs: empty, the forms with every step and an error, a pack with entries and warnings, choosing a subclass
+      const put = async (sel, v) => { const el = $(sel); el.value = v; ['input', 'change'].forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true }))); await tick(30); };
+      const keep = WASD.getCharacterData();
+      location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
+      await click('#pack-new-subclass'); await click('#wizard-next'); await audit(S('pack-subclass-1-error'));
+      await put('#className', 'Cleric'); await put('#entryName', 'Domain of Audits'); await click('#wizard-next'); await audit(S('pack-subclass-features'));
+      await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#crit', '19'); await audit(S('pack-subclass-rules'));
+      await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
+      await click('#pack-new-spell'); await audit(S('pack-spell-1')); await put('#entryName', 'Audit Ray'); await click('#for-cleric'); await click('#wizard-next'); await put('#range', 'Self'); await put('#spellText', 'A ray.'); await audit(S('pack-spell-2'));
+      await click('#wizard-next'); await audit(S('pack-spell-3')); await click('#wizard-next'); await audit(S('pack-spell-review')); await click('#wizard-next');
+      WASD.packs.change((p) => { p.push({ id: 'two', name: 'Second', on: true, spells: [], subclasses: [{ ...p[0].subclasses[0], spellList: ['Nowhere'] }] }, { id: 'off', name: 'Third', on: false, spells: [], subclasses: [] }); });
+      await tick(); await audit(S('packs-list')); await click('#pack-rename-two'); await audit(S('pack-rename')); await click('#wizard-cancel'); await click('#pack-delete-two'); await audit(S('pack-delete')); await click('#confirm-no');
+      const priest = { charName: 'Audit', className: 'Cleric', race: 'Human', subclassPick: 'Domain of Audits' }; Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { priest['score-' + k] = String(v); });
+      const auditId = WASD.addCharacter(WASD.newCharacter.build(priest));
+      location.hash = '#/card/identity'; await tick(150); await click('#change-subclass-cleric'); await audit(S('change-subclass')); await click('#wizard-cancel');
+      WASD.packs.change((p) => { p.length = 0; }); await tick(); await audit(S('identity-missing-pack'));
+      location.hash = '#/card/features'; await tick(150); await audit(S('features-missing-pack'));
+      WASD.deleteCharacter(auditId); WASD.switchCharacter((WASD.listCharacters().find((c) => c.name === keep.raw.identity.name) || {}).id); await tick();
       // Identity with Level history, and the restore confirm
       WASD.saveSnapshot(); WASD.updateCharacter((r) => { r.identity.level = 5; });
       location.hash = '#/card/identity'; await tick(150); await audit(S('identity-history'));

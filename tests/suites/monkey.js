@@ -1,5 +1,6 @@
 // Monkey test: random keyboard-user actions, invariants checked after every step.
 // ?seed=N&steps=M   &finish=1 pushes dialogs to their last step   &multi=1 plays characters with several classes
+// &packs=1 starts with a content pack (a subclass for every class, two spells) and visits its page more often
 const out = [];
 const errors = [];
 window.addEventListener('error', (e) => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
@@ -18,8 +19,23 @@ function candidates() {
   const dlg = document.querySelector('dialog[open]');
   const scope = dlg || document;
   // Export would save a real file on every click, and a file picker can't be driven here (import is tested in extra.js).
-  return [...scope.querySelectorAll('button, a[href^="#/"], input, select, summary')].filter((el) => visible(el) && !(dlg === null && el.closest('dialog'))
-    && !['export-character', 'char-export', 'export-all'].includes(el.dataset.action || el.id) && el.type !== 'file');
+  return [...scope.querySelectorAll('button, a[href^="#/"], input, select, textarea, summary')].filter((el) => visible(el) && !(dlg === null && el.closest('dialog'))
+    && !['export-character', 'char-export', 'export-all', 'pack-export'].includes(el.dataset.action || el.id) && el.type !== 'file');
+}
+
+/** Made-up content for ?packs=1. */
+function addPack() {
+  const spell = (name, more) => ({ name, level: 1, school: 'evocation', classes: Object.keys(WASD.classData), castingTime: '1 action', range: 'Self', components: 'V', duration: '1 hour', text: ['x'], ...more });
+  WASD.packs.change((p) => {
+    p.push({ id: `m${p.length}${Math.floor(rand() * 1e9)}`, name: `Monkey ${p.length + 1}`, on: true,
+      subclasses: Object.keys(WASD.classData).map((c) => {
+        const l = WASD.classData[c].subclass.level;
+        return { class: c, name: `${c} of Chaos`, features: { [l]: [{ name: 'Chaos', summary: 'x' }], 20: [{ name: 'More chaos', summary: 'x' }] }, armorProf: ['heavy'], critOn: { level: l, roll: 18 },
+          resources: [{ name: 'Chaos', from: l, prof: true, recharge: 'short' }, { name: 'Charm', from: l, ability: 'cha', recharge: 'long' }],
+          ...(WASD.classData[c].casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
+      }),
+      spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })] });
+  });
 }
 
 /** A random character with two or three classes, damaged and with some slots to spend, for ?multi=1. */
@@ -99,6 +115,7 @@ function checkInvariants(lastEl) {
 
 /** Checks that hold with or without a character. */
 function checkPage(lastEl) {
+  if (WASD.packs.list().length && JSON.stringify(JSON.parse(localStorage.getItem('wasd.packs.v1')).packs) !== JSON.stringify(WASD.packs.list())) fail('packs-not-saved', '');
   const ids = {};
   document.querySelectorAll('[id]').forEach((el) => { ids[el.id] = (ids[el.id] || 0) + 1; });
   const dup = Object.keys(ids).filter((k) => ids[k] > 1);
@@ -119,6 +136,7 @@ function checkPage(lastEl) {
 (async () => {
   try {
     localStorage.clear(); WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(100);
+    if (params.get('packs')) addPack();
     document.getElementById('hub-title').focus();
     for (let step = 0; step < STEPS; step++) {
       const roll = rand();
@@ -129,6 +147,7 @@ function checkPage(lastEl) {
         log.push(step + ': add Kira');
         WASD.resetCharacter(); await tick(25); checkInvariants(null); continue;
       }
+      if (params.get('packs') && !dlg && !WASD.packs.list().length) { document.getElementById('level-up-btn').focus(); log.push(step + ': add a pack'); addPack(); await tick(25); continue; }
       if (params.get('multi') && !dlg && WASD.hasCharacter() && !WASD.inPractice() && roll < (WASD.raw.identity.classes ? 0.01 : 0.3)) {
         document.getElementById('level-up-btn').focus(); // the cards are about to be replaced from outside
         log.push(step + ': add ' + addMix()); await tick(25); checkInvariants(null); continue;
@@ -144,7 +163,7 @@ function checkPage(lastEl) {
         log.push(step + ': Escape');
         dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
       } else if (!dlg && roll < 0.04) {
-        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity', '#/characters', '#/help']);
+        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity', '#/characters', '#/help', '#/content', ...(params.get('packs') ? ['#/content', '#/content', '#/card/identity'] : [])]);
         log.push(step + ': go ' + route);
         location.hash = route;
       } else {
@@ -152,7 +171,7 @@ function checkPage(lastEl) {
         if (!list.length) { fail('no-controls', dlg ? dlg.id : 'page'); continue; }
         el = pick(list);
         el.focus();
-        if (el.tagName === 'INPUT' && (el.type === 'number' || el.type === 'text')) {
+        if (el.tagName === 'INPUT' && (el.type === 'number' || el.type === 'text') || el.tagName === 'TEXTAREA') {
           const v = pick(VALUES);
           log.push(`${step}: type "${v}" in ${describe(el)}`);
           el.value = v;

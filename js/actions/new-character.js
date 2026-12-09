@@ -13,7 +13,8 @@
  * Race and subrace are separate choices on the Race step. The SRD has one
  * subrace for Elf, Dwarf, Gnome and Halfling, so it is pre-selected. Dragonborn
  * pick a dragon ancestry; Half-Elves pick two +1 abilities and two skills.
- * The Cleric's Divine Domain is the SRD's only one, Life.
+ * The Cleric's Divine Domain is the SRD's only one, Life. With a content pack that has others (js/packs.js),
+ * Clerics, Sorcerers and Warlocks choose on the Class step.
  */
 (function (WASD) {
   'use strict';
@@ -164,12 +165,26 @@
     return groups.map((g) => WASD.choiceUI.picker(g, { fields: f }, sheet, { compact: true })).join('');
   }
 
+  /** Classes that take their subclass at 1st level (Cleric, Sorcerer, Warlock): the choices, when there is more than one. */
+  const subOptions = (f) => {
+    const list = WASD.subclassesFor(f.className);
+    return list.length > 1 && list[0].level === 1 ? list : [];
+  };
+  /** The subclass at 1st level: the one picked, else the SRD's. null for the other classes. */
+  const firstSub = (f) => {
+    const srd = WASD.classData[f.className].subclass;
+    return srd && srd.level === 1 ? subOptions(f).find((s) => s.name === f.subclassPick) || srd : null;
+  };
+  const wantsDragon = (f) => WASD.packForms.wantsDragon(f.className, subOptions(f).length ? f.subclassPick : (firstSub(f) || {}).name);
+  /** Spells are suggested again when this changes: another subclass can bring other spells. */
+  const picksKey = (f) => `${f.className}/${(firstSub(f) || { name: '' }).name}`;
+
   /** Everything but the spells. */
   function buildBase(f) {
     const cls = WASD.classData[f.className];
     const race = WASD.raceInfo(f.race, raceOpts(f));
     // Clerics, Sorcerers and Warlocks take their subclass at 1st level.
-    const sub = cls.subclass && cls.subclass.level === 1 ? cls.subclass : null;
+    const sub = firstSub(f);
     const base = baseScores(f);
     const abilityScores = {};
     ABILITIES.forEach((a) => { abilityScores[a.key] = base[a.key] + (race.bonuses[a.key] || 0); });
@@ -217,7 +232,7 @@
       spellcasting: null, // filled below from the Spells steps (or the class's suggested spells)
       equipment: { items, coins: { cp: 0, sp: 0, gp: 10 + ((bgDef && bgDef.gold) || 0), pp: 0 } },
       features: [
-        ...WASD.nameDragon(WASD.featuresAt(f.className, 1, sub ? sub.name : ''), f.dragonAncestor),
+        ...WASD.nameDragon(WASD.featuresAt(f.className, 1, sub ? sub.name : ''), wantsDragon(f) || !subOptions(f).length ? f.dragonAncestor : ''),
         ...race.features,
       ],
       feats: [],
@@ -245,9 +260,9 @@
     const c = f.className && WASD.classData[f.className];
     if (!c || !c.casting || c.casting.from > 1) return null;
     const r = WASD.spellPicker.rulesFor(preview(f), 'create');
-    if (r && f.picksFor !== f.className) {
+    if (r && f.picksFor !== picksKey(f)) {
       Object.assign(f, WASD.spellPicker.suggestedPicks(f.className, r));
-      f.picksFor = f.className;
+      f.picksFor = picksKey(f);
     }
     return r;
   }
@@ -257,7 +272,7 @@
     const c = WASD.classData[f.className];
     if (!c.casting || c.casting.from > 1) return raw;
     raw.spellcasting = { ability: c.casting.ability, slots: [], spells: [] };
-    const picks = f.picksFor === f.className ? f : WASD.spellPicker.suggestedPicks(f.className, WASD.spellPicker.rulesFor(WASD.rules.derive(raw), 'create'));
+    const picks = f.picksFor === picksKey(f) ? f : WASD.spellPicker.suggestedPicks(f.className, WASD.spellPicker.rulesFor(WASD.rules.derive(raw), 'create'));
     const kind = c.casting.spellbook ? 'spellbook' : c.casting.known ? 'known' : 'prepared';
     WASD.spellPicker.apply(raw, picks, kind, c.casting.ability);
     return raw;
@@ -341,19 +356,18 @@
       render: ({ fields: f }) => {
         const list = choices('className', 'Choose a class', Object.keys(WASD.classData).map((k) => {
           const c = WASD.classData[k];
-          const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}: ${c.subclass.name}.` : '';
+          const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}: ${WASD.subclassesFor(k).map((s) => s.name).join(', ')}.` : '';
           return { value: k, desc: `${c.blurb} d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.${sub}` };
         }), f.className);
         // Draconic Bloodline sorcerers pick their dragon ancestor at 1st level.
-        const dragon = f.className && WASD.classData[f.className].start.dragonAncestor
-          ? picker('dragonAncestor', 'Dragon ancestor (Draconic Bloodline)', WASD.raceData.Dragonborn.ancestry.map((a) => ({ value: a.id, label: `${a.name}: ${a.type}` })), f.dragonAncestor)
-          : '';
-        return `${list}${dragon ? `<div class="race-options">${dragon}</div>` : ''}`;
+        const subs = f.className && subOptions(f).length ? `<div class="race-options">${WASD.packForms.subclassChoices(f.className, f.subclassPick, 'subclassPick')}</div>` : '';
+        return `${list}${subs}${f.className && wantsDragon(f) ? WASD.packForms.dragonField(f) : ''}`;
       },
       rerenderOnChange: true,
       validate: ({ fields: f }) => {
         if (!f.className) return { message: 'Choose a class.', field: `className-${Object.keys(WASD.classData)[0]}` };
-        if (WASD.classData[f.className].start.dragonAncestor && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
+        if (subOptions(f).length && !subOptions(f).some((s) => s.name === f.subclassPick)) return { message: 'Choose a subclass.', field: WASD.packForms.firstChoice(f.className, 'subclassPick') };
+        if (wantsDragon(f) && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
         return null;
       },
     },

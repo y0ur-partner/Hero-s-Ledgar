@@ -58,7 +58,9 @@ Primary users are sighted players. The sheet must also be fully usable by blind 
 | ✅ | 2026-12-08: merged into `main`; conditions, exhaustion, heavy load and untrained armor applied to d20 rolls; once-per-rest spells tracked; Primal Champion hit points |
 | ✅ | 2026-12-08: class powers as buttons (`js/powers.js`: Rage, Divine Smite, ki, Metamagic, Flexible Casting, Arcane and Natural Recovery...), Brutal Critical and Savage Attacks dice, Compact mode |
 | ✅ | 2026-12-08: **multiclassing** (`js/data/multiclass.js`): Level Up "Class" step with prerequisites, limited proficiencies, shared spell slots and pact slots, spells per class, Hit Dice by size, class powers by class level. Single-class saves unchanged |
-| ⬜ | Next: content packs (subclasses and spells first) |
+| ✅ | 2026-12-08: **content packs, step 1** (`js/packs.js`, `#/content`): the player's own subclasses and spells, with forms, export and import; a Subclass step in Level Up; Change subclass on the Identity card |
+| ⬜ | Next for content packs: whole classes (start from a copy of an SRD class; try it with Artificer, typed from David's own book and never in the repo), then races, backgrounds and feats |
+| ⬜ | Subclasses that bring their own spellcasting (a Fighter or Rogue who learns spells) can only be added as text |
 | ⬜ | Not started: Book of Ancient Secrets rituals as spells |
 | ⬜ | Not started: adventuring gear list, ammunition counting |
 | ⬜ | Not started: replacing a known spell on level up |

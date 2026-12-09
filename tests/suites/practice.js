@@ -84,6 +84,14 @@ const saved = () => localStorage.getItem('wasd.roster.v1');
     ok(/finished/.test(title()) && document.activeElement.id === 'practice-title', 'skipping the last step: focus on the panel title (Skip is gone)');
     WASD.switchCharacter(WASD.listCharacters()[0].id); await tick(200);
     ok(!WASD.inPractice() && $('#practice-panel').hidden && WASD.character.identity.name === 'Kira', 'opening a real character ends practice and hides the panel');
+    // "Create my own character" after practice without one: Cancel keeps focus on the page, and it never opens over another dialog.
+    const toEnd = async () => {
+      WASD.listCharacters().forEach((c) => WASD.deleteCharacter(c.id)); location.hash = '#/'; await tick(200);
+      await click('#start-practice'); await tick(300); for (let i = 0; i < 7 && $('#practice-skip'); i++) await click('#practice-skip');
+    };
+    await toEnd(); await click('#practice-create'); await tick(300); ok($('#wizard-dialog').open, 'Create my own character opens New character');
+    await click('#wizard-cancel'); ok(document.activeElement.id === 'start-new', 'Cancel: focus on Create a character, not lost');
+    await toEnd(); $('#practice-create').click(); $('#roll-btn').click(); await tick(400); ok(document.querySelectorAll('dialog[open]').length === 1, 'it doesn’t open over another dialog'); await click('#close-roll');
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

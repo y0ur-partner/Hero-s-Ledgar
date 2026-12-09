@@ -11,8 +11,9 @@
  *       render(state) -> HTML string,
  *       validate(state) -> null | { message, field }   // field = id to focus
  *       actions: { name(state, el) },     // <button data-wiz-action="name">; if it makes a `when` step
- *                                         // appear before this one, that step is shown
- *       rerenderOnChange: true,           // redraw after a radio/select changes
+ *                                         // appear before this one, that step is shown.
+ *                                         // It can set state.focus to the id that gets focus after the redraw
+ *       rerenderOnChange: true,           // redraw after a field changes, or (el) => boolean
  *       when(state) -> boolean,            // optional: show this step only when true
  *     }, ...],
  *     onFinish(state),                   // after the last step validates
@@ -121,7 +122,8 @@
   body.addEventListener('input', (event) => store(event.target));
   body.addEventListener('change', (event) => {
     store(event.target);
-    if (step().rerenderOnChange && event.target.name) redraw(event.target.id);
+    const again = step().rerenderOnChange;
+    if (event.target.name && (typeof again === 'function' ? again(event.target) : again)) redraw(event.target.id);
   });
 
   body.addEventListener('click', (event) => {
@@ -133,7 +135,8 @@
     const message = fn(state, btn);
     showError(null);
     if (step() !== was) render(true); // the action added a step here: go to it
-    else redraw(btn.id);
+    else redraw(state.focus || btn.id);
+    state.focus = '';
     if (message) say(message);
   });
 

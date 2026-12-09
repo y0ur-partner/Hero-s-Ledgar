@@ -38,6 +38,9 @@ window.WASD = window.WASD || {};
   /** Escape text before putting it in an HTML string. */
   WASD.esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
+  /** "Dark One’s Luck" -> "dark-one-s-luck", for ids and for comparing names. Keeps the letters of any alphabet. */
+  WASD.slug = (name) => String(name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
   /** Display helper: 3 -> "+3", -1 -> "-1". Formatting only, not game rules. */
   WASD.signed = (n) => (n >= 0 ? '+' : '') + n;
 

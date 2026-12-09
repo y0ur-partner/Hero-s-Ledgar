@@ -20,7 +20,7 @@ WASD tests using: /c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
   ok    combat                                     79 checks
   ok    wizards                                    94 checks
   ...
-ALL PASSED (1190 checks)
+ALL PASSED (1320 checks)
 ```
 
 When something breaks, you see the failing checks and where the full log is:
@@ -59,10 +59,11 @@ The exit code is `0` only when everything passed, so the command can also be use
 | `multiclass` | Several classes: the saved format and import check, prerequisites, proficiencies, the SRD's own examples (ranger 4 / wizard 3 slots, Hit Dice, Channel Divinity), pact slots beside shared slots, casting with each class's ability, Hit Dice by size, the Level Up "Class" step, and every pair of classes drawn on every card | quick |
 | `spells` | SRD spell data (cantrips to 9th level), Mystic Arcanum and high-level healing, slots from the class tables (Level Up, Paladins at 2, Warlock pact slots on a short rest), picking spells (limits, Find a spell, always-prepared domain spells, Change spells, Level Up), and casting: attack and save rolls, damage and healing with cantrip and higher-slot scaling, darts and rays, rituals, concentration | quick |
 | `extra` | Rules math against hand-worked examples (Fighter Hill Dwarf, Cleric Lightfoot Halfling, Rogue High Elf, Human Wizard, Hill Dwarf Level Up), SRD cantrips and Life Domain, Quick Page order, header stat choice, browser Back, a real page reload | quick |
+| `packs` | Content packs with made-up content: checking files, the subclass and spell forms, the Subclass step in Level Up and New character, what the app applies, casting a pack spell, editing and renaming, packs that are off or missing, Change subclass, names used twice, export and import, full storage | quick |
 | `saved-data` | Old-format, corrupt and unknown saved data must never break the app; a character saved by the one-character version moves into the Characters list | quick |
 | `layout` | 320, 360 and 640px wide, normal, with Large text, in Compact mode and with three classes: nothing may scroll sideways | quick |
-| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 618 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog, a spellcaster's card, Add an item, class choices, the guided practice panel, class powers and their dialogs, and Compact mode | all |
-| `monkey` | Random testing: 1,200 random keyboard-user actions per run (three runs, one of them with multiclass characters), checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
+| `audit` | axe-core (WCAG 2.2 AA + best practice) plus our own checks (duplicate ids, heading order, focus inside dialogs) on 714 screen states: every card, tab, dialog and wizard step in all 6 themes, plus death saves, conditions, spell slots, race choices, a full-width card, the start screen, every tutorial step, Help, Characters, Level history, the spell pickers, the Cast dialog, a spellcaster's card, Add an item, class choices, the guided practice panel, class powers and their dialogs, and Compact mode | all |
+| `monkey` | Random testing: 1,200 random keyboard-user actions per run (four runs, two with multiclass characters and one of those with a content pack), checking after every step that nothing errors, HP stays in range, nothing goes negative, screen and saved data agree, and focus is never lost | all |
 
 Run one or a few suites by name: `bash tests/run.sh combat layout`.
 

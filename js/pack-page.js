@@ -1,0 +1,223 @@
+/*
+ * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and
+ * delete the player's own subclasses and spells. The data is in js/packs.js, the dialogs in js/pack-forms.js.
+ */
+(function (WASD) {
+  'use strict';
+
+  const { esc, slug } = WASD;
+  const K = WASD.packs;
+  const F = WASD.packForms;
+  let importError = '';
+
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
+  const countText = (p) => [p.subclasses.length && many(p.subclasses.length, 'subclass', 'subclasses'), p.spells.length && many(p.spells.length, 'spell')].filter(Boolean).join(', ') || 'Empty';
+  const packOf = (el) => K.list().find((p) => p.id === el.dataset.pack);
+  const keyOf = (kind, s) => (kind === 'subclasses' ? `${slug(s.class)}-${slug(s.name)}` : slug(s.name));
+  const entryOf = (el) => { const p = packOf(el); return p && p[el.dataset.kind].find((s) => keyOf(el.dataset.kind, s) === el.dataset.entry); };
+  /** Characters that use an entry right now. */
+  const usersOf = (kind, s) => (K.clashOf(s) ? [] : WASD.charactersWith((ch) => (kind === 'subclasses'
+    ? ch.identity.classes.some((c) => c.name === s.class && c.subclass === s.name)
+    : ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name))));
+  const packUsers = (p) => [...new Set([...p.subclasses.flatMap((s) => usersOf('subclasses', s)), ...p.spells.flatMap((s) => usersOf('spells', s))])];
+  const usedBy = (list) => (list.length ? `${WASD.listNames(list)} ${list.length === 1 ? 'uses' : 'use'} it.` : '');
+
+  WASD.actions['pack-add-subclass'] = (el) => F.subclass({ opener: el, packId: el.dataset.pack });
+  WASD.actions['pack-add-spell'] = (el) => F.spell({ opener: el, packId: el.dataset.pack });
+  WASD.actions['pack-edit'] = (el) => {
+    const entry = entryOf(el);
+    if (entry) F[el.dataset.kind === 'subclasses' ? 'subclass' : 'spell']({ opener: el, entry });
+  };
+
+  WASD.actions['pack-remove'] = async (el) => {
+    const { kind } = el.dataset;
+    const entry = entryOf(el);
+    const p = packOf(el);
+    if (!entry) return;
+    const ok = await WASD.confirm({
+      opener: el,
+      title: `Delete ${entry.name}?`,
+      message: `This removes it from ${p.name}. ${usedBy(usersOf(kind, entry))} It can’t be undone. Export the pack first if you want to keep a copy.`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) { WASD.announce(`${entry.name} was not deleted.`); return; }
+    const at = p[kind].indexOf(entry);
+    const done = K.change((packs) => { packs.find((x) => x.id === p.id)[kind].splice(at, 1); });
+    WASD.announce(done ? `Deleted ${entry.name} from ${p.name}.` : F.SAVE_FAILED);
+  };
+
+  WASD.actions['pack-toggle'] = (el) => {
+    const p = packOf(el);
+    if (!p) return;
+    const users = p.on ? packUsers(p) : [];
+    const done = K.change((packs) => { const x = packs.find((y) => y.id === p.id); x.on = !x.on; });
+    WASD.announce(!done ? F.SAVE_FAILED : p.on ? `${p.name} is off. ${usedBy(users)}`.trim() : `${p.name} is on.`);
+  };
+
+  WASD.actions['pack-rename'] = (el) => {
+    const p = packOf(el);
+    if (!p) return;
+    WASD.wizard.open({
+      title: `Rename ${p.name}`,
+      finishLabel: 'Save name',
+      opener: el,
+      initial: { newPackName: p.name },
+      steps: [{
+        title: 'Pack name',
+        render: ({ fields: f }) => `<div class="field"><label for="newPackName">Pack name</label>
+          <input class="input" type="text" id="newPackName" name="newPackName" maxlength="${K.MAX.name}" autocomplete="off" value="${esc(f.newPackName)}"></div>`,
+        validate({ fields: f }) {
+          if (!slug(f.newPackName)) return { message: 'Enter a name for the pack.', field: 'newPackName' };
+          if (K.BAD.test(f.newPackName)) return { message: 'Please leave out the characters < > and `.', field: 'newPackName' };
+          return K.list().some((x) => x !== p && K.same(x.name, f.newPackName)) ? { message: 'You already have a pack with this name.', field: 'newPackName' } : null;
+        },
+      }],
+      onFinish({ fields: f }) {
+        const name = f.newPackName.trim().replace(/\s+/g, ' ');
+        WASD.announce(K.change((packs) => { packs.find((x) => x.id === p.id).name = name; }) ? `Renamed to ${name}.` : F.SAVE_FAILED);
+      },
+      onCancel() { WASD.announce('Name not changed.'); },
+    });
+  };
+
+  WASD.actions['pack-export'] = (el) => {
+    const p = packOf(el);
+    if (!p) return;
+    const name = WASD.characters.download(K.fileOf(p), `${p.name.replace(/[^\p{L}\p{N} _-]+/gu, '-').trim() || 'pack'}-pack.json`);
+    WASD.announce(`Exported ${p.name} as ${name}. Check your downloads.`);
+  };
+
+  WASD.actions['pack-delete'] = async (el) => {
+    const p = packOf(el);
+    if (!p) return;
+    const ok = await WASD.confirm({
+      opener: el,
+      title: `Delete ${p.name}?`,
+      message: `This removes the pack from this browser (${countText(p)}). ${usedBy(packUsers(p))} It can’t be undone. Export it first if you want to keep a copy.`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) { WASD.announce(`${p.name} was not deleted.`); return; }
+    WASD.announce(K.change((packs) => { packs.splice(packs.findIndex((x) => x.id === p.id), 1); }) ? `Deleted the pack ${p.name}.` : F.SAVE_FAILED);
+  };
+
+  // ---------- Import ----------
+
+  function showError(message) {
+    importError = message;
+    WASD.refresh();
+    const input = document.getElementById('pack-import');
+    if (input) input.focus();
+    WASD.announce(message);
+  }
+  /** Add a checked pack, or replace the one with the same id (after asking). */
+  async function importPack(pack) {
+    const old = K.list().find((p) => p.id === pack.id);
+    if (!old && K.list().length >= K.MAX.packs) { showError(`You can have ${K.MAX.packs} packs. Delete one first.`); return; }
+    if (old && !await WASD.confirm({
+      opener: document.getElementById('pack-import'),
+      title: `Replace ${old.name}?`,
+      message: `You already have this pack (${countText(old)}). The file has ${countText(pack)}. Anything you changed in your copy is lost.`,
+      confirmLabel: 'Replace',
+    })) { importError = ''; WASD.refresh(); WASD.announce(`${old.name} was not replaced.`); return; }
+    const done = K.change((packs) => {
+      const at = packs.findIndex((p) => p.id === pack.id);
+      if (at < 0) packs.push(pack); else packs[at] = { ...pack, on: packs[at].on };
+    });
+    if (!done) { showError(F.SAVE_FAILED); return; }
+    importError = '';
+    WASD.refresh();
+    const p = K.list().find((x) => x.id === pack.id);
+    const unused = [...p.subclasses, ...p.spells].filter((s) => K.clashOf(s)).length;
+    WASD.announce(`Imported ${p.name}: ${countText(p)}.${unused ? ` ${many(unused, 'entry', 'entries')} not used, because you already have the same name.` : ''}`);
+  }
+  WASD.inputs['import-pack'] = (el) => {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { showError('That file is too big to be a content pack (over 2 MB).'); return; }
+    const reader = new FileReader();
+    reader.onerror = () => showError('That file could not be read.');
+    reader.onload = () => {
+      const r = K.check(String(reader.result));
+      if (r.error) showError(r.error); else importPack(r.pack);
+    };
+    reader.readAsText(file);
+  };
+
+  // ---------- The page ----------
+
+  function entryRow(p, kind, s) {
+    const key = keyOf(kind, s);
+    const data = `data-pack="${esc(p.id)}" data-kind="${kind}" data-entry="${esc(key)}"`;
+    const id = `${esc(p.id)}-${kind}-${esc(key)}`;
+    const about = kind === 'subclasses'
+      ? `${s.class} subclass · ${many(Object.values(s.features).flat().length, 'feature')}`
+      : WASD.spellPicker.facts(s);
+    const clash = p.on && K.clashOf(s);
+    const lost = p.on && kind === 'subclasses' ? K.missingSpells(s) : [];
+    return `
+      <li class="item-row pack-entry">
+        <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>
+          ${clash ? `<br>${WASD.icon('warning')} Not used: this name is already in ${esc(clash)}.` : ''}
+          ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}</span>
+        <span class="item-row__buttons">
+          <button type="button" class="btn btn--small" id="edit-${id}" data-action="pack-edit" ${data} aria-label="Edit ${esc(s.name)}" aria-haspopup="dialog">Edit</button>
+          <button type="button" class="btn btn--small" id="remove-${id}" data-action="pack-remove" ${data} aria-label="Delete ${esc(s.name)}" aria-haspopup="dialog">Delete</button>
+        </span>
+      </li>`;
+  }
+  function packSection(p) {
+    const id = esc(p.id);
+    const btn = (action, label, more) => `<button type="button" class="btn btn--small" id="${action}-${id}" data-action="${action}" data-pack="${id}" aria-label="${esc(`${label}: ${p.name}`)}"${more || ''}>${label}</button>`;
+    const dialog = ' aria-haspopup="dialog"';
+    const list = (kind, title) => (p[kind].length ? `<h4>${title}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
+    return `
+      <section class="pack" aria-labelledby="pack-${id}">
+        <h3 id="pack-${id}">${esc(p.name)}</h3>
+        <p><span class="tag${p.on ? ' tag--on' : ''}">${p.on ? 'On' : 'Off'}</span> <span class="muted">${esc(countText(p))}</span></p>
+        ${list('subclasses', 'Subclasses')}${list('spells', 'Spells')}
+        <div class="button-row">
+          ${btn('pack-toggle', p.on ? 'Turn off' : 'Turn on')}
+          ${btn('pack-add-subclass', 'Add a subclass', dialog)}
+          ${btn('pack-add-spell', 'Add a spell', dialog)}
+          ${btn('pack-rename', 'Rename', dialog)}
+          ${btn('pack-export', 'Export')}
+          ${btn('pack-delete', 'Delete pack', dialog)}
+        </div>
+      </section>`;
+  }
+
+  WASD.pages.content = {
+    title: 'Content packs',
+    render() {
+      const packs = K.list();
+      return `
+        <p>Hero's Ledger comes with the free rules (SRD 5.1). Here you can add subclasses and spells from a book you own, or your own homebrew.
+          They are saved in this browser only. Nothing is sent anywhere.</p>
+        <div class="button-row">
+          <button type="button" class="btn btn--primary" id="pack-new-subclass" data-action="pack-add-subclass" aria-haspopup="dialog">Add a subclass</button>
+          <button type="button" class="btn" id="pack-new-spell" data-action="pack-add-spell" aria-haspopup="dialog">Add a spell</button>
+        </div>
+        <h2>Your packs</h2>
+        ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. Adding your first subclass or spell makes one.</p>'}
+        ${K.unreadableCount() ? `<p class="callout">${WASD.icon('warning')} ${many(K.unreadableCount(), 'saved pack')} can’t be opened by this version of the app. Nothing was deleted.</p>` : ''}
+        <h2>Import a pack</h2>
+        <div class="field">
+          <label for="pack-import">Content pack file (.json)</label>
+          <input type="file" class="input" id="pack-import" data-input="import-pack" accept=".json,application/json"
+                 aria-describedby="pack-import-hint${importError ? ' pack-import-error' : ''}"${importError ? ' aria-invalid="true"' : ''}>
+          <p class="hint" id="pack-import-hint">A file saved with Export on this page. It is read in your browser; nothing is uploaded.</p>
+        </div>
+        ${importError ? `<p class="field-error" id="pack-import-error">${WASD.icon('warning')} ${esc(importError)}</p>` : ''}
+        <h2>Good to know</h2>
+        <ul class="plain-list plain-list--spaced">
+          <li>Character files don’t include packs. To move to another device, export both.</li>
+          <li>Text from a published book belongs to its publisher. Keep it for yourself and share only what you may share.</li>
+          <li>Subclasses that give a class its own spellcasting (a Fighter or Rogue who learns spells) can be added as text, but the app doesn’t track their spell slots yet.</li>
+        </ul>
+        <p><a href="#/characters">Go to Characters</a></p>`;
+    },
+  };
+  window.addEventListener('hashchange', () => { importError = ''; });
+
+  WASD.packPage = { importPack };
+})(window.WASD);

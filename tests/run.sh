@@ -23,7 +23,7 @@ OUT_NATIVE="$ROOT_NATIVE/tests/.out"
 mkdir -p "$OUT"
 rm -rf "$OUT"/profile-* "$OUT"/*-browser.log 2>/dev/null   # leftovers from earlier runs (best effort)
 
-QUICK="start combat wizards demo extra features qol gear choices practice classes powers multiclass spells saved-data layout"
+QUICK="start combat wizards demo extra features qol gear choices practice classes powers multiclass spells packs saved-data layout"
 ALL="$QUICK audit monkey"
 
 find_browser() {
@@ -134,6 +134,7 @@ run_suite() {
     powers)     build_app_page powers "suites/powers.js";   check powers powers "" 1280 $((90000*S)) ;;
     multiclass) build_app_page multiclass "suites/multiclass.js"; check multiclass multiclass "" 1280 $((120000*S)) ;;
     spells)     build_app_page spells "suites/spells.js";   check spells spells "" 1280 $((90000*S)) ;;
+    packs)      build_app_page packs "suites/packs.js";     check packs packs "" 1280 $((120000*S)) ;;
     features)   build_app_page features "suites/features.js"; check features features "" 1280 $((120000*S)) ;;
     saved-data) build_app_page saved-data "suites/saved-data.js" "suites/saved-data-head.js"
                 for q in "" "?old=1" "?v2=1" "?badjson=1" "?badroster=1"; do check saved-data saved-data "$q" 1280 $((20000*S)); done ;;
@@ -145,7 +146,8 @@ run_suite() {
                 STEPS="${MONKEY_STEPS:-1200}"
                 check monkey monkey "?seed=${SEED:-1}&steps=$STEPS" 900 $((900000*S))
                 check monkey monkey "?seed=$(( ${SEED:-1} + 1 ))&steps=$STEPS&finish=1" 900 $((900000*S))
-                check monkey monkey "?seed=$(( ${SEED:-1} + 2 ))&steps=$STEPS&finish=1&multi=1" 900 $((900000*S)) ;;
+                check monkey monkey "?seed=$(( ${SEED:-1} + 2 ))&steps=$STEPS&finish=1&multi=1" 900 $((900000*S))
+                check monkey monkey "?seed=$(( ${SEED:-1} + 3 ))&steps=$STEPS&finish=1&multi=1&packs=1" 900 $((900000*S)) ;;
     *) echo "Unknown suite '$1'. Suites: $ALL"; exit 2 ;;
   esac
 }

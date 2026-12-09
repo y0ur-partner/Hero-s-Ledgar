@@ -128,6 +128,8 @@
           <li><strong>Escape</strong>: close a dialog without saving.</li>
           <li><strong>Quick Page, then 1 to 7</strong>: jump to a card.</li>
         </ul>
+        <h2>Your own subclasses and spells</h2>
+        <p>The app comes with the free rules (SRD). On the <a href="#/content">Content packs page</a> you can add subclasses and spells from a book you own, or your homebrew.</p>
         <h2>Use it offline</h2>
         <p>Open Hero's Ledger once while online: it saves itself on your device and then works without internet.
           To keep it like an app, add it to your home screen (Safari: Share, then Add to Home Screen; Chrome or Edge: Install app).</p>

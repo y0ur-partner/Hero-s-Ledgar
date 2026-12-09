@@ -142,15 +142,23 @@
                   aria-label="Restore ${esc(id.name)} to level ${s.level}" aria-haspopup="dialog">Restore</button>
         </li>`).join('');
 
+      const subText = (c) => (c.subclass ? ` (${c.subclass}${c.pack ? `, from your pack ${c.pack}` : ''})` : '');
+      // Change subclass: when a content pack gives a choice, or the one the character has can't be found.
+      const changeable = id.classes.filter((c) => WASD.classData[c.name] && WASD.classData[c.name].subclass && c.level >= WASD.classData[c.name].subclass.level
+        && (c.missing || WASD.subclassesFor(c.name).length > 1));
+      const changeSub = changeable.map((c) => `
+          <button type="button" class="btn btn--small" id="change-subclass-${c.name.toLowerCase()}" data-action="change-subclass" data-cls="${esc(c.name)}" aria-haspopup="dialog">Change ${id.classes.length > 1 ? `${esc(c.name.toLowerCase())} ` : ''}subclass</button>`).join('');
+
       return `
+        ${WASD.packForms.missingNote(ch)}
         <dl class="pair-list">
           <div><dt>Name</dt><dd>${esc(id.name)}</dd></div>
           <div><dt>Race</dt><dd>${esc(id.race)}</dd></div>
           <div><dt>Subrace</dt><dd>${id.subrace ? esc(id.subrace) : 'None'}</dd></div>
           ${id.classes.length > 1
-            ? `<div><dt>Classes</dt><dd>${id.classes.map((c) => esc(`${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`)).join('<br>')}</dd></div>
+            ? `<div><dt>Classes</dt><dd>${id.classes.map((c) => esc(`${c.name} ${c.level}${subText(c)}`)).join('<br>')}</dd></div>
           <div><dt>Character level</dt><dd>${id.level}</dd></div>`
-            : `<div><dt>Class</dt><dd>${esc(id.className)}${id.subclass ? ` (${esc(id.subclass)})` : ''}</dd></div>
+            : `<div><dt>Class</dt><dd>${esc(id.className + subText(id.classes[0]))}</dd></div>
           <div><dt>Level</dt><dd>${id.level}</dd></div>`}
           <div><dt>Background</dt><dd>${esc(id.background)}</dd></div>
           <div><dt>Languages</dt><dd>${ch.languages.length ? esc(ch.languages.join(', ')) : 'None'}</dd></div>
@@ -159,7 +167,7 @@
           <div><dt>Experience</dt><dd>${id.experience} XP</dd></div>
         </dl>
         <div class="button-row">
-          <button type="button" class="btn btn--small" id="edit-details" data-action="edit-details" aria-haspopup="dialog">Edit details</button>
+          <button type="button" class="btn btn--small" id="edit-details" data-action="edit-details" aria-haspopup="dialog">Edit details</button>${changeSub}
         </div>
         <${h}>Level history</${h}>
         ${history.length

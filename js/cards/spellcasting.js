@@ -131,7 +131,7 @@ WASD.registerCard({
             <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${regainBtn ? `<span class="item-row__buttons">${castBtn}${regainBtn}</span>` : castBtn}
           </div>
           ${usedUp ? `<p class="hint">${sp.signature ? 'Cast it with a spell slot, or without one again after' : 'Comes back after'} ${WASD.spellCast.restText(sp)}.</p>` : ''}
-          ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : ''}
+          ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : '<p class="hint">The app has no details for this spell. If it is from a content pack, turn the pack on or import it on the <a href="#/content">Content packs page</a>.</p>'}
         </li>`;
     };
     /** A list of spells grouped by level, with headings of level `tag`. */

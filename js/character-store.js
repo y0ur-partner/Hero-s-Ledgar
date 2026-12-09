@@ -14,6 +14,9 @@
  *   WASD.saveSnapshot()               keep a copy of the active character at its level (Level Up calls this)
  *   WASD.getHistory()                 saved earlier levels of the active character, lowest first
  *   WASD.restoreLevel(level)          go back to a saved level; the current sheet is saved too
+ *   WASD.rederive()                   work the sheet out again after the content packs change (js/packs.js)
+ *   WASD.charactersWith(test)         names of the saved characters whose sheet passes test(ch)
+ *   WASD.renameContent(...)           a subclass or spell got another name in a content pack
  *   WASD.startPractice(raw) / endPractice() / inPractice()
  *                                     guided practice: a character kept in memory only, never saved
  *
@@ -113,6 +116,32 @@
     changed(true);
   };
   WASD.inPractice = () => !!practice;
+
+  WASD.rederive = function () {
+    rebuild();
+    if (WASD.refresh) WASD.refresh();
+  };
+  WASD.charactersWith = (test) => roster.characters.filter((c) => test(WASD.rules.derive(c.raw))).map((c) => c.raw.identity.name);
+
+  /** Follow a new name in every saved character and earlier level. kind: 'subclasses' (of className) or 'spells'. */
+  WASD.renameContent = function (kind, from, to, className) {
+    roster.characters.flatMap((c) => [c.raw, ...c.history.map((h) => h.raw)]).forEach((raw) => {
+      if (kind === 'subclasses') {
+        const id = raw.identity;
+        const mine = [...(id.classes || []).filter((c) => c.name === className), ...(id.className === className ? [id] : [])].filter((c) => c.subclass === from);
+        if (!mine.length) return;
+        mine.forEach((c) => { c.subclass = to; });
+        raw.features.forEach((x) => { if (WASD.fromSubclass(x, from)) x.source = to + x.source.slice(from.length); });
+        return;
+      }
+      const sc = raw.spellcasting || {};
+      (sc.spells || []).forEach((x) => { if (x.name === from) x.name = to; });
+      if (sc.concentrating === from) sc.concentrating = to;
+      Object.keys(raw.choices || {}).filter((g) => (WASD.CHOICE_GROUPS[g] || {}).type === 'spell' && Array.isArray(raw.choices[g]))
+        .forEach((g) => { raw.choices[g] = raw.choices[g].map((n) => (n === from ? to : n)); });
+    });
+    save();
+  };
 
   /** Change the active character. `change` receives the raw object and edits it in place. */
   WASD.updateCharacter = function (change) {
@@ -243,6 +272,7 @@
     let data;
     try { data = JSON.parse(text); } catch (e) { return { error: 'This file is not a character file (it is not valid JSON).' }; }
     if (!data || typeof data !== 'object') return { error: 'This file does not contain a character.' };
+    if (data.format === 'heros-ledger-pack') return { error: 'This is a content pack, not a character. Import it on the Content packs page.' };
     if (unsafeText(data)) return { error: 'This file contains characters that are not allowed (< > or `).' };
     let list;
     if (Array.isArray(data.characters)) list = data.characters;

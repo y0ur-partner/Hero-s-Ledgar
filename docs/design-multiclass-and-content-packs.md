@@ -1,6 +1,7 @@
 # Design note: multiclassing and your own rules (content packs)
 
-Status: **multiclassing is built** (2026-12-08, section 1 describes it as it is). **Content packs are still a proposal.**
+Status: **multiclassing** and **content packs with subclasses and spells** are built (2026-12-08; both sections describe them as they are).
+Whole classes, races, backgrounds and feats in packs are still to do.
 
 ## 1. Multiclassing (2014 rules, all in the SRD 5.1)
 
@@ -69,62 +70,53 @@ choices: { fightingStyles: [...], fightingStylesOf: { Paladin: ['Defense'] } }
 
 ## 2. Your own rules: content packs
 
-The app ships only SRD content. Players who own the Player's Handbook (or write homebrew) can add their own
-**content pack**: a file they write or are given, kept only in their browser. The app never includes or
-uploads that content.
+The app ships only SRD content. Players who own a rulebook (or write homebrew) can add their own **content pack**.
+It is kept only in their browser. The app never includes or uploads that content.
 
-### What a pack can hold (first version)
+### What was decided
 
-| Type | Example | Fields (same shapes the app already uses) |
-|---|---|---|
-| **Subclasses** | College of Valor, Path of the Totem Warrior | `class`, `name`, `level`, `features: { level: [{ name, summary }] }`, optional `alwaysPrepared`, `resources`, `choices` |
-| **Races and subraces** | Wood Elf, Mountain Dwarf | `bonuses`, `speed`, `features`, `skills`, optional `cantrips`, `weaponProf` |
-| **Spells** | *hex*, *armor of Agathys* | `name`, `level`, `school`, `classes`, `castingTime`, `range`, `components`, `duration`, `concentration`, `ritual`, `text`, optional `roll` |
-| **Backgrounds** | Criminal, Soldier | `skills`, `feature: { name, summary }` |
-| **Feats** | Sharpshooter | `name`, `prerequisite`, `summary` |
+- **Forms first, files for sharing.** Few players would write JSON, so a pack is typed into forms. Export and Import move it.
+- **Text plus simple building blocks.** A subclass is features by level. On top of that the player can fill in what the app
+  already applies. A pack is data, never code, so any other rule stays text.
+- **Order:** subclasses and spells (done), then whole classes, then races, backgrounds and feats.
 
-Later, possibly whole classes (they need every table, so they come last).
+### What a pack holds now
 
-### File format
+| Type | Fields |
+|---|---|
+| **Subclass** | `class`, `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `resources` (a number, an ability modifier or the proficiency bonus; short or long rest), `alwaysPrepared` by level, `spellList` (more spells to choose from) |
+| **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
 
-```json
-{
-  "format": "heros-ledger-pack",
-  "version": 1,
-  "id": "my-phb-subclasses",
-  "name": "My Player's Handbook subclasses",
-  "note": "Typed from my own book, for my own use.",
-  "subclasses": [
-    { "class": "Bard", "name": "College of Valor", "level": 3,
-      "features": { "3": [{ "name": "Bonus Proficiencies", "summary": "..." }] } }
-  ],
-  "spells": [ { "name": "Hex", "level": 1, "classes": ["Warlock"], "...": "..." } ]
-}
-```
+The full file format is at the top of `js/packs.js`.
 
-### How it works in the app
+### How it works
 
-- **Rules & content page** (`#/content`, linked from Characters and Help): import a pack, see what it adds,
-  turn it on or off, delete it, export it. Packs are saved per browser (`wasd.packs.v1`), separate from characters.
-- **Choosing a subclass:** today the SRD's one subclass is taken automatically. With a pack, Level Up shows a
-  "Choose your subclass" step when there is more than one (SRD first, pack ones marked with the pack's name).
-- **Everywhere else** pack content appears next to SRD content, with a text tag naming the pack (never color alone).
-- **Characters remember their packs:** an exported character lists the pack ids it uses. Importing it without
-  the pack still works, and the app says which pack is missing instead of guessing.
-- **Safety:** a pack is data only (JSON), never code. It is checked before it's saved (known fields, text length,
-  no `<`, `>` or backticks, like character import), and every text is escaped when shown.
-- **Rules effects:** only what the app already knows how to apply (always-prepared spells, resources, choices,
-  skills, speed, unarmored AC, critical range). Anything else is shown as text, the same as SRD features today.
+- **Content packs page** (`#/content`, `js/pack-page.js`): add, edit, turn on or off, rename, export, import, delete.
+  Saved as `wasd.packs.v1`, apart from characters.
+- **Choosing a subclass:** Level Up has a Subclass step (New character: the Class step) only when a pack gives a choice.
+  Without packs nothing changed. **Change subclass** on the Identity card is for characters that already took the SRD's one.
+- **Characters save names, not pack ids.** `identity.subclass` is the subclass's name, as before. Renaming an entry in the
+  form renames it in every saved character and earlier level.
+- **Features are read from the pack**, so a correction shows up at once. A copy is also saved with the character, and that
+  copy is shown when the pack is off or missing. The sheet then says what is missing, and nothing is deleted.
+- **The same name twice:** the SRD wins, then the first pack that is on. The page marks the entry that isn't used.
+- **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs.js`): known fields only, limits on
+  length, no `<`, `>` or backticks. Every text is escaped when shown. Saved packs that can't be read are kept, not deleted.
 
-### Possible later step: an in-app editor
+### Limits
 
-A form to type a subclass or spell instead of writing JSON (the same checks, then saved as a pack).
-More work, but friendlier for players who don't write JSON.
+- A subclass can't bring spellcasting to a class without it (a Fighter or Rogue who learns spells): that is text only.
+- Skills from a subclass are set with Change skills. New groups of choices, extra damage dice and AC rules are text.
+- A character file doesn't include its packs.
 
-## Suggested order
+### Next: whole classes
 
-1. **6th-9th level spells**: done (needed by levels 11-20, and a pack's spells use the same shape).
-2. **Content packs** with subclasses and spells first (a pack page, import and validation, the subclass choice step).
-   Then races, backgrounds and feats.
-3. **Multiclassing**: done first after all (2026-12-08). Each class in `identity.classes` has its own `subclass`, so a
-   pack's subclass can belong to any of a character's classes.
+A class needs its hit die, saves, proficiencies, skills, features to level 20, Ability Score Improvement levels, starting
+gear, subclass level, multiclassing rules and, if it casts, its spell tables. The plan is **start from a copy** of an SRD
+class and change it. Two things to solve first:
+
+1. The code reads `WASD.classData[name]` directly in many places, so pack classes should be added to it while the pack is on,
+   and a character whose class is missing has to stay readable.
+2. Casting: a half caster that starts at level 1 or rounds up needs its own slot table and multiclass rule.
+
+The test content (for example an Artificer) is typed in from the player's own book and never goes into this repository.

@@ -118,7 +118,8 @@ WASD.multiclassGives = function (className) {
  */
 WASD.overlaps = function (ch, className, features) {
   const others = ch.identity.classes.filter((c) => c.name !== className);
-  const has = (c, name) => Object.keys(WASD.classData[c.name].features).some((l) => c.level >= Number(l) && WASD.classData[c.name].features[l].some((x) => x.name === name));
+  const has = (c, name) => [WASD.classData[c.name], WASD.subclassOf(c.name, c.subclass)].filter(Boolean)
+    .some((d) => Object.keys(d.features).some((l) => c.level >= Number(l) && d.features[l].some((x) => x.name === name)));
   const from = (name) => (others.find((c) => WASD.classData[c.name] && has(c, name)) || {}).name;
   const notes = [];
   const list = features.filter((x) => {
@@ -138,8 +139,9 @@ WASD.overlaps = function (ch, className, features) {
  * Give a raw character one level in className (in place): its class list, its character level, the
  * subclass when that class level brings one, and what a new class adds to the attacks.
  * Hit points, features, choices and spells are the Level Up dialog's job.
+ *   subclass: the one to take if this level brings it (left out: the SRD's; null: not chosen yet)
  */
-WASD.gainLevel = function (raw, className) {
+WASD.gainLevel = function (raw, className, subclass) {
   const id = raw.identity;
   const list = WASD.classesOf(raw);
   let mine = list.find((c) => c.name === className);
@@ -147,8 +149,9 @@ WASD.gainLevel = function (raw, className) {
   if (isNew) { mine = { name: className, level: 0, subclass: '' }; list.push(mine); }
   mine.level += 1;
   const cd = WASD.classData[className];
-  // The SRD has one subclass per class, so it is taken at its level.
-  if (cd && cd.subclass && mine.level === cd.subclass.level) mine.subclass = cd.subclass.name;
+  if (cd && cd.subclass && mine.level === cd.subclass.level && !WASD.subclassOf(className, mine.subclass)) {
+    mine.subclass = subclass === null ? '' : (WASD.subclassOf(className, subclass) || cd.subclass).name;
+  }
   id.level = list.reduce((n, c) => n + c.level, 0);
   id.className = list[0].name;
   id.subclass = list[0].subclass;
@@ -166,6 +169,41 @@ WASD.gainLevel = function (raw, className) {
   const attacks = raw.combat.attacks;
   if (start.martialArts && !attacks.some((a) => a.special === 'martialArts')) attacks.push({ id: 'unarmed', name: 'Unarmed strike', special: 'martialArts' });
   if (start.sneakAttack && !attacks.some((a) => a.special === 'sneakAttack')) attacks.push({ id: 'sneak', name: 'Sneak Attack', special: 'sneakAttack', note: 'once per turn' });
+  return raw;
+};
+
+/**
+ * Swap a character's subclass for another one (in place): the old one's features go, the new one's come
+ * for every level reached, and what it gives without a choice (Draconic Resilience's hit points and AC) follows.
+ * Picks made for the old subclass stay saved but don't count, so switching back brings them back.
+ */
+WASD.changeSubclass = function (raw, className, name, dragonId) {
+  const list = WASD.classesOf(raw);
+  const mine = list.find((c) => c.name === className);
+  const next = WASD.subclassOf(className, name);
+  if (!mine || !next) return raw;
+  const before = WASD.subclassOf(className, mine.subclass) || {};
+  const gained = [];
+  for (let l = next.level; l <= mine.level; l++) gained.push(...(next.features[l] || []).map((x) => ({ name: x.name, source: `${next.name} ${l}`, summary: x.summary })));
+  const old = mine.subclass;
+  const at = raw.features.findIndex((x) => WASD.fromSubclass(x, old));
+  const rest = raw.features.filter((x) => !WASD.fromSubclass(x, old) && !WASD.fromSubclass(x, next.name));
+  rest.splice(at < 0 ? rest.length : at, 0, ...WASD.nameDragon(gained, dragonId));
+  raw.features = rest;
+
+  mine.subclass = next.name;
+  raw.identity.subclass = list[0].subclass;
+  if (list.length > 1) raw.identity.classes = list;
+
+  const hp = raw.combat.hp;
+  const more = ((next.hpPerLevel || 0) - (before.hpPerLevel || 0)) * mine.level;
+  hp.max = Math.max(1, hp.max + more);
+  hp.current = Math.min(hp.max, hp.current > 0 ? Math.max(1, hp.current + more) : 0);
+  if (mine === list[0] && (before.unarmored || next.unarmored)) {
+    const rule = next.unarmored || WASD.classData[className].start.unarmored;
+    if (rule) raw.combat.unarmored = rule; else delete raw.combat.unarmored;
+  }
+  if (raw.combat.active) { delete raw.combat.active.frenzy; delete raw.combat.active.sacred; } // powers of the old subclass
   return raw;
 };
 

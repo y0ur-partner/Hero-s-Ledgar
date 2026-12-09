@@ -127,7 +127,7 @@
   /** Dragonborn breath weapon dice by level (2d6, 3d6 at 6th, 4d6 at 11th, 5d6 at 16th). */
   const breathDice = (level) => `${level >= 16 ? 5 : level >= 11 ? 4 : level >= 6 ? 3 : 2}d6`;
 
-  /** SRD spell data by name (js/data/spells.js), built once. */
+  /** Spell data by name (js/data/spells.js and content packs), built once; resetSpells() when the packs change. */
   let spellIndex = null;
   const spellData = (name) => {
     if (!spellIndex) spellIndex = new Map((WASD.spells || []).map((x) => [x.name, x]));
@@ -138,7 +138,7 @@
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
       const cd = (WASD.classData && WASD.classData[c.name]) || null;
-      return { ...c, first: i === 0, cd, sub: cd && cd.subclass && c.subclass === cd.subclass.name ? cd.subclass : null };
+      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null };
     });
     const [main] = classes;
     const multi = classes.length > 1;
@@ -167,7 +167,7 @@
     // A class taken later gives only some of its proficiencies (js/data/multiclass.js).
     const uniq = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
     const profsOf = (c, key) => ((c.first ? c.cd : WASD.MULTICLASS[c.name]) || {})[key] || [];
-    const weaponProfs = uniq([...classes.flatMap((c) => profsOf(c, 'weaponProf')), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || [])]);
+    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...((raceDef && raceDef.weaponProf) || []), ...((raceSub && raceSub.weaponProf) || [])]);
     const armorProfs = uniq(classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]));
     const knowsWeapon = (w) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
     const knowsArmor = (cat) => !main.cd || armorProfs.includes(cat);
@@ -506,7 +506,7 @@
     // slots are shared (js/data/multiclass.js), but each spell belongs to one class and uses its ability.
     let spellcasting = null;
     const usedMap = raw.combat.resourcesUsed || {};
-    const spellSlug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const spellSlug = WASD.slug;
     /**
      * Spells with a limited number of casts: Mystic Arcanum and some invocations (once per long rest),
      * Signature Spells (once per short or long rest without a slot). The use is counted with the other
@@ -613,6 +613,7 @@
           preparedMax: t.prepared                    // Cleric, Druid, Paladin, Wizard
             ? Math.max(1, mods[t.ability] + (t.prepared === 'halfLevel' ? Math.floor(c.level / 2) : c.level)) : null,
           spellbook: !!t.spellbook,
+          extraSpells: (c.sub && c.sub.spellList) || [], // the subclass adds these to the class's list
         };
       };
       spellcasting = {
@@ -650,6 +651,7 @@
       else if (d.perLevel) max = d.perLevel * lv;
       else if (d.levelPool) max = lv;
       else if (d.ability) max = Math.max(d.min || 1, mods[d.ability] + (d.plus || 0));
+      else if (d.prof) max = pb;
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       const recharge = d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
@@ -691,11 +693,22 @@
     // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
     const critOn = classes.flatMap((c) => [].concat((c.sub && c.sub.critOn) || []).filter((x) => started(c, x))).reduce((m, x) => Math.min(m, x.roll), 20);
 
+    // Features are saved with the character. A pack subclass's are read from the pack instead, so a correction
+    // there shows up here; the saved copy is what is left when the pack is off or not on this device.
+    let features = raw.features;
+    classes.filter((c) => c.sub && c.sub.pack).forEach(({ sub, level: lv }) => {
+      const live = Object.keys(sub.features).map(Number).filter((l) => l <= lv).sort((x, y) => x - y)
+        .flatMap((l) => sub.features[l].map((x) => ({ ...x, source: `${sub.name} ${l}`, pack: sub.pack })));
+      const at = features.findIndex((x) => WASD.fromSubclass(x, sub.name));
+      const rest = features.filter((x) => !WASD.fromSubclass(x, sub.name));
+      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
+    });
+
     return {
       identity: {
         ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race,
         level, // character level
-        classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass })),
+        classes: classes.map((c) => ({ name: c.name, level: c.level, subclass: c.subclass, pack: (c.sub && c.sub.pack) || '', missing: !!(c.cd && c.subclass && !c.sub) })), // missing: the subclass isn't in the app or a pack that is on
         classLabel: multi ? classes.map((c) => `${c.name} ${c.level}`).join(' / ') : main.name, // "Rogue" or "Fighter 3 / Wizard 2"
       },
       proficiencyBonus: pb,
@@ -745,7 +758,7 @@
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),
       },
       // The background's feature is listed with the class and race features.
-      features: bgDef ? [...raw.features, { ...bgDef.feature, source: `${raw.identity.background} background` }] : raw.features,
+      features: bgDef ? [...features, { ...bgDef.feature, source: `${raw.identity.background} background` }] : features,
       languages: uniq([...fixedLanguages, ...choices.languages]),
       tools: uniq([...fixedTools, ...choices.tools]),
       // [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options, summary }]
@@ -776,5 +789,6 @@
     formatDamage,
     derive,
     spellData,
+    resetSpells: () => { spellIndex = null; },
   };
 })(window.WASD);
