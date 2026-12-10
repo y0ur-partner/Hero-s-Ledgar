@@ -70,7 +70,7 @@
   const activeMods =(item) => (isActive(item) ? item.modifiers || [] : item.equipped && item.kind === 'shield' ? SHIELD_AC : []);
 
   /** One damage part { dice:'1d6', bonus:3, type:'piercing' } -> "1d6+3 piercing" */
-  const formatPart = (p) => `${withMod(p.dice, p.bonus)} ${p.type}`;
+  const formatPart = (p) => `${p.dice ? withMod(p.dice, p.bonus) : Math.max(0, p.bonus || 0)} ${p.type}`; // no dice: a flat number
   /** All parts: "1d6+3 piercing + 1d6 fire". Damage types stay separate on purpose. */
   const formatDamage = (parts) => parts.map(formatPart).join(' + ');
 
@@ -614,14 +614,16 @@
           note: [...boost.notes, a.note].filter(Boolean).join('. '),
         };
       });
-    // An unarmed strike from a pack feat (a die instead of 1 + Strength). A Monk's Martial Arts row stays the one shown.
+    // Unarmed strike (SRD 5.1, Combat): everyone is proficient with it; 1 + Strength bludgeoning, a melee weapon attack
+    // (Rage adds to it). A pack feat can give a die instead of the 1. A Monk's Martial Arts row stays the one shown.
     const unarmedFeat = featOnce.filter((d) => d.unarmedDie).sort((x, y) => Number(y.unarmedDie.slice(1)) - Number(x.unarmedDie.slice(1)))[0];
-    if (unarmedFeat && !raw.combat.attacks.some((a) => a.special === 'martialArts')) {
+    if (!raw.combat.attacks.some((a) => a.special === 'martialArts')) {
       const boost = boosts('unarmed', true, true);
+      const bonus = mods.str + b('damage') + boost.damage;
       attacks.push({
-        id: 'unarmed', name: 'Unarmed strike', toHit: mods.str + pb + b('toHit') + boost.hit, effects: attackEffects('str', true), critFrom: boost.critFrom,
-        damage: [{ dice: `1${unarmedFeat.unarmedDie}`, bonus: mods.str + b('damage') + boost.damage, type: 'bludgeoning', ...boost.part }],
-        note: [`${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1`, ...boost.notes].join('. '),
+        id: 'unarmed', name: 'Unarmed strike', toHit: mods.str + pb + b('toHit') + boost.hit, effects: attackEffects('str', true), critFrom: unarmedFeat ? boost.critFrom : [],
+        damage: [unarmedFeat ? { dice: `1${unarmedFeat.unarmedDie}`, bonus, type: 'bludgeoning', ...boost.part } : { dice: '', bonus: 1 + bonus, type: 'bludgeoning' }],
+        note: [unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].join('. '),
       });
     }
     if (sacred && equippedWeapons.length) {

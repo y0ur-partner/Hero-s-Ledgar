@@ -34,10 +34,12 @@
    * returns: [{ type, dice, bonus, rolls:[4], total:7 }, ...]  (one entry per damage type)
    * With { crit: true }, '1d6' is rolled as 2d6 and `dice` says '2d6'. A part's critExtra adds that many
    * more dice on a critical hit (Brutal Critical, Savage Attacks): 1d12 with critExtra 1 is 3d12.
+   * A part with no dice (dice: '', like an unarmed strike's 1 + Strength) is just its bonus, critical or not.
    */
   function rollParts(parts, opts) {
     const times = opts && opts.crit ? 2 : 1;
     return parts.map((p) => {
+      if (!parse(p.dice)) return { type: p.type, dice: '', bonus: p.bonus || 0, rolls: [], rerolls: [], total: p.bonus || 0 };
       const { count, sides } = parse(p.dice);
       const n = count * times + (times > 1 ? p.critExtra || 0 : 0);
       let rolls = (p.rerollLow || p.critExtra ? WASD.dice.roll : roll)(n, sides); // WASD.dice.roll so tests can set the dice

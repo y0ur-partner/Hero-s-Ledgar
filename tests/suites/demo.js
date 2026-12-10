@@ -55,7 +55,7 @@ const status = () => $('#status').textContent;
     await click('#hp-method-average');
     ok(/Max HP 31 → 38 \(gain 7\)/.test($('#wizard-body').innerText), 'average 31 -> 38');
     await click('#wizard-next');
-    ok(/14 values/.test($('#wizard-body').innerText), '14 changes listed');
+    ok(/15 values/.test($('#wizard-body').innerText), '15 changes listed (the unarmed strike’s to hit too)');
     await click('#wizard-next');
     ok(/Uncanny Dodge/.test($('#wizard-body').innerText), 'Uncanny Dodge');
     await click('#wizard-next'); await click('#wizard-next'); await tick(150);

@@ -492,13 +492,21 @@ async function weaponsAndFists() {
   const fist = d.combat.attacks.find((a) => a.id === 'unarmed');
   ok(fist && fist.name === 'Unarmed strike' && fist.toHit === str + d.proficiencyBonus && fist.damage[0].dice === '1d4' && fist.damage[0].bonus === str && fist.damage[0].type === 'bludgeoning' && /Brawly: 1d4 instead of 1/.test(fist.note),
     'Fighter: unarmed strike ' + JSON.stringify(fist));
-  ok(!WASD.rules.derive(build('Fighter')).combat.attacks.some((a) => a.id === 'unarmed'), 'not without the feat');
+  const plain = WASD.rules.derive(build('Fighter')).combat.attacks.find((a) => a.id === 'unarmed');
+  ok(plain && plain.damage[0].dice === '' && plain.damage[0].bonus === 1 + str && plain.toHit === fist.toHit && WASD.rules.formatDamage(plain.damage) === `${1 + str} bludgeoning` && /1 \+ Strength, no dice/.test(plain.note),
+    'without the feat: 1 + Strength, no dice: ' + JSON.stringify(plain));
+  const flat = WASD.dice.rollParts(plain.damage, { crit: true })[0];
+  ok(flat.total === 1 + str && !flat.rolls.length && flat.dice === '', 'a flat part rolls as its number, even on a critical hit');
   raw = build('Monk'); WASD.addFeat(raw, 'Brawly', 'Feat');
   d = WASD.rules.derive(raw);
   ok(d.combat.attacks.filter((a) => /Unarmed/.test(a.name)).length === 1 && d.combat.attacks.find((a) => a.id === 'unarmed').note === 'Martial Arts', 'a Monk keeps Martial Arts');
   raw = build('Fighter'); WASD.addFeat(raw, 'Brawly', 'Feat'); raw.identity.name = 'Bo';
   WASD.addCharacter(raw); await go('#/card/combat');
   ok(/Unarmed strike/.test(page()) && /1d4/.test(page()), 'the Combat card has the row');
+  raw = build('Fighter'); raw.identity.name = 'Plain'; WASD.addCharacter(raw); await go('#/card/combat');
+  const btn = $('[data-action="roll-damage"][data-attack="unarmed"]');
+  if (btn) { btn.click(); await tick(); }
+  ok(btn && new RegExp(`Unarmed strike damage: no dice, ${1 + str} bludgeoning`).test(status()), 'rolling it says so: ' + status());
 
   // The form.
   await go('#/content');

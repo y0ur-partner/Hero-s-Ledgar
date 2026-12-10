@@ -5,6 +5,13 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Unarmed strikes',
+    items: [
+      'Every character now has an Unarmed strike row on the Combat card: a punch, kick or head-butt. It uses Strength and your proficiency bonus to hit and deals 1 + Strength bludgeoning damage, with no dice to roll. Rage adds its damage. Monks keep their Martial Arts row instead.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Weapon feats',
     items: [
       'A feat in your content pack can let you choose weapons to become proficient with. Weapons you already know can’t be chosen.',

@@ -567,7 +567,7 @@
     // One line and one total PER DAMAGE TYPE, so resistance/vulnerability can be applied per type.
     WASD.lastRoll = {
       title: `${a.name}: roll damage${crit ? ' (critical hit)' : ''}`,
-      lines: parts.map((p) => `${p.dice} ${p.type}: rolled ${p.rolls.join(', ')}${p.bonus ? `, ${signed(p.bonus)}` : ''} = ${p.total}`),
+      lines: parts.map((p) => (p.dice ? `${p.dice} ${p.type}: rolled ${p.rolls.join(', ')}${p.bonus ? `, ${signed(p.bonus)}` : ''} = ${p.total}` : `${p.type}: no dice, ${p.total}`)),
       total: parts.map((p) => `${p.total} ${p.type}`).join(' + '),
       note: notes.join(' '),
     };
@@ -575,7 +575,7 @@
     // Same shape as the to-hit message: the dice first, then the bonus, then the total.
     // e.g. "Shortsword damage: rolled 6, +3, total 9 piercing."
     const diceList = (r) => (r.length === 1 ? `${r[0]}` : `${r.slice(0, -1).join(', ')} and ${r[r.length - 1]}`);
-    const said = parts.map((p) => `rolled ${diceList(p.rolls)}${p.bonus ? `, ${signed(p.bonus)}` : ''}, total ${p.total} ${p.type}`);
+    const said = parts.map((p) => (p.dice ? `rolled ${diceList(p.rolls)}${p.bonus ? `, ${signed(p.bonus)}` : ''}, total ${p.total} ${p.type}` : `no dice, ${p.total} ${p.type}`));
     WASD.announce(`${a.name} ${crit ? 'critical ' : ''}damage: ${said.join('; ')}.${extra.length ? ` ${extra.join('. ')}.` : ''}${rerolled.length ? ` Great Weapon Fighting rerolled ${rerolled.map((x) => `a ${x.from}`).join(', ')}.` : ''}`);
   };
 
