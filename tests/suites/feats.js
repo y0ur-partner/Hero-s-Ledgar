@@ -460,13 +460,112 @@ async function aimAndArmor() {
   await click('#wizard-cancel');
 }
 
+// Weapons picked for a feat, and a feat's unarmed strike die (made up).
+const FIST_PACK = {
+  id: 'fist', name: 'Fist pack',
+  feats: [
+    { name: 'Arms Collector', summary: 'You learn some weapons.', pick: { weapons: 2 } },
+    { name: 'Brawly', summary: 'Your fists hurt.', unarmedDie: 'd4' },
+  ],
+};
+async function weaponsAndFists() {
+  ok(/unarmed strike die/.test(feat({ unarmedDie: 'd5' })) && /number of weapons/.test(feat({ pick: { weapons: 11 } })), 'the die and the count are checked');
+  setPacks([FIST_PACK]); await tick(100);
+  const build = (className) => { const f = { charName: 'Bo', className, race: 'Human' }; Object.entries(WASD.classData[className].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+
+  // Weapon proficiencies of your choice.
+  let raw = build('Wizard'); WASD.addFeat(raw, 'Arms Collector', 'Feat');
+  raw.choices = { featWeapons: ['dagger', 'longsword', 'greataxe', 'whip'] };
+  let d = WASD.rules.derive(raw);
+  const g = d.choices.find((x) => x.id === 'featWeapons');
+  ok(g && g.allowed === 2 && g.options.find((o) => o.id === 'dagger').why === 'Already proficient' && !g.options.find((o) => o.id === 'longsword').why && g.options.length === WASD.WEAPONS.length,
+    'every SRD weapon; a Wizard’s dagger is already known');
+  ok(d.equipment.weaponProfs.includes('longsword') && d.equipment.weaponProfs.includes('greataxe') && !d.equipment.weaponProfs.includes('whip'), 'the dagger is skipped, two count: ' + d.equipment.weaponProfs.join(', '));
+  ok(WASD.rules.derive(build('Fighter')).equipment.weaponProfs.includes('martial') && (() => { const r = build('Fighter'); WASD.addFeat(r, 'Arms Collector', 'Feat'); return WASD.rules.derive(r).choices.find((x) => x.id === 'featWeapons').options.every((o) => o.why); })(), 'a Fighter knows them all already');
+  const html = WASD.choiceUI.picker(g, { fields: {} }, d);
+  ok(/Longsword/.test(html) && /Simple and martial weapons\. Those you are already proficient with can’t be chosen\./.test(html), 'the picker lists them with a hint');
+
+  // Unarmed strikes with a die.
+  raw = build('Fighter'); WASD.addFeat(raw, 'Brawly', 'Feat');
+  d = WASD.rules.derive(raw);
+  const str = d.abilities.find((a) => a.key === 'str').mod;
+  const fist = d.combat.attacks.find((a) => a.id === 'unarmed');
+  ok(fist && fist.name === 'Unarmed strike' && fist.toHit === str + d.proficiencyBonus && fist.damage[0].dice === '1d4' && fist.damage[0].bonus === str && fist.damage[0].type === 'bludgeoning' && /Brawly: 1d4 instead of 1/.test(fist.note),
+    'Fighter: unarmed strike ' + JSON.stringify(fist));
+  ok(!WASD.rules.derive(build('Fighter')).combat.attacks.some((a) => a.id === 'unarmed'), 'not without the feat');
+  raw = build('Monk'); WASD.addFeat(raw, 'Brawly', 'Feat');
+  d = WASD.rules.derive(raw);
+  ok(d.combat.attacks.filter((a) => /Unarmed/.test(a.name)).length === 1 && d.combat.attacks.find((a) => a.id === 'unarmed').note === 'Martial Arts', 'a Monk keeps Martial Arts');
+  raw = build('Fighter'); WASD.addFeat(raw, 'Brawly', 'Feat'); raw.identity.name = 'Bo';
+  WASD.addCharacter(raw); await go('#/card/combat');
+  ok(/Unarmed strike/.test(page()) && /1d4/.test(page()), 'the Combat card has the row');
+
+  // The form.
+  await go('#/content');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[1].click(); await tick(); await next(); await next();
+  ok($('#unarmedDie').value === 'd4', 'the feat form shows the die');
+  await next(); await next();
+  ok(/Review/.test(heading()) && /unarmed strikes deal 1d4 \+ Strength/i.test(body()), body().slice(-200));
+  await click('#wizard-cancel');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[0].click(); await tick(); await next(); await next();
+  ok($('#pick-weapons').value === '2', 'and the weapons to pick');
+  await click('#wizard-cancel');
+}
+
+// Less to hit for more damage: a second row for heavy melee or ranged weapons (made up).
+const POWER_PACK = {
+  id: 'power', name: 'Power pack',
+  feats: [
+    { name: 'Heavy Hitter', summary: 'Swing hard.', powerAttack: { weapons: 'heavy', hit: -5, damage: 10 } },
+    { name: 'Far Shot', summary: 'Shoot hard.', powerAttack: { weapons: 'ranged', hit: -3, damage: 6 } },
+  ],
+};
+async function powerRows() {
+  ok(/one of/.test(feat({ powerAttack: { weapons: 'thrown', hit: -5, damage: 10 } })) && /from -10 to -1/.test(feat({ powerAttack: { weapons: 'heavy', hit: 5, damage: 10 } })) && /can’t be read/.test(feat({ powerAttack: 'yes' })), 'the trade is checked');
+  setPacks([POWER_PACK]); await tick(100);
+  const build = (className) => { const f = { charName: 'Hal', className, race: 'Human' }; Object.entries(WASD.classData[className].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+  const arm = (raw, id) => {
+    const w = WASD.weaponData(id);
+    raw.equipment.items.push({ id, srd: id, name: w.name, kind: 'weapon', qty: 1, equipped: true, modifiers: [] });
+    raw.combat.attacks.push({ id, itemId: id, srd: id, name: w.name, ability: w.kind === 'ranged' ? 'dex' : 'str', damage: [{ dice: w.dice, type: w.type }] });
+    return raw;
+  };
+  let raw = ['greataxe', 'handaxe', 'longbow'].reduce(arm, build('Fighter'));
+  WASD.addFeat(raw, 'Heavy Hitter', 'Feat'); WASD.addFeat(raw, 'Far Shot', 'Feat');
+  let d = WASD.rules.derive(raw);
+  const row = (id) => d.combat.attacks.find((a) => a.id === id);
+  const axe = row('greataxe'); const hard = row('greataxe-power');
+  ok(hard && hard.name === 'Greataxe (−5/+10)' && hard.toHit === axe.toHit - 5 && hard.damage[0].bonus === axe.damage[0].bonus + 10 && hard.damage[0].dice === '1d12' && /^Heavy Hitter: −5 to hit, \+10 damage/.test(hard.note),
+    'greataxe: ' + JSON.stringify(hard));
+  ok(!row('handaxe-power') && !row('handaxe-off-power'), 'a handaxe isn’t heavy');
+  const bow = row('longbow'); const far = row('longbow-power');
+  ok(far && far.toHit === bow.toHit - 3 && far.damage[0].bonus === bow.damage[0].bonus + 6 && far.ranged && far.range === bow.range && JSON.stringify(far.ammo) === JSON.stringify(bow.ammo), 'longbow: −3/+6, same range and ammunition');
+  // Only weapons you are proficient with.
+  raw = arm(build('Wizard'), 'greataxe'); WASD.addFeat(raw, 'Heavy Hitter', 'Feat');
+  d = WASD.rules.derive(raw);
+  ok(row('greataxe') && !row('greataxe-power'), 'a Wizard isn’t proficient with a greataxe: no second row');
+  raw = arm(build('Fighter'), 'greataxe'); raw.identity.name = 'Hal'; WASD.addFeat(raw, 'Heavy Hitter', 'Feat');
+  WASD.addCharacter(raw); await go('#/card/combat');
+  ok(/Greataxe \(−5\/\+10\)/.test(page()), 'the Combat card shows the row');
+
+  // The form.
+  await go('#/content');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[1].click(); await tick(); await next(); await next();
+  ok($('#powerWeapons').value === 'ranged' && $('#powerHit').value === '-3' && $('#powerDamage').value === '6', 'the feat form shows the trade');
+  await put('#powerHit', '4'); await next();
+  ok(/from −10 to −1/.test(error()) && focusId() === 'powerHit', 'a wrong number is caught: ' + error());
+  await put('#powerHit', '-3'); await next(); await next();
+  ok(/Review/.test(heading()) && /a −3 to hit, \+6 damage row for ranged weapons/i.test(body()), body().slice(-250));
+  await click('#wizard-cancel');
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 3 && (page().match(/Not used: this name is already in the free rules/g) || []).length === 1 && /Spell not found: Nowhere Spell/.test(page()), 'the first pack wins a name, and a missing spell is named');
   ok(Object.keys(WASD.FEATS).sort().join() === 'Grappler,Lost,Tested' && !WASD.FEATS.Grappler.pack && K.items().length === 1, 'what is in use');
   const everything = K.check(fileOf({
-    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2, skillsOrTools: 2 }, spellClass: 'Bard', cantripsAttack: true, mediumArmor: { maxDex: 3, stealth: true }, spellAbility: 'cha', resources: [{ name: 'Die', uses: 1, recharge: 'short', addsTo: 'Dice' }] }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
+    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2, skillsOrTools: 2 }, spellClass: 'Bard', cantripsAttack: true, mediumArmor: { maxDex: 3, stealth: true }, unarmedDie: 'd6', powerAttack: { weapons: 'heavy', hit: -5, damage: 10 }, spellAbility: 'cha', resources: [{ name: 'Die', uses: 1, recharge: 'short', addsTo: 'Dice' }] }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, weapons: 2, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
     backgrounds: [{ ...BG, blurb: 'b', tools: ['A'], languages: ['B'], pick: { languages: 2, gaming: 1, instruments: 1 }, feature: { name: 'F', summary: 'f' }, equipment: ['E'], consumables: [{ name: 'C', qty: 3 }], gold: 5, characteristics: { ideal: ['i'] } }],
     items: [{ ...ITEM, text: 't', modifiers: [{ stat: 'ac', value: 1 }], attunement: true, charges: { max: 3, recharge: 'none' }, weight: 0.5 }, { name: 'W', kind: 'weapon', stats: { cat: 'simple', kind: 'ranged', dice: '1d6', type: 'fire', props: ['light'], range: '30/60' }, extra: [{ dice: '1d4', type: 'cold' }] }, { name: 'G', kind: 'gear', consumable: true }],
   })).pack;
@@ -484,14 +583,14 @@ async function namesAndFiles() {
   }
   // Every rule of that feat on a level 1 Fighter: Str 16 + 2 = 18, set to 19; speed 40.
   const raw = mk('Fighter', 1); WASD.addFeat(raw, 'Tested', 'Feat'); const d = WASD.rules.derive(raw);
-  ok(d.abilities[0].score === 19 && d.abilities[0].base === 18 && d.combat.speed === 40 && d.combat.resources.find((x) => x.name === 'U').max === 12 && d.choices.filter((g) => /^feat/.test(g.id)).length === 6 && d.abilities.find((a) => a.key === 'wis').saveProficient !== false, 'all of it is applied');
+  ok(d.abilities[0].score === 19 && d.abilities[0].base === 18 && d.combat.speed === 40 && d.combat.resources.find((x) => x.name === 'U').max === 12 && d.choices.filter((g) => /^feat/.test(g.id)).length === 7 && d.abilities.find((a) => a.key === 'wis').saveProficient !== false, 'all of it is applied');
   K.change((p) => { p.length = 0; }); await go('#/content'); ok(/No packs yet/.test(page()) && Object.keys(WASD.FEATS).join() === 'Grappler' && Object.keys(WASD.backgrounds).join() === 'Acolyte', 'no packs: only the SRD again');
 }
 
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

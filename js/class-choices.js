@@ -78,6 +78,7 @@
     if (g.type === 'skill' && d.expertise) return `${d.list ? `Choose from ${orList(d.list)}. ` : ''}You become proficient in them, and your proficiency bonus is doubled for them. Skills you already have expertise in can’t be chosen.`;
     if (g.type === 'skill' && d.list) return `Choose from ${orList(d.list)}. Skills you are already proficient in can’t be chosen.`;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
+    if (g.type === 'weapon') return 'Simple and martial weapons. Those you are already proficient with can’t be chosen.';
     if (g.type === 'skillOrTool') return 'Any mix of skills and tools. Those you are already proficient in can’t be chosen.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
     if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;

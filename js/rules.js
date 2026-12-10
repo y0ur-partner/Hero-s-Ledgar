@@ -306,8 +306,10 @@
     const cantripsFrom = raceSub && (raceSub.pick || {}).cantrips ? split.subrace : split.race;
     const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
     const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, groupDefs, fightingStyles: fsChosen.slice() })
-      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [] };
+      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, fightingStyles: fsChosen.slice() })
+      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [] };
+    // Weapons picked for a feat (ids) count like the others, from here on (attacks are worked out below).
+    (choices.weapons || []).forEach((id) => { if (!weaponProfs.includes(id)) weaponProfs.push(id); });
     // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
     featOnce.forEach((d) => (d.spells || []).forEach((name) => {
       choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!d.spellSlots });
@@ -495,6 +497,8 @@
       return { id: pick ? pick.id : '', name: pick ? pick.name : '', qty: pick ? count(pick) : 0, spent: pick ? Math.max(0, Math.floor(Number(pick.spent) || 0)) : 0,
         options: stock.map((i) => ({ id: i.id, name: i.name, qty: count(i) })) };
     }
+    // Feats that trade to hit for damage: [{ weapons: 'heavy' | 'ranged', hit: -5, damage: 10, from: feat name }].
+    const powerRules = featOnce.filter((d) => d.powerAttack).map((d) => ({ ...d.powerAttack, from: d.name }));
     function weaponRows(a, w) {
       const finesse = w.props.includes('finesse');
       const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
@@ -532,6 +536,16 @@
         note: [...style, ...notes].join('. '),
         ...(ammoOf(a, w) ? { ammo: ammoOf(a, w) } : {}),
       }];
+      // A pack feat's trade of to hit for damage (heavy melee weapons, or ranged weapons, you are proficient with):
+      // a second row with the numbers changed, like the two-handed one.
+      powerRules.filter((p) => prof && (p.weapons === 'heavy' ? melee && w.props.includes('heavy') : !melee)).slice(0, 1).forEach((p) => {
+        const main = rows[0];
+        rows.push({
+          ...main, id: `${a.id}-power`, name: `${a.name} (−${-p.hit}/+${p.damage})`, toHit: main.toHit + p.hit,
+          damage: [{ ...main.damage[0], bonus: main.damage[0].bonus + p.damage }, ...main.damage.slice(1)],
+          note: [`${p.from}: −${-p.hit} to hit, +${p.damage} damage`, ...main.note.split('. ').filter((x) => x && !/^Not proficient/.test(x))].join('. '),
+        });
+      });
       // Versatile: a second row for the two-handed damage (not while holding a shield).
       if (melee && w.versatile && !shieldOn) {
         rows.push({
@@ -600,6 +614,16 @@
           note: [...boost.notes, a.note].filter(Boolean).join('. '),
         };
       });
+    // An unarmed strike from a pack feat (a die instead of 1 + Strength). A Monk's Martial Arts row stays the one shown.
+    const unarmedFeat = featOnce.filter((d) => d.unarmedDie).sort((x, y) => Number(y.unarmedDie.slice(1)) - Number(x.unarmedDie.slice(1)))[0];
+    if (unarmedFeat && !raw.combat.attacks.some((a) => a.special === 'martialArts')) {
+      const boost = boosts('unarmed', true, true);
+      attacks.push({
+        id: 'unarmed', name: 'Unarmed strike', toHit: mods.str + pb + b('toHit') + boost.hit, effects: attackEffects('str', true), critFrom: boost.critFrom,
+        damage: [{ dice: `1${unarmedFeat.unarmedDie}`, bonus: mods.str + b('damage') + boost.damage, type: 'bludgeoning', ...boost.part }],
+        note: [`${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1`, ...boost.notes].join('. '),
+      });
+    }
     if (sacred && equippedWeapons.length) {
       const held = attacks.find((a) => a.id === sacred);
       if (held) active.push({ id: 'sacred', name: 'Sacred Weapon', text: `${held.name}: +${Math.max(1, mods.cha)} to hit (added for you), counts as magical, sheds bright light.` });

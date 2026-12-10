@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Weapon feats',
+    items: [
+      'A feat in your content pack can let you choose weapons to become proficient with. Weapons you already know can’t be chosen.',
+      'A feat can make your unarmed strikes deal a die (such as 1d4) plus Strength, instead of 1 plus Strength. You then get an Unarmed strike row on the Combat card. A Monk keeps the Martial Arts row.',
+      'A feat can trade accuracy for damage, such as −5 to hit for +10 damage, with heavy melee weapons or with ranged weapons. Each weapon you are proficient with that qualifies gets a second row on the Combat card with those numbers, so you roll whichever you want.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Attack cantrips and medium armor feats',
     items: [
       'A feat in your content pack can say that its cantrips must need an attack roll. Only those cantrips are offered.',

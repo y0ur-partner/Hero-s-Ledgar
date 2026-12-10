@@ -55,7 +55,9 @@
  *       raise: { from: ['str', 'dex'], by: 1, save: true },            one of these scores, to 20 at most
  *       modifiers: [{ stat: 'initiative', value: 5 }],
  *       armorProf, weaponProf, skills, saves, tools, languages,
- *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, cantrips: 2, spells: 1 },   skillsOrTools: any mix
+ *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, weapons: 4, cantrips: 2, spells: 1 },   skillsOrTools: any mix
+ *       unarmedDie: 'd4',                                              unarmed strikes deal this die + Strength (a row on the Combat card)
+ *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
  *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from
@@ -130,7 +132,7 @@
   const STATS = Object.keys(WASD.rules.STAT_LABELS);
   const ITEM_KINDS = ['weapon', 'armor', 'shield', 'accessory', 'gear'];
   // What a feat or background lets you pick, and the choice group (js/data/choices.js) that asks for it.
-  const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', cantrips: 'featCantrips', spells: 'featSpells' };
+  const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', weapons: 'featWeapons', cantrips: 'featCantrips', spells: 'featSpells' };
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
@@ -515,6 +517,14 @@
     if (v.stealth) out.stealth = true;
     return Object.keys(out).length ? out : null;
   }
+  /** A feat's trade of to hit for damage: { weapons: 'heavy' (melee attacks with heavy weapons) | 'ranged', hit: -5, damage: 10 }. */
+  function powerAttackOf(v, name) {
+    if (!isObject(v)) fail(`${name}: the trade of to hit for damage can’t be read.`);
+    return {
+      weapons: oneOf(v.weapons, ['heavy', 'ranged'], `${name}: the weapons for the trade of to hit for damage`),
+      hit: int(v.hit, -10, -1, `${name}: the to hit penalty`), damage: int(v.damage, 1, 20, `${name}: the damage bonus`),
+    };
+  }
   function cleanFeat(s, label) {
     if (!isObject(s)) fail(`${label || 'A feat'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
@@ -540,6 +550,8 @@
       // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
       resources: usesList(s.resources, name, (r, n) => (r.addsTo ? { addsTo: nameOf(r.addsTo, `${n}: the counter it adds to`) } : {})),
       mediumArmor: mediumArmorOf(s.mediumArmor, name),
+      unarmedDie: s.unarmedDie ? oneOf(s.unarmedDie, ['d4', 'd6', 'd8', 'd10'], `${name}: the unarmed strike die`) : '',
+      powerAttack: s.powerAttack ? powerAttackOf(s.powerAttack, name) : null,
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
       spellClass: (pick.cantrips || pick.spells) && s.spellClass ? oneOf(s.spellClass, Object.keys(WASD.classData), `${name}: the class list for the spells`) : '',
       cantripsAttack: !!pick.cantrips && !!s.cantripsAttack,

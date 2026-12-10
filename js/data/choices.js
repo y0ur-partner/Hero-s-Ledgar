@@ -14,6 +14,7 @@
  *   expertise  a skill you are proficient in gets double proficiency (Rogue 6, Bard 3 and 10)
  *   language   a language you don't know yet (race extra language, background languages)
  *   tool       a tool proficiency from a list (Bard instruments, Monk, Dwarf artisan's tools)
+ *   weapon     proficiency with an SRD weapon you aren't proficient with yet (a pack feat's); picks are weapon ids
  *   spell      a spell or cantrip from a class list (or any list) that you always know
  *              (exactLevel: one spell level only; fromKnown: pick from spells you already have,
  *              e.g. the Wizard's Spell Mastery, which marks them instead of adding new ones)
@@ -141,6 +142,7 @@
     featExpertise: { name: 'Expertise (feat)', type: 'expertise' },
     featTools: { name: 'Tools (feat)', type: 'tool', pool: () => Object.values(WASD.TOOLS).flat(), summary: 'Tools of your choice, from a feat.' },
     featLanguages: { name: 'Languages (feat)', type: 'language', summary: 'Languages of your choice, from a feat.' },
+    featWeapons: { name: 'Weapons (feat)', type: 'weapon', summary: 'Proficiency with weapons of your choice, from a feat.' },
     featCantrips: { name: 'Cantrips (feat)', type: 'spell', anyClass: true, maxLevel: 0, feat: true, source: 'Feat' },
     featSpells: { name: '1st-level spells (feat)', type: 'spell', anyClass: true, exactLevel: 1, feat: true, innate: true, source: 'Feat' },
     bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with musical instruments of your choice.' },
@@ -178,7 +180,7 @@
   };
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
-  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'raceTools', 'featTools',
+  WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'raceTools', 'featTools', 'featWeapons',
     'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'featSkillsOrTools', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
     'extraFightingStyle', 'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip', 'raceCantrips',
     'featCantrips', 'featSpells', 'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
@@ -223,6 +225,7 @@
     const { level, classes, raceDef, raceSub } = ctx;
     const fixedLangs = ctx.languages || [];
     const fixedTools = ctx.tools || [];
+    const weaponProfs = ctx.weaponProfs || null; // null: an unknown class, every weapon counts
     const saved = raw.choices || {};
     /** What a class grants. A class taken later swaps its starting proficiency picks for the multiclass ones. */
     const ofClass = (c) => {
@@ -242,7 +245,7 @@
     // Saved spells without a class belong to the first one (js/data/multiclass.js).
     const knownIn = (c) => savedSpells.filter((s) => (s.cls || classes[0].name) === c.name).map((s) => s.name);
     const baseSkills = { ...Object.fromEntries((ctx.givenSkills || []).map((n) => [n, 'proficient'])), ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
-    const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [], picked: {} };
+    const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], picked: {} };
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
 
     WASD.CHOICE_ORDER.forEach((id) => {
@@ -272,6 +275,9 @@
           why: fixedLangs.includes(n) || out.languages.includes(n) ? 'Already known' : '' }));
       } else if (def.type === 'tool') {
         options = def.pool().map((n) => ({ id: n, name: n, summary: '', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' }));
+      } else if (def.type === 'weapon') {
+        const known = (w) => !weaponProfs || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id) || out.weapons.includes(w.id);
+        options = WASD.WEAPONS.map((w) => ({ id: w.id, name: w.name, summary: `${w.cat === 'simple' ? 'Simple' : 'Martial'} ${w.kind} weapon`, why: known(w) ? 'Already proficient' : '' }));
       } else if (def.type === 'skill') {
         // def.list: only these skills (a pack subclass's). def.expertise: they get expertise too, so one you are
         // already proficient in can be chosen (Knowledge Domain style); one with expertise can't.
@@ -313,6 +319,7 @@
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = def.expertise ? 'expertise' : 'proficient'; });
       if (def.type === 'language') out.languages.push(...picks);
       if (def.type === 'tool') out.tools.push(...picks);
+      if (def.type === 'weapon') out.weapons.push(...picks);
       if (def.type === 'skillOrTool') picks.forEach((n) => { if (SKILL_NAMES().includes(n)) out.skills[n] = 'proficient'; else out.tools.push(n); });
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
       if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source, cls: owner.name }; });

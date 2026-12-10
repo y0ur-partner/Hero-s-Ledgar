@@ -25,7 +25,7 @@
   // ---------- In words ----------
 
   const PICK_WORDS = {
-    skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
+    skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], weapons: ['weapon'], cantrips: ['cantrip'], spells: ['1st-level spell'],
     artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
   };
   const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])}${k === 'cantrips' && s.cantripsAttack ? ` that ${s.pick[k] === 1 ? 'needs' : 'need'} an attack roll` : ''} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
@@ -39,6 +39,8 @@
       ...bonusText(s.modifiers),
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
       mediumText(s.mediumArmor),
+      s.unarmedDie ? `unarmed strikes deal 1${s.unarmedDie} + Strength (a row on the Combat card)` : '',
+      s.powerAttack ? `a −${-s.powerAttack.hit} to hit, +${s.powerAttack.damage} damage row for ${s.powerAttack.weapons === 'heavy' ? 'heavy melee weapons' : 'ranged weapons'} you are proficient with, on the Combat card` : '',
       (s.skills || []).length ? `proficiency in ${WASD.listNames(s.skills)}` : '',
       (s.saves || []).length ? `proficiency in ${WASD.listNames(s.saves.map(abilityName))} saving throws` : '',
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
@@ -201,6 +203,10 @@
     f.cantripsAttack = !!s.cantripsAttack;
     f.mediumDex = s.mediumArmor && s.mediumArmor.maxDex ? String(s.mediumArmor.maxDex) : '';
     f.mediumStealth = !!(s.mediumArmor && s.mediumArmor.stealth);
+    f.unarmedDie = s.unarmedDie || '';
+    f.powerWeapons = s.powerAttack ? s.powerAttack.weapons : '';
+    f.powerHit = s.powerAttack ? String(s.powerAttack.hit) : '-5';
+    f.powerDamage = s.powerAttack ? String(s.powerAttack.damage) : '10';
     ((s.raise && s.raise.from) || []).forEach((k) => { f[`raise-${k}`] = true; });
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
@@ -233,7 +239,9 @@
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
-      pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
+      pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells']),
+      unarmedDie: f.unarmedDie || '',
+      powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
@@ -244,7 +252,7 @@
   };
   F.feat = ({ opener, entry }) => open({
     kind: 'feats', one: 'feat', entry, opener,
-    initial: entry ? featFields(entry) : { ...E.firstPack(), entryName: '', featText: '', needsAbility: '', needsOr: '', needsScore: '13', needsArmor: '', needsText: '', raiseBy: '0', spellAbility: '', spellClass: '' },
+    initial: entry ? featFields(entry) : { ...E.firstPack(), entryName: '', featText: '', needsAbility: '', needsOr: '', needsScore: '13', needsArmor: '', needsText: '', raiseBy: '0', spellAbility: '', spellClass: '', powerHit: '-5', powerDamage: '10' },
     from: (f) => featFrom(f, entry),
     steps: [
       {
@@ -287,9 +295,13 @@
       },
       {
         title: 'Proficiencies (optional)',
+        rerenderOnChange: onSelect,
         actions: rowActions,
         render: ({ fields: f }) => `
           ${group('Armor and weapons', F.PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join(''))}
+          ${select(f, 'unarmedDie', 'Unarmed strikes deal', [['', '1 + Strength (the usual)'], ['d4', '1d4 + Strength'], ['d6', '1d6 + Strength'], ['d8', '1d8 + Strength'], ['d10', '1d10 + Strength']], { narrow: true, hint: 'Shown as an Unarmed strike row on the Combat card. A Monk’s Martial Arts row is kept instead.' })}
+          ${group('Less to hit, more damage', select(f, 'powerWeapons', 'With', [['', 'None'], ['heavy', 'Heavy melee weapons'], ['ranged', 'Ranged weapons']], { narrow: true, hint: 'Weapons the character is proficient with get a second row on the Combat card with these numbers.' })
+            + (f.powerWeapons ? number(f, 'powerHit', 'To hit', { min: -10, max: -1 }) + number(f, 'powerDamage', 'Damage', { min: 1, max: 20 }) : ''))}
           ${group('In medium armor', select(f, 'mediumDex', 'Dexterity added to AC, at most', [['', '+2 (the usual)'], ['3', '+3']], { narrow: true })
             + tick(f, 'mediumStealth', 'No disadvantage on Stealth checks'))}
           ${boxes(f, 'prof-skill', 'These skills', SKILLS.map((n) => [n, n]))}
@@ -297,9 +309,17 @@
           ${input(f, 'toolNames', 'These tools', { max: 400, hint: 'Names with commas between them.' })}
           ${input(f, 'languageNames', 'These languages', { max: 400, hint: 'Names with commas between them.' })}
           ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }) + select(f, 'pick-skillsOrTools', 'Skills or tools, in any mix', COUNTS(6), { narrow: true }) + select(f, 'pick-expertise', 'Skills for expertise (double proficiency)', COUNTS(4), { narrow: true })
-            + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }))}
+            + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true })
+            + select(f, 'pick-weapons', 'Weapons (proficiency)', COUNTS(4), { narrow: true }))}
           ${listRows(f)}`,
-        validate: ({ fields: f }) => badText(f, ['toolNames', 'languageNames']),
+        validate({ fields: f }) {
+          const bad = badText(f, ['toolNames', 'languageNames']);
+          if (bad || !f.powerWeapons) return bad;
+          const hit = whole(f, 'powerHit');
+          const dmg = whole(f, 'powerDamage');
+          if (!(hit >= -10 && hit <= -1)) return { message: 'Enter the to hit change, a whole number from −10 to −1.', field: 'powerHit' };
+          return dmg >= 1 && dmg <= 20 ? null : { message: 'Enter the extra damage, a whole number from 1 to 20.', field: 'powerDamage' };
+        },
       },
       {
         title: 'Uses and spells (optional)',
