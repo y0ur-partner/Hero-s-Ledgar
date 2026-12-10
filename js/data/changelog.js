@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Feats from your race, and more feat rules',
+    items: [
+      'A race or subrace in your content pack can now give a feat at 1st level. New character then asks for it after your ability scores, so its prerequisites are checked, and asks for anything the feat lets you choose. You can also leave it and add it later.',
+      'A feat can let you pick skills or tools in any mix, such as three skills, or two skills and a tool.',
+      'A feat’s limited uses can join a counter you already have from somewhere else. For example, a feat’s extra die can be added to your Superiority Dice, instead of getting a counter of its own.',
+      'Vehicles (land) and Vehicles (water) are now in the tool lists, for feats and races that let you pick any tool.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Content pack feats follow more of their rules',
     items: [
       'A feat in your content pack can now say which class’s spell list its cantrips and spells come from, for example a feat that teaches wizard magic. Only spells from that list are offered, and each feat uses its own spellcasting ability, even if you have two such feats.',

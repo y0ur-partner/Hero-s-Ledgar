@@ -97,13 +97,14 @@ It is kept only in their browser. The app never includes or uploads that content
 | **Feat** | `summary`, `prerequisite` (ability scores: all of them, or one of them with `prerequisiteAny`), `prerequisiteCasts` (can cast at least one spell), `prerequisiteArmor` (light, medium or heavy), `prerequisiteText` (shown, not checked), `repeatable` (can be taken more than once), `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `spellClass` (the class list its cantrip and spell picks come from; none = any), `listPicks`, and the shared effects below |
 | **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
 | **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
-| **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
+| **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `feat` (one feat of the player's choice, picked in New character after the ability scores), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
 | **Subrace** | `race` (an SRD race or a pack race) and the same as a race, without `size`, `abilityPicks` or skill picks. Its `speed`, if given, replaces the race's |
 | **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`). `listPicks` can also name the SRD's Metamagic and Fighting Style |
 
 Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
 weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
-player chooses), `resources` (limited uses) and `spells`. The full file format is at the top of `js/packs.js`.
+player chooses; a feat can also offer skills or tools in any mix), `resources` (limited uses; a feat's can join a counter of
+another name with `addsTo`, such as a subclass's Superiority Dice) and `spells`. The tool lists include vehicles (land, water). The full file format is at the top of `js/packs.js`.
 
 ### How it works
 

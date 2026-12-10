@@ -136,6 +136,7 @@
     backgroundInstruments: { name: 'Musical instruments (background)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Musical instruments of your choice from your background.' },
     backgroundGaming: { name: 'Gaming sets (background)', type: 'tool', pool: () => WASD.TOOLS.gaming, summary: 'Gaming sets of your choice from your background.' },
     featSkills: { name: 'Skills (feat)', type: 'skill', summary: 'Proficiency in skills of your choice, from a feat.' },
+    featSkillsOrTools: { name: 'Skills or tools (feat)', type: 'skillOrTool', summary: 'Proficiency in skills or tools of your choice, in any mix, from a feat.' },
     featExpertise: { name: 'Expertise (feat)', type: 'expertise' },
     featTools: { name: 'Tools (feat)', type: 'tool', pool: () => Object.values(WASD.TOOLS).flat(), summary: 'Tools of your choice, from a feat.' },
     featLanguages: { name: 'Languages (feat)', type: 'language', summary: 'Languages of your choice, from a feat.' },
@@ -177,7 +178,7 @@
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
   WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'raceTools', 'featTools',
-    'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
+    'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'featSkillsOrTools', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
     'extraFightingStyle', 'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip', 'raceCantrips',
     'featCantrips', 'featSpells', 'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
@@ -272,6 +273,12 @@
       } else if (def.type === 'skill') {
         const list = (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
         options = list.map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] || out.skills[n] ? 'Already proficient' : '' }));
+      } else if (def.type === 'skillOrTool') {
+        // Any mix of skills and tools (ids are their names, which never match).
+        options = [
+          ...SKILL_NAMES().map((n) => ({ id: n, name: n, summary: 'Skill', why: baseSkills[n] || out.skills[n] ? 'Already proficient' : '' })),
+          ...Object.values(WASD.TOOLS).flat().map((n) => ({ id: n, name: n, summary: 'Tool', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' })),
+        ];
       } else if (def.type === 'expertise') {
         options = SKILL_NAMES().map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] === 'expertise' || out.skills[n] === 'expertise' ? 'Already has expertise' : proficient(n) ? '' : 'Not proficient yet' }));
       } else {
@@ -299,6 +306,7 @@
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
       if (def.type === 'language') out.languages.push(...picks);
       if (def.type === 'tool') out.tools.push(...picks);
+      if (def.type === 'skillOrTool') picks.forEach((n) => { if (SKILL_NAMES().includes(n)) out.skills[n] = 'proficient'; else out.tools.push(n); });
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
       if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source, cls: owner.name }; });
       else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability || (def.feat && ctx.featCaster.spellAbility), arcanum: !!def.arcanum,

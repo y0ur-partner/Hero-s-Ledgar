@@ -153,12 +153,28 @@
     return `${name} chosen. ${list.length} of ${max} chosen.`;
   }
 
+  /** The race or subrace (from a content pack) that gives a feat at 1st level, or ''. */
+  function featGiver(f) {
+    const r = WASD.raceDef(f.race);
+    if (!r) return '';
+    const sub = r.subraces.find((x) => x.name === f.subrace);
+    return sub && sub.feat ? sub.name : r.feat ? f.race : '';
+  }
   /** Turn the wizard's answers into a raw character (same shape as tests/fixtures/kira.js). */
   function build(f) {
     const raw = withSpells(buildBase(f), f);
-    WASD.choiceUI.applyAll(raw, f); // level 1 choices: Ranger favored enemy and terrain, High Elf cantrip
+    const giver = featGiver(f);
+    if (giver && WASD.featData(f.featName)) WASD.addFeat(raw, f.featName, `Feat (${giver})`, f.featAbility);
+    WASD.choiceUI.applyAll(raw, f); // level 1 choices: Ranger favored enemy and terrain, High Elf cantrip, the feat's picks
     return raw;
   }
+  /** The sheet without the race's feat, and with it: the feat list checks the first, the feat's choices come from the second. */
+  const sheetOf = (f, withFeat) => WASD.rules.derive(build(withFeat ? f : { ...f, featName: '' }));
+  const featGained = (f) => {
+    if (!featGiver(f) || !WASD.featData(f.featName)) return [];
+    const had = sheetOf(f, false).choices || [];
+    return (sheetOf(f, true).choices || []).filter((g) => g.allowed > ((had.find((x) => x.id === g.id) || { allowed: 0 }).allowed));
+  };
   /** Level 1 choices from the class (where: 'class') or race (where: 'race'), as pickers. */
   function levelOneChoices(f, where) {
     if (!f.className || !f.race || !WASD.classData[f.className] || !WASD.raceDef(f.race)) return '';
@@ -605,6 +621,27 @@
         return null;
       },
     },
+    // A race that gives a feat (a content pack's, like a variant human): after the scores, so its prerequisites can be checked.
+    {
+      title: 'Feat',
+      when: (st) => !!featGiver(st.fields),
+      rerenderOnChange: true,
+      render: ({ fields: f }) => `<p>As ${/^[aeiou]/i.test(featGiver(f)) ? 'an' : 'a'} ${esc(featGiver(f))}, you gain one feat of your choice.</p>
+        ${WASD.featUI.picker(sheetOf(f, false), f)}
+        <p class="hint">You can also leave it for now and add it later with Add a feat, on the Feats tab of the Features card.</p>`,
+      validate: ({ fields: f }) => (f.featName ? WASD.featUI.check(sheetOf(f, false), f) : null),
+    },
+    {
+      title: 'Feat choices',
+      when: (st) => featGained(st.fields).length > 0,
+      rerenderOnChange: true,
+      render(state) {
+        const after = sheetOf(state.fields, true);
+        return `<p>${esc(state.fields.featName)} lets you choose.</p>${featGained(state.fields).map((g) => WASD.choiceUI.picker(g, state, after)).join('')}`;
+      },
+      actions: WASD.choiceUI.actions,
+      validate: (state) => WASD.choiceUI.checkFull(featGained(state.fields), state.fields),
+    },
     // Cantrips, Spells (and a Wizard's prepared spells): only for classes that cast at 1st level.
     ...WASD.spellPicker.steps(spellRules),
     {
@@ -626,6 +663,7 @@
             <div><dt>Ability scores</dt><dd>${esc(scores)}</dd></div>
             <div><dt>Proficient skills</dt><dd>${esc(skills)}</dd></div>
             <div><dt>Features</dt><dd>${esc(ch.features.map((x) => x.name).join(', '))}</dd></div>
+            ${ch.feats.length ? `<div><dt>Feat</dt><dd>${esc(ch.feats.map((x) => x.name).join(', '))}</dd></div>` : ''}
             ${spells}
           </dl>
           <p class="hint">${esc(raw.identity.name)} is added to your characters. You can switch between characters on the Characters page.</p>`;

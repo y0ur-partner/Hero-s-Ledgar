@@ -755,7 +755,18 @@
       ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
         .map((i) => ({ d: { id: `item-${i.id}`, name: i.name, uses: num(i.charges.max), pool: i.charges.max > 1, unit: i.charges.max > 1 ? 'charges' : '', recharge: i.charges.recharge, item: true }, lv: level, cd: null })),
     ];
-    const resources = resDefs.filter((x) => x.lv >= (x.d.from || 1)).map(({ d, lv, cd }) => {
+    // A feat's uses with addsTo join that counter from another source when there is one (a die from a feat joins a
+    // subclass's Superiority Dice); otherwise they are a counter of their own.
+    const joinCounters = (list) => list.filter((x) => {
+      const to = x.addsTo && list.find((y) => y !== x && !y.addsTo && !y.unlimited && y.name.toLowerCase() === x.addsTo.toLowerCase());
+      if (!to) return true;
+      to.max += x.max;
+      to.used = Math.min(to.max, to.savedUsed);
+      to.left = to.max - to.used;
+      to.note = `${to.note ? `${to.note} ` : ''}Includes ${x.max} from ${x.name}.`;
+      return false;
+    }).map(({ addsTo, savedUsed, ...x }) => x);
+    const resources = joinCounters(resDefs.filter((x) => x.lv >= (x.d.from || 1)).map(({ d, lv, cd }) => {
       let max;
       // A null in a table means unlimited (Rage at Barbarian 20, Wild Shape at Druid 20).
       if (d.table && d.table[Math.min(lv, d.table.length) - 1] === null) {
@@ -770,13 +781,13 @@
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       // 'none' (some items): it doesn't come back with a rest.
       const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
-      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item,
+      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item, addsTo: d.addsTo || '', savedUsed: usedMap[d.id] || 0,
         shortRegain: d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
         note: d.dieTable ? (d.dieTable[lv - 1] ? `Your die: ${d.dieTable[lv - 1]}.` : '')
           : d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
       // Channel Divinity from two classes (Cleric and Paladin) is one pool: the uses don't add up, the higher count is yours.
-      .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i))))
+      .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i)))))
       .concat(((spellcasting || {}).spells || []).filter((x) => x.limit).map((x) => ({
         id: x.limit.id, name: `${x.name} (${x.source})`, max: 1, used: x.limit.used ? 1 : 0, left: x.limit.used ? 0 : 1,
         pool: false, unit: '', recharge: x.limit.recharge, spell: true,

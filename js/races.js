@@ -41,6 +41,7 @@
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
       (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
       ...picks,
+      s.feat ? 'one feat of your choice (chosen in New character)' : '',
       s.heavyArmorNoSlow ? 'heavy armor doesn’t lower your speed' : '',
       s.unarmored ? `natural armor: Armor Class ${s.unarmored.base}${s.unarmored.dex ? ' + your Dexterity modifier' : ''} when you wear no armor` : '',
       ...bonusText(s.modifiers),
@@ -66,7 +67,7 @@
       pickAbilities: String((s.abilityPicks || { count: 0 }).count), pickBy: String((s.abilityPicks || { by: 1 }).by), pickOthers: !!(s.abilityPicks && s.abilityPicks.others),
       languageNames: (s.languages || []).join(', '), toolNames: (s.tools || []).join(', '), ...pickFields(s), cantripClass: s.cantripClass || '',
       weaponNames: (s.weaponProf || []).filter((x) => !isCategory(x)).map((x) => (weaponNamed(x) || { name: x }).name).join(', '),
-      heavyNoSlow: !!s.heavyArmorNoSlow, armorBase: s.unarmored ? String(s.unarmored.base) : '', armorDex: !!(s.unarmored && s.unarmored.dex),
+      heavyNoSlow: !!s.heavyArmorNoSlow, raceFeat: !!s.feat, armorBase: s.unarmored ? String(s.unarmored.base) : '', armorDex: !!(s.unarmored && s.unarmored.dex),
       cantripNames: (s.cantrips || []).join(', '), spellAbility: s.spellAbility || '',
     };
     KEYS.forEach((k) => { f[`inc-${k}`] = String((s.bonuses || {})[k] || 0); });
@@ -92,7 +93,7 @@
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: [...F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v), ...names(f.weaponNames).map((n) => (weaponNamed(n) || { id: n }).id)],
       pick: picksFrom(f, isSub ? ['languages', 'tools', 'cantrips'] : ['skills', 'languages', 'tools', 'cantrips']), cantripClass: f.cantripClass,
-      heavyArmorNoSlow: !!f.heavyNoSlow, unarmored: f.armorBase ? { base: Number(f.armorBase), dex: !!f.armorDex } : null,
+      heavyArmorNoSlow: !!f.heavyNoSlow, feat: !!f.raceFeat, unarmored: f.armorBase ? { base: Number(f.armorBase), dex: !!f.armorDex } : null,
       features: filled(f, 'trait', 'name').map((n) => ({ name: val(f, `trait${n}-name`), summary: val(f, `trait${n}-text`) })),
       modifiers: bonusesFrom(f),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
@@ -164,7 +165,8 @@
               + input(f, 'weaponNames', 'These weapons', { max: 600, hint: 'Weapons from the free rules, with commas between them, for example: Longsword, Shortbow.' })
               + tick(f, 'heavyNoSlow', 'Heavy armor doesn’t lower the speed'))}
             ${group('The player chooses (optional)', (isSub ? '' : select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }))
-              + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }))}`,
+              + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true })
+              + tick(f, 'raceFeat', 'One feat, chosen when the character is made'))}`,
           validate: ({ fields: f }) => weaponError(f) || badText(f, ['languageNames', 'toolNames', 'weaponNames']),
         },
         {

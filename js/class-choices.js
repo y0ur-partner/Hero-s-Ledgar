@@ -76,6 +76,7 @@
   function ruleHint(g) {
     const d = g.def;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
+    if (g.type === 'skillOrTool') return 'Any mix of skills and tools. Those you are already proficient in can’t be chosen.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
     if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;
     if (g.type === 'spell' && d.feat) {

@@ -50,8 +50,8 @@
  *       raise: { from: ['str', 'dex'], by: 1, save: true },            one of these scores, to 20 at most
  *       modifiers: [{ stat: 'initiative', value: 5 }],
  *       armorProf, weaponProf, skills, saves, tools, languages,
- *       pick: { skills: 3, expertise: 1, tools: 1, languages: 1, cantrips: 2, spells: 1 },
- *       resources: [{ name, uses | ability | prof, recharge }],
+ *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, cantrips: 2, spells: 1 },   skillsOrTools: any mix
+ *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
  *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from
  *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
@@ -68,6 +68,7 @@
  *       skills, languages, tools, armorProf, weaponProf: ['martial', 'longsword'] (categories or weapon ids),
  *       pick: { skills: 2, languages: 1, tools: 1, cantrips: 1 }, cantripClass: 'Wizard' (or any class),
  *       heavyArmorNoSlow: true, unarmored: { base: 13, dex: true },             natural armor
+ *       feat: true,                                                             one feat of the player's choice at 1st level (New character)
  *       modifiers, features: [{ name, summary }], resources: [{ name, from: 3, uses | ability | prof, recharge }],
  *       cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, spellAbility: 'wis',  by character level, once per long rest
  *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
@@ -121,7 +122,7 @@
   const STATS = Object.keys(WASD.rules.STAT_LABELS);
   const ITEM_KINDS = ['weapon', 'armor', 'shield', 'accessory', 'gear'];
   // What a feat or background lets you pick, and the choice group (js/data/choices.js) that asks for it.
-  const FEAT_PICKS = { skills: 'featSkills', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', cantrips: 'featCantrips', spells: 'featSpells' };
+  const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', cantrips: 'featCantrips', spells: 'featSpells' };
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
@@ -495,7 +496,9 @@
       prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
       raise, modifiers: modifiersOf(s.modifiers, name), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
-      tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick, resources: usesList(s.resources, name, () => ({})),
+      tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick,
+      // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
+      resources: usesList(s.resources, name, (r, n) => (r.addsTo ? { addsTo: nameOf(r.addsTo, `${n}: the counter it adds to`) } : {})),
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
       spellClass: (pick.cantrips || pick.spells) && s.spellClass ? oneOf(s.spellClass, Object.keys(WASD.classData), `${name}: the class list for the spells`) : '',
       listPicks: listPicksOf(s.listPicks, name, null),
@@ -591,7 +594,7 @@
       skills: known(s.skills, SKILLS, `${name}: skills`), languages: namesOf(s.languages, `${name}: a language`), tools: namesOf(s.tools, `${name}: a tool`),
       armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, [...WEAPONS, ...WASD.WEAPONS.map((w) => w.id)], `${name}: weapons`),
       pick, cantripClass: pick.cantrips && s.cantripClass ? oneOf(s.cantripClass, Object.keys(WASD.classData), `${name}: the class list for cantrips`) : '',
-      heavyArmorNoSlow: !!s.heavyArmorNoSlow,
+      heavyArmorNoSlow: !!s.heavyArmorNoSlow, feat: !!s.feat,
       unarmored: s.unarmored ? { base: int(s.unarmored.base, 10, 20, `${name}: the natural armor’s Armor Class`), dex: !!s.unarmored.dex } : null,
       features, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {})),
       cantrips, spellsAt, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '',

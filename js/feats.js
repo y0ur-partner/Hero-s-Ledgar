@@ -25,7 +25,7 @@
   // ---------- In words ----------
 
   const PICK_WORDS = {
-    skills: ['skill'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
+    skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
     artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
   };
   const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
@@ -41,7 +41,7 @@
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
       (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
       ...pickText(s),
-      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''})`),
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
       ...listPickText(s.listPicks),
     ].filter(Boolean);
@@ -201,7 +201,7 @@
     (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
     (s.saves || []).forEach((x) => { f[`prof-save-${x}`] = true; });
     addBonuses(f, s.modifiers);
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge, addsTo: r.addsTo || '' }));
     addListPicks(f, s.listPicks);
     return f;
   }
@@ -227,8 +227,8 @@
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
-      pick: picksFrom(f, ['skills', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
-      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
+      pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       listPicks: listPicksFrom(f, false),
@@ -286,7 +286,7 @@
           ${boxes(f, 'prof-save', 'Saving throws', ABILITIES.map((a) => [a.key, a.name]))}
           ${input(f, 'toolNames', 'These tools', { max: 400, hint: 'Names with commas between them.' })}
           ${input(f, 'languageNames', 'These languages', { max: 400, hint: 'Names with commas between them.' })}
-          ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }) + select(f, 'pick-expertise', 'Skills for expertise (double proficiency)', COUNTS(4), { narrow: true })
+          ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }) + select(f, 'pick-skillsOrTools', 'Skills or tools, in any mix', COUNTS(6), { narrow: true }) + select(f, 'pick-expertise', 'Skills for expertise (double proficiency)', COUNTS(4), { narrow: true })
             + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }))}
           ${listRows(f)}`,
         validate: ({ fields: f }) => badText(f, ['toolNames', 'languageNames']),
@@ -299,7 +299,8 @@
           <h3>Limited uses</h3>
           <p class="hint">For something you can do a number of times before a rest. It gets a counter on the Combat card.</p>
           ${rows(f, 'uses', 'Limited use', 'name', { count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + select(f, `${p}count`, 'How many uses', USES)
-            + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
+            + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']])
+            + input(f, `${p}addsTo`, 'Adds to this counter, if the character has it (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. The uses join that counter instead of getting their own.' }))}
           <h3>Spells</h3>
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
           ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}
@@ -309,7 +310,7 @@
           ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
           ${tick(f, 'spellSlots', 'They can also be cast with spell slots')}`,
         validate({ fields: f }) {
-          const e = usesError(f) || E.spellError(f, 'featSpells');
+          const e = usesError(f) || badText(f, filled(f, 'uses', 'name').map((n) => `uses${n}-addsTo`)) || E.spellError(f, 'featSpells');
           if (e) return e;
           return (names(f.featSpells).length || Number(f['pick-cantrips']) || Number(f['pick-spells'])) && !f.spellAbility ? { message: 'Choose the ability these spells use.', field: 'spellAbility' } : null;
         },

@@ -4,7 +4,7 @@
  * paraphrases; the Acolyte's suggested characteristics are the SRD's own tables (CC BY 4.0).
  *
  *   WASD.LANGUAGES   { standard: [...], exotic: [...] }
- *   WASD.TOOLS       { artisan, instruments, gaming, other }
+ *   WASD.TOOLS       { artisan, instruments, gaming, other, vehicles }
  *   WASD.backgrounds { Acolyte: { skills, choices, feature, equipment, gold, characteristics } }
  *   WASD.FEATS       { Grappler: { prerequisite: { str: 13 }, summary } }
  * Content packs (js/packs.js) add their own to WASD.backgrounds and WASD.FEATS while they are on (those have `pack`).
@@ -39,6 +39,8 @@ WASD.TOOLS = {
   instruments: ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Lute', 'Lyre', 'Horn', 'Pan flute', 'Shawm', 'Viol'],
   gaming: ['Dice set', 'Playing card set'],
   other: ['Disguise kit', 'Forgery kit', 'Herbalism kit', 'Navigator’s tools', 'Poisoner’s kit', 'Thieves’ tools'],
+  // Vehicle proficiency counts as a tool proficiency in the 2014 rules (a background or feat can give it).
+  vehicles: ['Vehicles (land)', 'Vehicles (water)'],
 };
 
 WASD.backgrounds = {

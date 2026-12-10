@@ -316,13 +316,84 @@ async function featRules() {
   ok(JSON.stringify(edited.prerequisite) === '{"int":13}' && !edited.prerequisiteAny && edited.spellClass === 'Druid', 'without the “or”: ' + JSON.stringify(edited.prerequisite));
 }
 
+// Made-up content for a race's feat, skills-or-tools picks, vehicles, and uses that join another counter.
+const MORE_PACK = {
+  id: 'more', name: 'More pack',
+  races: [{ name: 'Featfolk', speed: 30, feat: true, resources: [{ name: 'Test Dice', uses: 2, recharge: 'short' }] }],
+  subraces: [{ race: 'Elf', name: 'Gifted Elf', feat: true }],
+  feats: [
+    { name: 'Handy', summary: 'Skills or tools.', pick: { skillsOrTools: 3 } },
+    { name: 'Dice Adept', summary: 'One more die.', resources: [{ name: 'Test Die (Dice Adept)', uses: 1, recharge: 'short', addsTo: 'Test Dice' }] },
+    { name: 'Picky', summary: 'Very strong only.', prerequisite: { str: 18 } },
+  ],
+};
+async function raceFeatAndMore() {
+  ok(/counter it adds to/.test(feat({ resources: [{ name: 'U', uses: 1, recharge: 'long', addsTo: 5 }] })) && K.check(fileOf({ races: [{ name: 'Giftling', speed: 30, feat: 'yes' }] })).pack.races[0].feat === true
+    && /number of skillsOrTools/.test(feat({ pick: { skillsOrTools: 99 } })), 'addsTo is a name, feat is kept, skillsOrTools is a number');
+  setPacks([MORE_PACK]); await tick(100);
+  const build = (race, more) => { const f = { charName: 'Gil', className: 'Fighter', race, ...more }; Object.entries(WASD.classData.Fighter.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+
+  // 5. Skills or tools, in any mix; vehicles are tools.
+  let raw = build('Human'); WASD.addFeat(raw, 'Handy', 'Feat');
+  raw.choices = { featSkillsOrTools: ['Arcana', 'Vehicles (water)', 'Thieves’ tools'] };
+  let d = WASD.rules.derive(raw);
+  const g = d.choices.find((x) => x.id === 'featSkillsOrTools');
+  const taken = d.skills.find((x) => x.proficiency !== 'none' && x.name !== 'Arcana');
+  ok(g && g.allowed === 3 && g.options.some((o) => o.id === 'Vehicles (land)' && o.summary === 'Tool') && g.options.find((o) => o.id === taken.name).why === 'Already proficient', 'one list of skills and tools; a skill you have is left out');
+  ok(d.skills.find((x) => x.name === 'Arcana').proficiency === 'proficient' && d.tools.includes('Vehicles (water)') && d.tools.includes('Thieves’ tools'), 'a skill and two tools: ' + d.tools.join(', '));
+  ok(WASD.CHOICE_GROUPS.featTools.pool().includes('Vehicles (land)') && WASD.CHOICE_GROUPS.raceTools.pool().includes('Vehicles (water)') && !WASD.CHOICE_GROUPS.backgroundGaming.pool().includes('Vehicles (land)'), 'vehicles are in the “any tool” lists');
+
+  // 5. A feat's uses join a counter of that name, or stand alone.
+  raw = build('Featfolk'); WASD.addFeat(raw, 'Dice Adept', 'Feat');
+  d = WASD.rules.derive(raw);
+  let dice = d.combat.resources.find((x) => x.name === 'Test Dice');
+  ok(dice && dice.max === 3 && /Includes 1 from Test Die \(Dice Adept\)\./.test(dice.note) && !d.combat.resources.some((x) => x.name === 'Test Die (Dice Adept)'), 'Featfolk: one counter of 3: ' + JSON.stringify(dice));
+  raw.combat.resourcesUsed = { [dice.id]: 3 };
+  dice = WASD.rules.derive(raw).combat.resources.find((x) => x.name === 'Test Dice');
+  ok(dice.used === 3 && dice.left === 0, 'all 3 can be spent');
+  raw = build('Human'); WASD.addFeat(raw, 'Dice Adept', 'Feat');
+  d = WASD.rules.derive(raw);
+  ok(d.combat.resources.find((x) => x.name === 'Test Die (Dice Adept)').max === 1 && !d.combat.resources.some((x) => x.name === 'Test Dice'), 'without that counter it is one of its own');
+
+  // 4. A race's feat at 1st level.
+  ok(!build('Human', { featName: 'Handy' }).feats.length && build('Elf', { subrace: 'Gifted Elf', featName: 'Handy' }).feats.map((x) => x.source).join() === 'Feat (Gifted Elf)', 'only a race or subrace that gives one: the Gifted Elf');
+  await go('#/'); await click('#new-character'); await put('#char-name-input', 'Gil'); await next(); await click('#className-Fighter'); await next();
+  await click(`#${$('input[name=race][value="Featfolk"]').id}`); await next();
+  for (let i = 0; i < 3 && !/Ability scores/.test(heading()); i++) await next();
+  await click('#suggest-scores'); await next();
+  ok(/Feat$/.test(heading()) && /As a Featfolk, you gain one feat of your choice/.test(body()), heading() + ': ' + body().slice(0, 120));
+  const opt = (n) => [...$('#featName').options].find((o) => o.value === n);
+  ok(opt('Picky').disabled && /needs Strength 18/.test(opt('Picky').textContent) && !opt('Handy').disabled, 'the feat list checks the scores');
+  await next(); ok(/Review/.test(heading()), 'no feat is fine for now: ' + heading());
+  await click('#wizard-back'); await put('#featName', 'Handy'); await next();
+  ok(/Feat choices/.test(heading()) && /Skills or tools \(feat\): choose 3/.test(body()) && /Any mix of skills and tools/.test(body()), heading() + ': ' + body().slice(0, 160));
+  await next(); ok(/Choose 3/.test(error()), 'the picks are needed');
+  await click('#choice-featSkillsOrTools-Arcana'); await click('#choice-featSkillsOrTools-Vehicles-land-'); await click('#choice-featSkillsOrTools-Dice-set'); await next();
+  ok(/Review/.test(heading()) && /Feat Handy/.test(body()), 'review: ' + body().slice(-300));
+  await next(); await tick(150);
+  ok(WASD.character.identity.name === 'Gil' && WASD.raw.feats.map((x) => `${x.name} ${x.source}`).join() === 'Handy Feat (Featfolk)' && WASD.character.tools.includes('Vehicles (land)') && WASD.character.tools.includes('Dice set')
+    && WASD.character.skills.find((x) => x.name === 'Arcana').proficiency === 'proficient', 'Gil has the feat and its picks: ' + WASD.character.tools.join(', '));
+
+  // The forms: the race's checkbox, and the feat's new pick and “adds to”.
+  await go('#/content');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="races"]')[0].click(); await tick(); await next(); await next();
+  ok($('#raceFeat') && $('#raceFeat').checked && /One feat, chosen when the character is made/.test(body()), 'the race form has the feat checkbox');
+  await click('#wizard-cancel');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[1].click(); await tick(); await next(); await next(); await next();
+  ok($('#uses1-addsTo').value === 'Test Dice', 'the feat form shows “adds to”');
+  await click('#wizard-cancel');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[0].click(); await tick(); await next(); await next();
+  ok($('#pick-skillsOrTools').value === '3', 'and skills or tools');
+  await click('#wizard-cancel');
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 3 && (page().match(/Not used: this name is already in the free rules/g) || []).length === 1 && /Spell not found: Nowhere Spell/.test(page()), 'the first pack wins a name, and a missing spell is named');
   ok(Object.keys(WASD.FEATS).sort().join() === 'Grappler,Lost,Tested' && !WASD.FEATS.Grappler.pack && K.items().length === 1, 'what is in use');
   const everything = K.check(fileOf({
-    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2 }, spellClass: 'Bard', spellAbility: 'cha' }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
+    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2, skillsOrTools: 2 }, spellClass: 'Bard', spellAbility: 'cha', resources: [{ name: 'Die', uses: 1, recharge: 'short', addsTo: 'Dice' }] }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
     backgrounds: [{ ...BG, blurb: 'b', tools: ['A'], languages: ['B'], pick: { languages: 2, gaming: 1, instruments: 1 }, feature: { name: 'F', summary: 'f' }, equipment: ['E'], consumables: [{ name: 'C', qty: 3 }], gold: 5, characteristics: { ideal: ['i'] } }],
     items: [{ ...ITEM, text: 't', modifiers: [{ stat: 'ac', value: 1 }], attunement: true, charges: { max: 3, recharge: 'none' }, weight: 0.5 }, { name: 'W', kind: 'weapon', stats: { cat: 'simple', kind: 'ranged', dice: '1d6', type: 'fire', props: ['light'], range: '30/60' }, extra: [{ dice: '1d4', type: 'cold' }] }, { name: 'G', kind: 'gear', consumable: true }],
   })).pack;
@@ -347,7 +418,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }
