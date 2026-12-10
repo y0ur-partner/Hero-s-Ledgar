@@ -167,6 +167,9 @@
     const pb = proficiencyBonus(level);
     const items = raw.equipment.items;
     const equipped = items.filter((i) => i.equipped);
+    // How many magic items you can be attuned to: 3, or more from a pack class or subclass ({ 10: 4, 14: 5 } by class level).
+    const attuneAt = (t, lv) => Object.keys(t || {}).filter((k) => lv >= Number(k)).reduce((m, k) => Math.max(m, t[k]), 0);
+    const maxAttuned = Math.max(MAX_ATTUNED, ...classes.flatMap((c) => [attuneAt(c.cd && c.cd.attunement, c.level), attuneAt(c.sub && c.sub.attunement, c.level)]));
 
     // Feats (js/data/backgrounds.js and content packs). The character keeps the name, the text and the ability picked;
     // what the feat does is read from its data, so it stops when its pack is off.
@@ -251,6 +254,8 @@
     // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
     const auraRule = (classWith('saveAura') || { cd: {} }).cd.saveAura;
     const aura = auraRule ? Math.max(auraRule.min, mods[auraRule.ability]) : 0;
+    // A pack class or subclass rule (attunedSaves: from that level): +1 to every saving throw for each magic item you are attuned to.
+    const attunedSaves = classes.some((c) => started(c, c.cd && c.cd.attunedSaves) || started(c, c.sub && c.sub.attunedSaves)) ? items.filter(isAttuned).length : 0;
     const abilities = ABILITIES.map((a) => {
       const saveProficient = saveProfs.includes(a.key);
       return {
@@ -261,7 +266,7 @@
         mod: mods[a.key],
         check: mods[a.key] + half(a.key) + b('check'), // ability check bonus (modifier + any half proficiency)
         // 'save' item bonuses (e.g. Ring of Protection) apply to every saving throw.
-        save: mods[a.key] + (saveProficient ? pb : 0) + b('save') + aura,
+        save: mods[a.key] + (saveProficient ? pb : 0) + b('save') + aura + attunedSaves,
         saveProficient,
       };
     });
@@ -499,10 +504,21 @@
     }
     // Feats that trade to hit for damage: [{ weapons: 'heavy' | 'ranged', hit: -5, damage: 10, from: feat name }].
     const powerRules = featOnce.filter((d) => d.powerAttack).map((d) => ({ ...d.powerAttack, from: d.name }));
+    // A pack class or subclass rule (magicWeapons: { ability, level }): that ability for attacks and damage with magic weapons,
+    // when it is better. A weapon item is magic when it has bonuses, extra damage, attunement, charges or a description.
+    const magicRule = classes.map((c) => [c.cd && c.cd.magicWeapons, c.sub && c.sub.magicWeapons].find((r) => started(c, r))).filter(Boolean)
+      .sort((x, y) => mods[y.ability] - mods[x.ability])[0];
+    const isMagic = (itemId) => {
+      const i = items.find((x) => x.id === itemId);
+      return !!i && ((i.modifiers || []).length > 0 || (i.extra || []).length > 0 || !!i.attunement || !!i.charges || !!i.text);
+    };
+    /** { mod, ability } with a magic weapon's ability rule, when it beats the usual one. */
+    const magicAbility = (itemId, mod, ability) => (magicRule && isMagic(itemId) && mods[magicRule.ability] > mod ? { mod: mods[magicRule.ability], ability: magicRule.ability } : { mod, ability });
+    const abilityWord = (k) => ABILITIES.find((x) => x.key === k).name;
     function weaponRows(a, w) {
       const finesse = w.props.includes('finesse');
-      const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
-      const ability = finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str';
+      const usual = finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str';
+      const { mod, ability } = magicAbility(a.itemId, finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str, usual);
       const effects = attackEffects(ability, w.kind === 'melee');
       const boost = boosts(a.id, usedAbility(ability) === 'str', w.kind === 'melee');
       // Small creatures have disadvantage with heavy weapons, whatever else is going on.
@@ -515,6 +531,7 @@
       if (w.props.includes('heavy') && raceDef && raceDef.small) notes.push('Heavy: disadvantage on attack rolls for a Small creature');
       if (twoHanded && shieldOn) notes.push('Needs two hands: unequip the shield to use it');
       if (w.special) notes.push(w.special);
+      if (ability !== usual) notes.push(`Magic weapon: ${abilityWord(ability)} for attacks and damage`);
       if (a.note) notes.push(a.note);
       const archery = !melee && hasStyle('Archery');
       const dueling = melee && !twoHanded && hasStyle('Dueling') && equippedWeapons.length <= 1;
@@ -598,20 +615,20 @@
         const w = !a.special && a.damage && weaponOf(a);
         if (w) return weaponRows(a, w);
         // Not an SRD weapon: finesse uses the better of Str and Dex.
-        const mod = a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability];
-        const boost = boosts(a.id, usedAbility(a.ability) === 'str', !a.range);
+        const { mod, ability } = magicAbility(a.itemId, a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability], a.ability);
+        const boost = boosts(a.id, usedAbility(ability) === 'str', !a.range);
         const own = ownBonus(a.itemId);
         return {
           id: a.id,
           name: a.name,
-          effects: attackEffects(a.ability, !a.range),
+          effects: attackEffects(ability, !a.range),
           critFrom: boost.critFrom,
           // Archery: +2 to hit with ranged weapons (attacks with a range are bows and crossbows).
           toHit: mod + (a.proficient === false ? 0 : pb) + b('toHit') + own.toHit + (a.range && hasStyle('Archery') ? 2 : 0) + boost.hit,
           // The ability modifier and item damage bonus go on the FIRST part only.
           damage: [...a.damage, ...own.extra].map((p, i) => ({ dice: p.dice, bonus: i === 0 ? mod + b('damage') + own.damage + boost.damage : 0, type: p.type, ...(i === 0 ? boost.part : {}) })),
           range: a.range,
-          note: [...boost.notes, a.note].filter(Boolean).join('. '),
+          note: [...boost.notes, ability !== a.ability ? `Magic weapon: ${abilityWord(ability)} for attacks and damage` : '', a.note].filter(Boolean).join('. '),
         };
       });
     // Unarmed strike (SRD 5.1, Combat): everyone is proficient with it; 1 + Strength bludgeoning, a melee weapon attack
@@ -811,7 +828,7 @@
       if (d.table) max = d.table[Math.min(lv, d.table.length) - 1] || 0;
       else if (d.perLevel) max = d.perLevel * lv;
       else if (d.levelPool) max = lv;
-      else if (d.ability) max = Math.max(d.min || 1, mods[d.ability] + (d.plus || 0));
+      else if (d.ability) max = (d.times || 1) * Math.max(d.min || 1, mods[d.ability] + (d.plus || 0)); // times: 2 is twice it (at least 2)
       else if (d.prof) max = d.prof === 2 ? pb * 2 : pb;
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
@@ -946,6 +963,7 @@
         bonus, // totals from the items in use, e.g. { ac: 1, speed: 5 } (a weapon's own bonus isn't in it)
         setTo, // { str: 19 }: scores an item sets
         attuned: items.filter(isAttuned).length,
+        maxAttuned,
         weaponProfs: main.cd ? weaponProfs : null, // categories and weapon ids; null = unknown class, everything counts
         armorProfs: main.cd ? armorProfs : null,
         weaponNames: equipped.filter((i) => i.kind === 'weapon').map((i) => i.name),

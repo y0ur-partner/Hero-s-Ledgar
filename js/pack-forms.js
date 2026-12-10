@@ -25,7 +25,7 @@
   const PROFS = [['armor', 'light', 'Light armor'], ['armor', 'medium', 'Medium armor'], ['armor', 'heavy', 'Heavy armor'], ['armor', 'shield', 'Shields'],
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
-  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
@@ -126,7 +126,7 @@
     (s.skillsFrom || []).forEach((x) => { f[`sub-from-${slug(x)}`] = true; });
     Object.assign(f, { toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), skillExpertise: !!s.skillExpertise, toolKind: s.toolKind || '', cantripClass: s.cantripClass || '' });
     Object.keys(s.pick || {}).forEach((k) => { f[`pick-${k}`] = String(s.pick[k]); });
-    return { ...f, ...WASD.castingForm.fields(s.casting) };
+    return { ...f, ...artificeValues(s), ...WASD.castingForm.fields(s.casting) };
   }
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
   function startFor(f) {
@@ -139,6 +139,7 @@
     }
     ['feature', 'always', 'lp'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
     rowIds(f, 'uses').forEach((n) => { if (Number(f[`uses${n}-from`]) < lo) f[`uses${n}-from`] = String(lo); });
+    ['attunedSaves', 'magicLevel'].forEach((k) => { if (f[k] && Number(f[k]) < lo) f[k] = String(lo); });
     if (!rowIds(f, 'always').some((n) => val(f, `always${n}-names`))) {
       f.always = [];
       Object.keys((classInfo(f.className).subclass || {}).alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l }));
@@ -168,6 +169,7 @@
       listPicks: listPicksFrom(f, true),
       casting: classInfo(f.className).casting ? null : WASD.castingForm.from(f),
       ...subPicksFrom(f, casts),
+      ...artificeFrom(f, subLevel(f.className)),
     };
   }
   /** The skills, tools and languages step's answers. Cantrips only when the subclass can cast. */
@@ -209,6 +211,7 @@
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
       ...listPickText(s.listPicks, subLevel(s.class)),
       ...subPickText(s),
+      ...artificeText(s),
       WASD.castingForm.words(s.casting),
     ].filter(Boolean);
   }
@@ -307,8 +310,9 @@
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${artificeFields(f, lo(f), `${f.className} level`)}
             ${skillFields(f, lo(f))}`,
-          validate: ({ fields: f }) => usesError(f) || skillError(f),
+          validate: ({ fields: f }) => usesError(f) || artificeError(f, lo(f)) || skillError(f),
         },
         {
           title: 'Spellcasting (optional)',

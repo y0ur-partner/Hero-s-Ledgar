@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Magic item rules for classes',
+    items: [
+      'A class or subclass in your content pack can let you attune to more magic items as you level up, such as 4 at 10th level. The Equipment card counts to the new number.',
+      'A class or subclass can give +1 to every saving throw for each magic item you are attuned to, from a level you choose.',
+      'A class or subclass can let you use another ability, such as Intelligence, for attack and damage rolls with magic weapons. The Combat card uses it when it is higher and says so. A weapon counts as magic when it has bonuses, extra damage, attunement, charges or a description.',
+      'A limited use can count twice an ability modifier (at least 2).',
+      'An option in an option list can need a level. Before that level it is shown but can’t be chosen.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'More kinds of limited uses',
     items: [
       'A limited use in your content pack can now count twice your proficiency bonus.',

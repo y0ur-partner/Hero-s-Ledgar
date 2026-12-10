@@ -330,10 +330,89 @@ async function subclassTables() {
   await click('#wizard-cancel');
 }
 
+// Magic item rules (made up): more attunement by level, saves per attuned item, an ability for magic weapons,
+// a counter of twice an ability modifier, and options in a list that need a level.
+const TINKER = {
+  ...SMALL, name: 'Tinkerer', saves: ['con', 'int'], primary: ['int', 'con'], weaponProf: ['simple', 'martial'], subclass: { level: 3, title: 'Specialty' },
+  features: { 1: [{ name: 'Tinkering', summary: 'Small fixes.' }] }, attunement: { 10: 4, 14: 5, 18: 6 }, attunedSaves: 20, listPicks: [{ list: 'Gizmos', count: 2, level: 2 }],
+  resources: [{ name: 'Spark Store', from: 11, ability: 'int', times: 2, recharge: 'long' }],
+};
+const SMITHY = { class: 'Tinkerer', name: 'Test Smithy', features: { 3: [{ name: 'Smithing', summary: 'Hammers.' }] }, magicWeapons: { ability: 'int', level: 3 } };
+const GIZMOS = { name: 'Gizmos', options: [{ name: 'Cog' }, { name: 'Spring' }, { name: 'Big Cog', level: 6 }] };
+async function magicItems() {
+  ok(/from 4 to 10/.test(cls({ attunement: { 10: 3 } })) && /saving throws per attuned item/.test(cls({ attunedSaves: 0 })) && /ability for magic weapons/.test(cls({ magicWeapons: { ability: 'luck', level: 3 } }))
+    && /level of the ability for magic weapons/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', magicWeapons: { ability: 'int', level: 2 } }] }))
+    && /attune to at level 2: the level is 3 or higher/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', attunement: { 2: 4 } }] }))
+    && /the level it needs/.test(err({ lists: [{ name: 'L', options: [{ name: 'A', level: 21 }] }] })), 'the new fields are checked');
+  const pack = K.check(fileOf({ classes: [TINKER], subclasses: [SMITHY], lists: [GIZMOS] })).pack;
+  ok(JSON.stringify(pack.classes[0].attunement) === '{"10":4,"14":5,"18":6}' && pack.classes[0].attunedSaves === 20 && pack.classes[0].resources[0].times === 2
+    && pack.subclasses[0].magicWeapons.level === 3 && pack.lists[0].options[2].level === 6 && !('level' in pack.lists[0].options[0]), 'they are kept');
+  setPacks([{ ...pack, id: 'tink', name: 'Tink Pack' }]); await tick(100);
+
+  const raw = mk('Tinkerer');
+  raw.abilityScores.int = 16; raw.abilityScores.str = 10;
+  const at = (lv) => { while (WASD.classesOf(raw)[0].level < lv) WASD.gainLevel(raw, 'Tinkerer', WASD.classesOf(raw)[0].level === 2 ? 'Test Smithy' : undefined); return WASD.rules.derive(raw); };
+  let d = at(2);
+  const g = d.choices.find((x) => x.name === 'Gizmos');
+  ok(d.equipment.maxAttuned === 3 && g && g.options.find((o) => o.name === 'Big Cog').why === 'Needs tinkerer level 6' && !g.options.find((o) => o.name === 'Cog').why, 'level 2: 3 items; Big Cog needs tinkerer level 6: ' + JSON.stringify(g && g.options));
+  raw.choices = { 'list-gizmos': ['cog', 'spring'] };
+  WASD.items.give(raw, { name: 'Plain Hammer', kind: 'weapon', base: 'warhammer' });
+  WASD.items.give(raw, { name: 'Humming Hammer', kind: 'weapon', base: 'warhammer', modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 1 }] });
+  WASD.items.give(raw, { name: 'Quiet Ring', kind: 'accessory', attunement: true });
+  WASD.items.give(raw, { name: 'Loud Ring', kind: 'accessory', attunement: true });
+  raw.equipment.items.filter((i) => /Hammer|Ring/.test(i.name)).forEach((i) => { i.equipped = true; if (i.attunement) i.attuned = true; });
+  d = at(3);
+  const atk = (n) => d.combat.attacks.find((a) => a.name === n);
+  ok(atk('Humming Hammer').toHit === 3 + 2 + 1 && atk('Humming Hammer').damage[0].bonus === 3 + 1 && /Magic weapon: Intelligence for attacks and damage/.test(atk('Humming Hammer').note), 'level 3: the magic hammer uses Intelligence (+3): ' + JSON.stringify(atk('Humming Hammer')));
+  ok(atk('Plain Hammer').toHit === 0 + 2 && atk('Plain Hammer').damage[0].bonus === 0 && !/Magic weapon/.test(atk('Plain Hammer').note), 'the plain one uses Strength (+0)');
+  raw.abilityScores.str = 18;
+  ok(WASD.rules.derive(raw).combat.attacks.find((a) => a.name === 'Humming Hammer').toHit === 4 + 2 + 1, 'Strength +4 is better, so it is used');
+  raw.abilityScores.str = 10;
+  ok(at(9).equipment.maxAttuned === 3 && at(10).equipment.maxAttuned === 4 && at(14).equipment.maxAttuned === 5 && at(18).equipment.maxAttuned === 6, 'attunement: 3, then 4 at 10, 5 at 14, 6 at 18');
+  d = at(11);
+  ok(d.combat.resources.find((x) => x.name === 'Spark Store').max === 6, 'twice the Intelligence modifier: 6');
+  raw.abilityScores.int = 8;
+  ok(WASD.rules.derive(raw).combat.resources.find((x) => x.name === 'Spark Store').max === 2, 'at least 2 with Intelligence 8');
+  raw.abilityScores.int = 16;
+  const conSave = (x) => x.abilities.find((a) => a.key === 'con').save;
+  const before = conSave(at(19));
+  d = at(20);
+  ok(conSave(d) === before + 2 && d.abilities.find((a) => a.key === 'str').save === 0 + 2, `level 20: +1 to every save for each of 2 attuned items (${before} -> ${conSave(d)})`);
+  raw.equipment.items.find((i) => i.name === 'Loud Ring').attuned = false;
+  ok(conSave(WASD.rules.derive(raw)) === before + 1, 'one less attuned item, one less');
+
+  WASD.addCharacter(raw); await go('#/card/equipment');
+  ok(/Attuned to 1 of 6 magic items/.test(page()), 'the Equipment card counts to 6');
+
+  // The forms.
+  await go('#/content');
+  await click('#edit-tink-classes-tinkerer');
+  for (let i = 0; i < 8 && !/Rules the app applies/.test(heading()); i++) await next();
+  ok($('#attuneValues').value === '10: 4, 14: 5, 18: 6' && $('#attunedSaves').value === '20' && $('#magicAbility').value === '' && /Twice your Intelligence modifier/.test($('#uses1-count').selectedOptions[0].textContent)
+    && $('label[for=attuneValues]').textContent.startsWith('More magic items to attune to') && $('#attuneValues').closest('fieldset').querySelector('legend').textContent === 'Magic items', 'the class form shows them, in a Magic items group');
+  await put('#attuneValues', '10: 2'); await next(); ok(/from 4 to 10/.test(error()) && focusId() === 'attuneValues', error());
+  await put('#attuneValues', '10: 4, 14: 5, 18: 6');
+  for (let i = 0; i < 8 && !/Review/.test(heading()); i++) await next();
+  ok(/attunement to 4 magic items from level 10, 5 magic items from level 14 and 6 magic items from level 18/.test(body()) && /\+1 to saving throws for each attuned magic item from level 20/.test(body())
+    && /Spark Store \(twice your Intelligence modifier/.test(body()), 'review: ' + body().slice(0, 600));
+  await click('#wizard-cancel');
+  document.querySelector('[data-action="pack-edit"][data-kind="subclasses"]').click(); await tick();
+  for (let i = 0; i < 6 && !/Rules the app applies/.test(heading()); i++) await next();
+  ok($('#magicAbility').value === 'int' && $('#magicLevel').value === '3' && [...$('#magicLevel').options][0].value === '3', 'the subclass form: Intelligence from level 3, levels from 3');
+  await click('#wizard-cancel');
+  document.querySelector('[data-action="pack-edit"][data-kind="lists"]').click(); await tick(); await next();
+  ok($('#opt3-level').value === '6' && $('#opt1-level').value === '' && $('label[for=opt3-level]').textContent === 'Needs level', 'the option list form has a level for each option');
+  await put('#opt2-level', '10'); await next(); await tick();
+  ok(/Spring \(level 10\)/.test(body()) && /Big Cog \(level 6\)/.test(body()), 'review: ' + body());
+  await next(); await tick(150);
+  ok(K.list()[0].lists[0].options[1].level === 10, 'saved');
+  setPacks([]);
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables]) {
+    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables, magicItems]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

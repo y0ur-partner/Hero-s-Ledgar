@@ -16,7 +16,7 @@
   const E = F.entry;
   const C = WASD.castingForm;
   const { open, boxes, boxed, COUNTS, pair } = F.entryForm;
-  const { val, names, input, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, input, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const KEYS = ABILITIES.map((a) => a.key);
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
@@ -39,7 +39,7 @@
   ];
   /** "Strength 13 or Dexterity 13", "Dexterity 13 and Wisdom 13" */
   const needsText = (needs) => (needs || []).map((g) => g.map((k) => `${abilityName(k)} 13`).join(' or ')).join(' and ');
-  const usesWords = (r) => (r.column ? `the ${r.column} column` : r.prof ? `${r.prof === 2 ? 'twice your ' : ''}proficiency bonus` : r.ability ? `${abilityName(r.ability)} modifier` : many(r.uses, 'use'));
+  const usesWords = (r) => (r.column ? `the ${r.column} column` : r.prof ? `${r.prof === 2 ? 'twice your ' : ''}proficiency bonus` : r.ability ? `${r.times === 2 ? 'twice your ' : ''}${abilityName(r.ability)} modifier` : many(r.uses, 'use'));
   /** What the app does for a pack class, in words. */
   function applied(s) {
     const prof = profWords(s.armorProf, s.weaponProf);
@@ -55,6 +55,7 @@
       ...(s.columns || []).map((c) => `the ${c.label} column (${valuesText(c.values)})`),
       ...(s.resources || []).map((r) => `${r.name} (${usesWords(r)}, on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       ...listPickText(s.listPicks),
+      ...artificeText(s),
       C.words(s.casting),
       (mc.needs || []).length ? `multiclassing needs ${needsText(mc.needs)}` : '',
       mcProf.length || (mc.tools || []).length || mc.skills ? `taken as another class, it gives ${WASD.listNames([...mcProf, ...(mc.tools || []), ...(mc.skills ? [many(mc.skills, 'skill')] : [])])}` : '',
@@ -95,6 +96,7 @@
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r) }));
     addListPicks(f, s.listPicks);
+    Object.assign(f, artificeValues(s));
     f.needsShown = needsKey(f);
     return f;
   }
@@ -126,6 +128,7 @@
       }),
       listPicks: listPicksFrom(f, true),
       casting: C.from(f, val(f, 'entryName')),
+      ...artificeFrom(f, 1),
       multiclass: {
         needs: keep ? oldNeeds : f.mcJoin === 'and' ? need.map((k) => [k]) : need.length ? [need] : [],
         armorProf: profs(f, 'mc', 'armor'), weaponProf: [...profs(f, 'mc', 'weapon'), ...weaponIds(f, 'mcWeaponNames')], tools: names(f.mcToolNames), skills: Number(f.mcSkills) || 0,
@@ -239,11 +242,12 @@
             ${rows(f, 'uses', 'Limited use', 'name', { from: '1', count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From class level', LEVELS, { narrow: true }) + select(f, `${p}count`, 'How many uses', [...cols, ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
-            ${listRows(f, { from: 1, unit: 'class level' })}`;
+            ${listRows(f, { from: 1, unit: 'class level' })}
+            ${artificeFields(f, 1, 'class level')}`;
           },
           validate({ fields: f }) {
             if (f.fsFrom && !STYLES.some((x) => f[`fs-${slug(x)}`])) return { message: 'Check the fighting styles the class can choose from.', field: `fs-${slug(STYLES[0])}` };
-            return usesError(f);
+            return usesError(f) || artificeError(f, 1);
           },
         },
         {

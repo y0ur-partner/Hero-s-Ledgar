@@ -46,12 +46,12 @@
     const asleep = nowEquipped && item.attunement && !WASD.rules.isAttuned(item) ? ' Its magic needs attunement: press Attune.' : '';
     WASD.announce(`${itemName} ${nowEquipped ? 'equipped' : 'unequipped'}.${swapped}${WASD.items.changes(before, true)}${asleep}`);
   };
-  // Attunement (SRD 5.1): takes a short rest, and no more than three items at once.
+  // Attunement (SRD 5.1): takes a short rest, and no more than three items at once (more with a pack class rule).
   WASD.actions['attune-toggle'] = (el) => {
     const before = WASD.character;
     const item = findItem(WASD.raw, el.dataset.item);
     const on = !WASD.rules.isAttuned(item);
-    const max = WASD.rules.MAX_ATTUNED;
+    const max = before.equipment.maxAttuned;
     if (on && before.equipment.attuned >= max) { WASD.announce(`You can be attuned to ${max} items at most. End another attunement first.`); return; }
     WASD.updateCharacter((raw) => { findItem(raw, item.id).attuned = on; });
     const rest = on && item.kind !== 'gear' && !item.equipped ? ' Press Equip to use it.' : '';
@@ -209,7 +209,7 @@
       const gear = e.items.filter((i) => !EQUIPPABLE.includes(i.kind) && !i.consumable);
       load = ch.equipment.load;
       const items = `
-        <p class="hint">Only equipped items count toward your stats.${e.items.some((i) => i.attunement) ? ` Attuned to ${e.attuned} of ${rules.MAX_ATTUNED} magic items.` : ''}</p>
+        <p class="hint">Only equipped items count toward your stats.${e.items.some((i) => i.attunement) ? ` Attuned to ${e.attuned} of ${e.maxAttuned} magic items.` : ''}</p>
         <div class="button-row"><button type="button" class="btn btn--small" id="item-new" data-action="item-new" aria-haspopup="dialog">Add an item</button></div>
         <div class="item-groups">
         ${group('Armor', e.items.filter((i) => i.kind === 'armor'), addShield)}

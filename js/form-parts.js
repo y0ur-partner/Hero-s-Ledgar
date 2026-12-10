@@ -6,6 +6,7 @@
  *   bonusRows / bonusesFrom / bonusError        bonuses: the modifiers of items and feats (STAT_LABELS in js/rules.js)
  *   USES, usesFrom, usesValue, usesError        limited uses: how many, and back after which rest
  *   againField / againValue / againFrom         limited uses: used again by spending a spell slot or another counter
+ *   artificeFields / ...From / ...Error / ...Text   magic items: more attunement, saves per attuned item, an ability for magic weapons
  *   columnRows / columnsError / columnsFrom     a class's or subclass's table: columns of values by level
  *   columnUses / dieColumns                     limited uses counted from a column, and a die shown from one
  *   listRows, listPicksFrom, addListPicks       choices from an option list (js/lists.js): which list, how many, from which level
@@ -146,10 +147,12 @@
   // ---------- Limited uses ----------
 
   const USES = [...Array.from({ length: 10 }, (_, i) => [String(i + 1), `${i + 1} ${i ? 'uses' : 'use'}`]),
-    ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ['prof', 'Your proficiency bonus'], ['prof2', 'Twice your proficiency bonus']];
+    ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ...ABILITIES.map((a) => [`x2:${a.key}`, `Twice your ${a.name} modifier (at least 2)`]),
+    ['prof', 'Your proficiency bonus'], ['prof2', 'Twice your proficiency bonus']];
   /** A saved limited use as the value of the "How many uses" list, and back. "column:Ki" counts from a table column. */
-  const usesValue = (r) => (r.column ? `column:${r.column}` : r.prof ? (r.prof === 2 ? 'prof2' : 'prof') : r.ability || String(r.uses));
-  const usesFrom = (v) => (/^column:/.test(v) ? { column: v.slice(7) } : v === 'prof' ? { prof: true } : v === 'prof2' ? { prof: 2 } : /^\d+$/.test(v) ? { uses: Number(v) } : { ability: v });
+  const usesValue = (r) => (r.column ? `column:${r.column}` : r.prof ? (r.prof === 2 ? 'prof2' : 'prof') : r.ability ? `${r.times === 2 ? 'x2:' : ''}${r.ability}` : String(r.uses));
+  const usesFrom = (v) => (/^column:/.test(v) ? { column: v.slice(7) } : v === 'prof' ? { prof: true } : v === 'prof2' ? { prof: 2 } : /^\d+$/.test(v) ? { uses: Number(v) }
+    : /^x2:/.test(v) ? { ability: v.slice(3), times: 2 } : { ability: v });
   /**
    * "Use again by spending": once spent, the counter can be used again by spending a spell slot of a level or higher
    * ("slot:2"), or a use of another counter in the same form ("counter:Psionic Energy"). Kept in f[`${p}again`].
@@ -237,6 +240,41 @@
   /** A limited use's count and die from the form. */
   const usesCountFrom = (f, p) => ({ ...usesFrom(f[`${p}count`]), ...(f[`${p}die`] && dieColumns(f).some(([l]) => l === f[`${p}die`]) ? { die: f[`${p}die`] } : {}) });
 
+  // ---------- Magic items: attunement, saves per attuned item, an ability for magic weapons (ARTIFICE in js/packs.js) ----------
+
+  const abilityName = (k) => (ABILITIES.find((a) => a.key === k) || { name: k }).name;
+  /** A class's or subclass's magic item rules as form fields. */
+  const artificeValues = (s) => ({
+    attuneValues: s.attunement ? valuesText(s.attunement) : '', attunedSaves: s.attunedSaves ? String(s.attunedSaves) : '',
+    magicAbility: s.magicWeapons ? s.magicWeapons.ability : '', magicLevel: s.magicWeapons ? String(s.magicWeapons.level) : '',
+  });
+  /** The fields. lo: the first level (the subclass's level); unit: 'class level' or 'Fighter level'. */
+  const artificeFields = (f, lo, unit) => group('Magic items', `
+      ${input(f, 'attuneValues', `More magic items to attune to, by ${unit} (optional)`, { max: 100, hint: 'The level, a colon and how many, with commas between, for example: 10: 4, 14: 5. Everyone else can attune to 3.' })}
+      ${select(f, 'attunedSaves', '+1 to saving throws for each magic item attuned to', [['', 'No'], ...levelsFrom(lo).map(([l]) => [String(l), `From level ${l}`])], { narrow: true })}
+      ${select(f, 'magicAbility', 'Attacks and damage with magic weapons can use', [['', 'The usual ability'], ...ABILITIES.map((a) => [a.key, `${a.name}, if it is higher`])], { hint: 'A weapon counts as magic when it has bonuses, extra damage, attunement, charges or a description.' })}
+      ${f.magicAbility ? select(f, 'magicLevel', 'From level', levelsFrom(lo), { narrow: true }) : ''}`);
+  function artificeError(f, lo) {
+    if (!val(f, 'attuneValues')) return null;
+    const p = parseValues(f.attuneValues);
+    if (p.error) return { message: p.error, field: 'attuneValues' };
+    const bad = Object.keys(p.values).find((l) => Number(l) < lo || !/^\d+$/.test(p.values[l]) || Number(p.values[l]) < 4 || Number(p.values[l]) > 10);
+    return bad ? { message: Number(bad) < lo ? `Start at level ${lo} or later.` : 'Write how many magic items, from 4 to 10, for example 10: 4.', field: 'attuneValues' } : null;
+  }
+  const artificeFrom = (f, lo) => {
+    const p = val(f, 'attuneValues') ? parseValues(f.attuneValues).values || {} : {};
+    return {
+      ...(Object.keys(p).length ? { attunement: Object.fromEntries(Object.keys(p).map((l) => [l, Number(p[l])])) } : {}),
+      ...(f.attunedSaves ? { attunedSaves: Number(f.attunedSaves) } : {}),
+      ...(f.magicAbility ? { magicWeapons: { ability: f.magicAbility, level: Math.max(lo, Number(f.magicLevel) || lo) } } : {}),
+    };
+  };
+  const artificeText = (s) => [
+    s.attunement ? `attunement to ${WASD.listNames(Object.keys(s.attunement).map((l) => `${s.attunement[l]} magic items from level ${l}`))}` : '',
+    s.attunedSaves ? `+1 to saving throws for each attuned magic item from level ${s.attunedSaves}` : '',
+    s.magicWeapons ? `${abilityName(s.magicWeapons.ability)} for attacks and damage with magic weapons from level ${s.magicWeapons.level}` : '',
+  ].filter(Boolean);
+
   // ---------- Choices from an option list ----------
 
   const COUNT10 = Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)]);
@@ -253,5 +291,5 @@
   /** In words: "2 choices from Metamagic", "3 choices from Maneuvers from level 3". */
   const listPickText = (list, lo) => (list || []).map((x) => `${x.count} ${x.count === 1 ? 'choice' : 'choices'} from ${x.list}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
 
-  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField };
+  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText };
 })(window.WASD);

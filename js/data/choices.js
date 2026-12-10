@@ -263,7 +263,7 @@
       if (def.type === 'option') {
         options = def.options.map((o) => {
           let why = '';
-          if (o.level && ownLevel < o.level) why = `Needs warlock level ${o.level}`;
+          if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} cantrip`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
           else if (def.taken && (ctx[def.taken] || []).includes(o.name)) why = 'Already known';

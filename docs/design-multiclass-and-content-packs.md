@@ -99,13 +99,17 @@ It is kept only in their browser. The app never includes or uploads that content
 | **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
 | **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `feat` (one feat of the player's choice, picked in New character after the ability scores), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
 | **Subrace** | `race` (an SRD race or a pack race) and the same as a race, without `size`, `abilityPicks` or skill picks. Its `speed`, if given, replaces the race's |
-| **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`). `listPicks` can also name the SRD's Metamagic and Fighting Style |
+| **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`, optional `level`: the level in the class that chooses it, or character level for a race or feat; earlier it is shown but can't be chosen). `listPicks` can also name the SRD's Metamagic and Fighting Style |
 
 Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
 weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
 player chooses; a feat can also offer skills or tools in any mix), `resources` (limited uses: a number, an ability modifier, the proficiency bonus or twice it (`prof: 2`); a feat's can join a counter of
 another name with `addsTo`, such as a subclass's Superiority Dice; `again` lets a spent counter be used again by spending a spell slot of
-a level or higher (`{ slot: 2 }`, 1 for any) or a use of another counter (`{ counter: 'Name' }`), with a Use again button on the Combat card) and `spells`. The tool lists include vehicles (land, water). The full file format is at the top of `js/packs.js`.
+a level or higher (`{ slot: 2 }`, 1 for any) or a use of another counter (`{ counter: 'Name' }`), with a Use again button on the Combat card;
+with an ability modifier, `times: 2` makes it twice that, at least 2). A class or subclass can also have magic item rules: `attunement` (how
+many magic items, 4 to 10, by class level; 3 otherwise), `attunedSaves` (from that level, +1 to saving throws for each attuned magic item) and
+`magicWeapons` (`ability`, `level`: that ability for attack and damage rolls with magic weapons when it is higher; a weapon item is magic when it
+has bonuses, extra damage, attunement, charges or a description) and `spells`. The tool lists include vehicles (land, water). The full file format is at the top of `js/packs.js`.
 
 ### How it works
 

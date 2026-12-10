@@ -14,16 +14,16 @@
   const F = WASD.packForms;
   const E = F.entry;
   const { open, pair } = F.entryForm;
-  const { val, input, area, badText, rowIds, addRow, rowActions, rows, filled } = WASD.formParts;
+  const { val, input, area, select, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled } = WASD.formParts;
 
   function listFields(s) {
     const f = { entryName: s.name, blurb: s.blurb || '' };
-    s.options.forEach((o) => addRow(f, 'opt', { name: o.name, text: o.summary || '' }));
+    s.options.forEach((o) => addRow(f, 'opt', { name: o.name, text: o.summary || '', level: o.level ? String(o.level) : '' }));
     return f;
   }
   const listFrom = (f) => ({
     name: val(f, 'entryName'), blurb: val(f, 'blurb'),
-    options: filled(f, 'opt', 'name').map((n) => ({ name: val(f, `opt${n}-name`), summary: val(f, `opt${n}-text`) })),
+    options: filled(f, 'opt', 'name').map((n) => ({ name: val(f, `opt${n}-name`), summary: val(f, `opt${n}-text`), ...(Number(f[`opt${n}-level`]) > 1 ? { level: Number(f[`opt${n}-level`]) } : {}) })),
   });
 
   F.list = ({ opener, entry }) => open({
@@ -44,8 +44,9 @@
         title: 'Options',
         actions: rowActions,
         render: ({ fields: f }) => `
-          <p>One group for each option. The text is optional.</p>
-          ${rows(f, 'opt', 'Option', 'name', {}, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + area(f, `${p}text`, 'What it does (optional)'))}`,
+          <p>One group for each option. The text and level are optional.</p>
+          ${rows(f, 'opt', 'Option', 'name', {}, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + area(f, `${p}text`, 'What it does (optional)')
+            + select(f, `${p}level`, 'Needs level', [['', 'Any level'], ...levelsFrom(2)], { narrow: true, hint: 'In the class that chooses it (character level for a race or feat).' }))}`,
         validate({ fields: f }) {
           const seen = [];
           for (const n of rowIds(f, 'opt')) {
@@ -63,7 +64,7 @@
     review: (s) => `
       <dl class="pair-list review-list">
         ${pair('Option list', s.name)}
-        ${pair('Options', s.options.map((o) => o.name).join(', '))}
+        ${pair('Options', s.options.map((o) => (o.level ? `${o.name} (level ${o.level})` : o.name)).join(', '))}
       </dl>
       <p class="hint">To use it, add a choice from ${esc(s.name)} to a subclass, feat, race or subrace (in its form, under Choices from a list).</p>`,
   });

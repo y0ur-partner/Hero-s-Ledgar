@@ -13,10 +13,15 @@
  *       fightingStyle: { from: 2, options: ['Archery', 'Dueling'] },
  *       features: { 1: [{ name, summary }] },                          by class level
  *       columns: [{ label: 'Lantern die', values: { 1: 'd4', 5: 'd6' } }],   the class table: a value lasts until the next
- *       resources: [{ name, from, uses | ability | prof | column: 'Flares', die: 'Lantern die', recharge }],   die: a column to show
+ *       resources: [{ name, from, uses | ability | prof | column: 'Flares', die: 'Lantern die', recharge }],   die: a column to show;
+ *                     with ability, times: 2 makes it twice the modifier (at least 2)
  *                     A column value "Unlimited" makes uses counted from it unlimited from that level.
  *       listPicks: [{ list, count, level }],
  *       casting: CASTING,
+ *       ARTIFICE (optional, for a class or subclass):
+ *         attunement: { 10: 4, 14: 5 },                               magic items you can attune to, by class level (3 before)
+ *         attunedSaves: 20,                                            from this level, +1 to saving throws per attuned magic item
+ *         magicWeapons: { ability: 'int', level: 3 },                  that ability for attacks and damage with magic weapons, if better
  *       multiclass: { needs: [['str', 'dex'], ['wis']], armorProf, weaponProf, tools, skills: 1 } }],
  *                     needs: every group, by any one score in it, at 13
  *     CASTING, the spellcasting of a class (or of a subclass, for a class that doesn't cast):
@@ -47,7 +52,8 @@
  *       skillsFrom: ['Arcana', 'History'], skillExpertise: true,       only these skills (none: any); they get expertise too
  *       toolKind: 'artisan',                                           a key of WASD.TOOLS (none: any tool)
  *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
- *       casting: CASTING }],                                           only for a class that doesn't cast (a Fighter who learns spells)
+ *       casting: CASTING,                                              only for a class that doesn't cast (a Fighter who learns spells)
+ *       ARTIFICE (as a class's, from the subclass's level) }],
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
@@ -85,7 +91,8 @@
  *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
  *     subraces: [{ race: 'Elf', name, ...the same as a race but no size, abilityPicks or pick.skills;
  *       speed, when given, replaces the race's }],
- *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary }] }] }      option lists
+ *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary, level }] }] }      option lists; level: the level in the
+ *                                                                                      class (character level for a race or feat) it needs
  * The free rules' lists that listPicks can name too: Metamagic and Fighting Style (SRD_LISTS).
  * The stats in modifiers are STAT_LABELS in js/rules.js.
  *
@@ -206,7 +213,21 @@
   const known = (v, options, what) => listOf(v, what, options.length).map((x) => oneOf(x, options, what)).filter((x, i, all) => all.indexOf(x) === i);
   const namesOf = (v, what, max) => listOf(v, what, max || 20).map((x) => nameOf(x, what));
   /** How many uses a limited use has: { uses }, { ability } or { prof } (prof: 2 is twice the proficiency bonus). */
-  const usesOf = (r, n) => (r.prof ? { prof: String(r.prof) === '2' ? 2 : true } : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
+  const usesOf = (r, n) => (r.prof ? { prof: String(r.prof) === '2' ? 2 : true }
+    : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`), ...(String(r.times) === '2' ? { times: 2 } : {}) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
+  /** ARTIFICE above: more attunement, saves per attuned item, an ability for magic weapons. from: the first level allowed. */
+  function artificeOf(s, name, from) {
+    const out = {};
+    const tune = numbersByLevel(s.attunement, `${name}: magic items you can attune to`, 4, 10);
+    Object.keys(tune).forEach((k) => { if (Number(k) < from) fail(`${name}: magic items you can attune to at level ${k}: the level is ${from} or higher.`); });
+    if (Object.keys(tune).length) out.attunement = tune;
+    if (s.attunedSaves !== undefined && s.attunedSaves !== null && s.attunedSaves !== false) out.attunedSaves = int(s.attunedSaves, from, 20, `${name}: the level of saving throws per attuned item`);
+    if (s.magicWeapons) {
+      if (!isObject(s.magicWeapons)) fail(`${name}: the ability for magic weapons can’t be read.`);
+      out.magicWeapons = { ability: oneOf(s.magicWeapons.ability, ABILITIES, `${name}: the ability for magic weapons`), level: int(s.magicWeapons.level, from, 20, `${name}: the level of the ability for magic weapons`) };
+    }
+    return out;
+  }
   /** Once spent, a use can come back by spending a spell slot of this level or higher ({ slot: 1 } is any level), or one use of another counter. */
   function againOf(r, n) {
     if (r.again === undefined || r.again === null || r.again === '') return {};
@@ -357,6 +378,7 @@
     if (armor.length) out.armorProf = armor;
     if (weapons.length) out.weaponProf = weapons;
     if (s.critOn) out.critOn = { level: int(s.critOn.level, from, 20, `${name}: the critical hit level`), roll: int(s.critOn.roll, 18, 19, `${name}: the critical hit roll`) };
+    Object.assign(out, artificeOf(s, name, from));
     const columns = columnsOf(s.columns, name, 'subclass table');
     if (columns.length) out.columns = columns;
     const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from, from, 20, `${n}: the level`) }), columns);
@@ -466,6 +488,7 @@
       columns, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {}), columns),
       listPicks: listPicksOf(s.listPicks, name, 1),
       casting: s.casting ? cleanCasting(s.casting, name, 1) : null,
+      ...artificeOf(s, name, 1),
       multiclass: filled({
         needs, armorProf: known(mc.armorProf, ARMOR, `${name}: multiclassing armor`), weaponProf: known(mc.weaponProf, [...WEAPONS, ...weaponIds], `${name}: multiclassing weapons`),
         tools: namesOf(mc.tools, `${name}: a multiclassing tool`), skills: mc.skills ? int(mc.skills, 1, 4, `${name}: multiclassing skills`) : 0,
@@ -694,7 +717,7 @@
     const options = listOf(s.options, `${name}: the options`, MAX.options).map((o) => {
       if (!isObject(o)) fail(`${name}: an option can’t be read.`);
       const n = nameOf(o.name, `${name}: an option’s name`);
-      return { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}) };
+      return { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}), ...(o.level ? { level: int(o.level, 1, 20, `${n}: the level it needs`) } : {}) };
     });
     if (!options.length) fail(`${name}: add at least one option.`);
     const twice = options.find((o, i) => options.findIndex((x) => same(x.name, o.name)) !== i);
@@ -800,7 +823,7 @@
       if (listGroups[slug(s.name)]) { clashes.set(s, Object.keys(SRD_LISTS).some((n) => same(n, s.name)) ? 'the free rules (SRD)' : groups[listGroups[slug(s.name)]].from); return; }
       const id = `list-${slug(s.name)}`;
       listGroups[slug(s.name)] = id;
-      groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map((o) => ({ id: slug(o.name), name: o.name, summary: o.summary || '' })) };
+      groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map((o) => ({ id: slug(o.name), name: o.name, summary: o.summary || '', ...(o.level > 1 ? { level: o.level } : {}) })) };
     }));
     /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
     const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
@@ -850,6 +873,8 @@
         resources: (s.resources || []).map((r) => resourceOf(r, track, `class-${key}-${slug(r.name)}`)),
         choices: listChoices(s),
         ...(castingData(s.casting) ? { casting: castingData(s.casting) } : {}),
+        ...(s.attunement ? { attunement: { ...s.attunement } } : {}), ...(s.attunedSaves ? { attunedSaves: s.attunedSaves } : {}),
+        ...(s.magicWeapons ? { magicWeapons: { ...s.magicWeapons } } : {}),
         // The stand-in until a pack has a subclass for it (WASD.subclassesFor leaves it out).
         ...(s.subclass ? { subclass: { level: s.subclass.level, title: s.subclass.title, name: '', features: {}, none: true } } : {}),
       };
