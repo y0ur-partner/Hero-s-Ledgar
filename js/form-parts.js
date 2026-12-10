@@ -5,6 +5,7 @@
  *   rows(...)                                   groups that can be added and removed (features, bonuses)
  *   bonusRows / bonusesFrom / bonusError        bonuses: the modifiers of items and feats (STAT_LABELS in js/rules.js)
  *   USES, usesFrom, usesValue, usesError        limited uses: how many, and back after which rest
+ *   againField / againValue / againFrom         limited uses: used again by spending a spell slot or another counter
  *   columnRows / columnsError / columnsFrom     a class's or subclass's table: columns of values by level
  *   columnUses / dieColumns                     limited uses counted from a column, and a die shown from one
  *   listRows, listPicksFrom, addListPicks       choices from an option list (js/lists.js): which list, how many, from which level
@@ -145,10 +146,37 @@
   // ---------- Limited uses ----------
 
   const USES = [...Array.from({ length: 10 }, (_, i) => [String(i + 1), `${i + 1} ${i ? 'uses' : 'use'}`]),
-    ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ['prof', 'Your proficiency bonus']];
+    ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ['prof', 'Your proficiency bonus'], ['prof2', 'Twice your proficiency bonus']];
   /** A saved limited use as the value of the "How many uses" list, and back. "column:Ki" counts from a table column. */
-  const usesValue = (r) => (r.column ? `column:${r.column}` : r.prof ? 'prof' : r.ability || String(r.uses));
-  const usesFrom = (v) => (/^column:/.test(v) ? { column: v.slice(7) } : v === 'prof' ? { prof: true } : /^\d+$/.test(v) ? { uses: Number(v) } : { ability: v });
+  const usesValue = (r) => (r.column ? `column:${r.column}` : r.prof ? (r.prof === 2 ? 'prof2' : 'prof') : r.ability || String(r.uses));
+  const usesFrom = (v) => (/^column:/.test(v) ? { column: v.slice(7) } : v === 'prof' ? { prof: true } : v === 'prof2' ? { prof: 2 } : /^\d+$/.test(v) ? { uses: Number(v) } : { ability: v });
+  /**
+   * "Use again by spending": once spent, the counter can be used again by spending a spell slot of a level or higher
+   * ("slot:2"), or a use of another counter in the same form ("counter:Psionic Energy"). Kept in f[`${p}again`].
+   */
+  const againValue = (r) => (!r.again ? '' : r.again.counter ? `counter:${r.again.counter}` : `slot:${r.again.slot}`);
+  const againFrom = (v) => (/^slot:[1-9]$/.test(v || '') ? { again: { slot: Number(v.slice(5)) } } : /^counter:./.test(v || '') ? { again: { counter: v.slice(8) } } : {});
+  function againField(f, p) {
+    const own = slug(val(f, `${p}name`));
+    const others = rowIds(f, 'uses').map((n) => val(f, `uses${n}-name`)).filter((x) => x && slug(x) !== own);
+    const now = f[`${p}again`] || '';
+    const counters = [...new Set([...others, ...(/^counter:./.test(now) ? [now.slice(8)] : [])])];
+    return select(f, `${p}again`, 'Once spent, use it again by spending', [['', 'Nothing (only a rest brings it back)'],
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`slot:${n}`, WASD.rules.againWords({ slot: n })]),
+      ...counters.map((x) => [`counter:${x}`, WASD.rules.againWords({ counter: x })])],
+    { hint: 'The Combat card gets a Use again button. To spend another counter, give that counter a name first.' });
+  }
+  /** A counter's again value that names a counter no longer in the form. */
+  function againError(f) {
+    const names = rowIds(f, 'uses').map((n) => slug(val(f, `uses${n}-name`)));
+    for (const n of rowIds(f, 'uses')) {
+      const v = f[`uses${n}-again`] || '';
+      if (/^counter:./.test(v) && (!names.includes(slug(v.slice(8))) || slug(v.slice(8)) === slug(val(f, `uses${n}-name`)))) {
+        return { message: 'Choose how it is used again: the counter it spends isn’t another limited use here.', field: `uses${n}-again` };
+      }
+    }
+    return null;
+  }
   function usesError(f) {
     const seen = [];
     for (const n of rowIds(f, 'uses')) {
@@ -157,7 +185,7 @@
       if (seen.includes(slug(val(f, id)))) return { message: 'Two limited uses have the same name.', field: id };
       seen.push(slug(val(f, id)));
     }
-    return badText(f, rowIds(f, 'uses').map((n) => `uses${n}-name`));
+    return againError(f) || badText(f, rowIds(f, 'uses').map((n) => `uses${n}-name`));
   }
 
   // ---------- Table columns ----------
@@ -225,5 +253,5 @@
   /** In words: "2 choices from Metamagic", "3 choices from Maneuvers from level 3". */
   const listPickText = (list, lo) => (list || []).map((x) => `${x.count} ${x.count === 1 ? 'choice' : 'choices'} from ${x.list}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
 
-  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError };
+  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField };
 })(window.WASD);

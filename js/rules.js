@@ -812,13 +812,15 @@
       else if (d.perLevel) max = d.perLevel * lv;
       else if (d.levelPool) max = lv;
       else if (d.ability) max = Math.max(d.min || 1, mods[d.ability] + (d.plus || 0));
-      else if (d.prof) max = pb;
+      else if (d.prof) max = d.prof === 2 ? pb * 2 : pb;
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
       // 'none' (some items): it doesn't come back with a rest.
       const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item, addsTo: d.addsTo || '', savedUsed: usedMap[d.id] || 0,
         shortRegain: d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
+        // Once spent, used again by spending a spell slot ({ slot: lowest level }) or a use of another counter ({ counter: name }).
+        ...(d.again ? { again: d.again } : {}),
         note: d.dieTable ? (d.dieTable[lv - 1] ? `Your die: ${d.dieTable[lv - 1]}.` : '')
           : d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
@@ -967,6 +969,9 @@
     };
   }
 
+  /** How a spent counter is used again (its again field), in words: "a spell slot of level 2 or higher", "a use of Psionic Energy". */
+  const againWords = (a) => (!a ? '' : a.counter ? `a use of ${a.counter}` : a.slot > 1 ? `a spell slot of level ${a.slot} or higher` : 'a spell slot of any level');
+
   WASD.rules = {
     ABILITIES,
     CONDITIONS,
@@ -982,6 +987,7 @@
     formatModifier,
     formatPart,
     formatDamage,
+    againWords,
     derive,
     spellData,
     resetSpells: () => { spellIndex = null; },

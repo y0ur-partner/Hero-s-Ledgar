@@ -395,6 +395,61 @@ async function subclassPicks() {
   setPacks([]);
 }
 
+// Counters of twice the proficiency bonus, and counters used again by spending a spell slot or another counter (made up).
+const AGAIN = { class: 'Cleric', name: 'Domain of Again Tests', features: { 1: [{ name: 'Spark Test', summary: 'Sparks.' }] }, resources: [
+  { name: 'Test Sparks', from: 1, prof: 2, recharge: 'long' },
+  { name: 'Test Flare', from: 1, uses: 1, recharge: 'long', again: { slot: 2 } },
+  { name: 'Test Echo', from: 1, uses: 1, recharge: 'short', again: { counter: 'Test Sparks' } }] };
+async function useAgain() {
+  const uses = (more) => sub({ resources: [{ name: 'Zap', from: 1, uses: 1, recharge: 'long', ...more }] });
+  ok(/spell slot level/.test(uses({ again: { slot: 0 } })) && /by spending itself/.test(uses({ again: { counter: 'zap' } })) && /can’t be read/.test(uses({ again: 2 })) && !uses({ prof: 2 }), 'how a counter is used again is checked');
+  const kept = K.check(fileOf({ subclasses: [AGAIN] })).pack.subclasses[0].resources;
+  ok(kept[0].prof === 2 && kept[1].again.slot === 2 && kept[2].again.counter === 'Test Sparks', 'twice the proficiency bonus and both kinds of again are kept: ' + JSON.stringify(kept));
+  setPacks([{ id: 'again', name: 'Again pack', subclasses: [AGAIN] }]); await tick(100);
+  const f = { charName: 'Uma', className: 'Cleric', race: 'Human', subclassPick: AGAIN.name };
+  Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+  const raw = WASD.newCharacter.build(f);
+  for (let l = 2; l <= 5; l++) WASD.gainLevel(raw, 'Cleric', AGAIN.name);
+  ok(WASD.rules.derive(raw).combat.resources.find((x) => x.name === 'Test Sparks').max === 6, 'Cleric 5: proficiency bonus 3, so 6 sparks');
+  WASD.addCharacter(raw); await go('#/card/combat');
+  const res = (n) => WASD.character.combat.resources.find((x) => x.name === n);
+  const flare = res('Test Flare'); const echo = res('Test Echo'); const sparks = res('Test Sparks');
+  const again = (x) => $(`#res-again-${x.id}`);
+  ok(again(flare) && again(flare).textContent === 'Use again' && again(flare).getAttribute('aria-label') === 'Use Test Flare again, spending a spell slot of level 2 or higher'
+    && again(flare).getAttribute('aria-disabled') === 'true' && !$(`#res-again-${sparks.id}`), 'a Use again button, off while a use is left; none on a counter without it');
+  ok(/Once spent, Use again spends a spell slot of level 2 or higher\./.test(again(flare).closest('li').textContent), 'the row says how in words');
+  const before = status(); await click(`#res-again-${flare.id}`); ok(status() === before, 'off: the click does nothing');
+  await click(`#res-use-${flare.id}`); ok(again(flare).getAttribute('aria-disabled') === null, 'spent: Use again is on');
+  await click(`#res-again-${flare.id}`);
+  const slot = (n) => WASD.character.spellcasting.slots.find((x) => x.level === n);
+  ok(/^Used Test Flare again, spending a level 2 spell slot\. 2 of 3 level 2 spell slots left\.$/.test(status()) && slot(2).used === 1 && slot(1).used === 0 && res('Test Flare').left === 0, 'the lowest slot of level 2 or higher: ' + status());
+  WASD.updateCharacter((r) => { [2, 3].forEach((n) => { WASD.spellSlots.rawSlot(r, n).used = slot(n).total; }); });
+  await tick();
+  ok(again(flare).getAttribute('aria-disabled') === 'true' && slot(1).used === 0, 'only 1st-level slots left: off');
+  WASD.actions['res-again'](again(flare)); await tick(); ok(/^No spell slots of level 2 or higher left\./.test(status()) && slot(1).used === 0, 'a 1st-level slot isn’t enough: ' + status());
+  await click(`#res-use-${echo.id}`); await click(`#res-again-${echo.id}`);
+  ok(/^Used Test Echo again, spending a use of Test Sparks\. 5 of 6 Test Sparks left\.$/.test(status()) && res('Test Sparks').left === 5 && res('Test Echo').left === 0, `${status()} ${res('Test Sparks').left} ${res('Test Echo').left}`);
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed[sparks.id] = 6; }); await tick();
+  ok(again(echo).getAttribute('aria-disabled') === 'true', 'no sparks left: off');
+  WASD.actions['res-again'](again(echo)); await tick(); ok(/^No Test Sparks left to spend\.$/.test(status()), status());
+
+  // The form: twice the proficiency bonus, and Once spent… with the slot levels and the other counters.
+  await go('#/content');
+  document.querySelector('[data-action="pack-edit"][data-kind="subclasses"]').click(); await tick();
+  for (let i = 0; i < 5 && !/Rules the app applies/.test(heading()); i++) await next();
+  ok($('#uses1-count').value === 'prof2' && $('#uses2-again').value === 'slot:2' && $('#uses3-again').value === 'counter:Test Sparks' && $('#uses1-again').value === ''
+    && [...$('#uses1-again').options].map((o) => o.textContent).includes('a use of Test Echo') && [...$('#uses1-again').options].length === 12, 'the form shows the saved counters: ' + [...$('#uses1-again').options].map((o) => o.textContent).join(' | '));
+  ok(/Twice your proficiency bonus/.test($('#uses1-count').selectedOptions[0].textContent) && $('label[for=uses2-again]').textContent === 'Once spent, use it again by spending', 'labelled fields');
+  await put('#uses1-name', 'Test Embers'); await next();
+  ok(/isn’t another limited use here/.test(error()) && focusId() === 'uses3-again', 'a renamed counter: ' + error());
+  await put('#uses1-name', 'Test Sparks');
+  for (let i = 0; i < 4 && !/Review/.test(heading()); i++) await next();
+  ok(/Test Flare \(uses on the Combat card, used again by spending a spell slot of level 2 or higher\)/.test(body()) && /Test Echo \(uses on the Combat card, used again by spending a use of Test Sparks\)/.test(body()), 'review: ' + body().slice(-300));
+  await next();
+  ok(JSON.stringify(K.list()[0].subclasses[0].resources) === JSON.stringify(kept), 'saved again unchanged: ' + JSON.stringify(K.list()[0].subclasses[0].resources));
+  setPacks([]);
+}
+
 async function reopened(value) {
   localStorage.setItem('wasd.packs.v1', value);
   const i = document.createElement('iframe'); i.src = location.href.split(/[?#]/)[0]; document.body.appendChild(i);
@@ -414,7 +469,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

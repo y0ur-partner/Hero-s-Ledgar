@@ -5,6 +5,14 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'More kinds of limited uses',
+    items: [
+      'A limited use in your content pack can now count twice your proficiency bonus.',
+      'A limited use can say how to use it again once it is spent: by spending a spell slot of a certain level or higher, or one use of another counter. The Combat card then has a Use again button. It spends your lowest spell slot that is high enough, or one use of the other counter, and tells you what is left.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Unarmed strikes',
     items: [
       'Every character now has an Unarmed strike row on the Combat card: a punch, kick or head-butt. It uses Strength and your proficiency bonus to hit and deals 1 + Strength bludgeoning damage, with no dice to roll. Rage adds its damage. Monks keep their Martial Arts row instead.',

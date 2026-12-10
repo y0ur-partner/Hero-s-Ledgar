@@ -25,7 +25,7 @@
   const PROFS = [['armor', 'light', 'Light armor'], ['armor', 'medium', 'Medium armor'], ['armor', 'heavy', 'Heavy armor'], ['armor', 'shield', 'Shields'],
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
-  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
@@ -118,7 +118,7 @@
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r) }));
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     addListPicks(f, s.listPicks);
@@ -162,7 +162,7 @@
       weaponProf: PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       ...(f.crit !== '20' ? { critOn: { level: Number(f.critFrom), roll: Number(f.crit) } } : {}),
       columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
-      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`] })),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) })),
       alwaysPrepared: always,
       spellList: casts ? realNames(f.spellList) : [],
       listPicks: listPicksFrom(f, true),
@@ -204,7 +204,7 @@
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
       (s.columns || []).length ? `a table with ${WASD.listNames(s.columns.map((c) => c.label))} on the Features card` : '',
       s.critOn ? `critical hits on ${s.critOn.roll} to 20 from level ${s.critOn.level}` : '',
-      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card)`),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
       ...listPickText(s.listPicks, subLevel(s.class)),
@@ -305,7 +305,7 @@
             <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card. A number of uses that grows can come from a column of the subclass table.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
-              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
+              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${skillFields(f, lo(f))}`,
           validate: ({ fields: f }) => usesError(f) || skillError(f),

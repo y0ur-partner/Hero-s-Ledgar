@@ -16,7 +16,7 @@
   const E = F.entry;
   const C = WASD.castingForm;
   const { open, boxes, boxed, COUNTS, pair } = F.entryForm;
-  const { val, names, input, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesValue, usesFrom, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, input, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const KEYS = ABILITIES.map((a) => a.key);
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
@@ -39,7 +39,7 @@
   ];
   /** "Strength 13 or Dexterity 13", "Dexterity 13 and Wisdom 13" */
   const needsText = (needs) => (needs || []).map((g) => g.map((k) => `${abilityName(k)} 13`).join(' or ')).join(' and ');
-  const usesWords = (r) => (r.column ? `the ${r.column} column` : r.prof ? 'proficiency bonus' : r.ability ? `${abilityName(r.ability)} modifier` : many(r.uses, 'use'));
+  const usesWords = (r) => (r.column ? `the ${r.column} column` : r.prof ? `${r.prof === 2 ? 'twice your ' : ''}proficiency bonus` : r.ability ? `${abilityName(r.ability)} modifier` : many(r.uses, 'use'));
   /** What the app does for a pack class, in words. */
   function applied(s) {
     const prof = profWords(s.armorProf, s.weaponProf);
@@ -53,7 +53,7 @@
       s.subclass ? `${s.subclass.title} at level ${s.subclass.level}` : '',
       s.fightingStyle ? `a fighting style from level ${s.fightingStyle.from} (${WASD.listNames(s.fightingStyle.options)})` : '',
       ...(s.columns || []).map((c) => `the ${c.label} column (${valuesText(c.values)})`),
-      ...(s.resources || []).map((r) => `${r.name} (${usesWords(r)}, on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''})`),
+      ...(s.resources || []).map((r) => `${r.name} (${usesWords(r)}, on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       ...listPickText(s.listPicks),
       C.words(s.casting),
       (mc.needs || []).length ? `multiclassing needs ${needsText(mc.needs)}` : '',
@@ -93,7 +93,7 @@
     (mc.weaponProf || []).filter(isCategory).forEach((x) => { f[`mc-weapon-${x}`] = true; });
     Object.keys(s.features || {}).forEach((l) => s.features[l].forEach((x) => addRow(f, 'feature', { level: l, name: x.name, text: x.summary })));
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), die: r.die || '', rest: r.recharge }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r) }));
     addListPicks(f, s.listPicks);
     f.needsShown = needsKey(f);
     return f;
@@ -122,7 +122,7 @@
       features,
       columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
       resources: filled(f, 'uses', 'name').map((n) => {
-        return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`] };
+        return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) };
       }),
       listPicks: listPicksFrom(f, true),
       casting: C.from(f, val(f, 'entryName')),
@@ -238,7 +238,7 @@
             <p class="hint">For features you can use a number of times before a rest. They get a counter on the Combat card. A number of uses that grows can come from a column of the class table.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: '1', count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From class level', LEVELS, { narrow: true }) + select(f, `${p}count`, 'How many uses', [...cols, ...USES]) + dieField(f, p)
-              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
+              + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
             ${listRows(f, { from: 1, unit: 'class level' })}`;
           },
           validate({ fields: f }) {

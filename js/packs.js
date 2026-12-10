@@ -36,7 +36,9 @@
  *       armorProf: ['medium'], weaponProf: ['martial'],
  *       critOn: { level: 3, roll: 19 },
  *       columns: [{ label: 'Superiority dice', values: { 3: 4, 7: 5 } }],   its own table, by class level, like a class's
- *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true | column, die, recharge: 'short' | 'long' }],
+ *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true | prof: 2 (twice it) | column, die, recharge: 'short' | 'long',
+ *                     again: { slot: 2 } | { counter: 'Psionic Energy' } }],  again: once spent, used again by spending a spell slot of
+ *                     that level or higher (1: any) or one use of another counter
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
  *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
@@ -203,8 +205,17 @@
   /** armorProf, skills, saves...: names from a fixed list, each once. */
   const known = (v, options, what) => listOf(v, what, options.length).map((x) => oneOf(x, options, what)).filter((x, i, all) => all.indexOf(x) === i);
   const namesOf = (v, what, max) => listOf(v, what, max || 20).map((x) => nameOf(x, what));
-  /** How many uses a limited use has: { uses }, { ability } or { prof }. */
-  const usesOf = (r, n) => (r.prof ? { prof: true } : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
+  /** How many uses a limited use has: { uses }, { ability } or { prof } (prof: 2 is twice the proficiency bonus). */
+  const usesOf = (r, n) => (r.prof ? { prof: String(r.prof) === '2' ? 2 : true } : r.ability ? { ability: oneOf(r.ability, ABILITIES, `${n}: the ability`) } : { uses: int(r.uses, 1, 99, `${n}: the number of uses`) });
+  /** Once spent, a use can come back by spending a spell slot of this level or higher ({ slot: 1 } is any level), or one use of another counter. */
+  function againOf(r, n) {
+    if (r.again === undefined || r.again === null || r.again === '') return {};
+    if (!isObject(r.again)) fail(`${n}: how it is used again can’t be read.`);
+    if (r.again.slot !== undefined) return { again: { slot: int(r.again.slot, 1, 9, `${n}: the spell slot level to use it again`) } };
+    const counter = nameOf(r.again.counter, `${n}: the counter spent to use it again`);
+    if (same(counter, n)) fail(`${n}: it can’t be used again by spending itself.`);
+    return { again: { counter } };
+  }
   /** columns: a class's or subclass's table columns, whose numbers can be the count ({ column: 'Flares' }) and whose
    *  other values can be shown as the die ({ die: 'Lantern die' }). */
   function usesList(v, name, each, columns) {
@@ -223,7 +234,7 @@
         if (!col) fail(`${n}: the table has no column called “${String(r.die).slice(0, 40)}” to show the die from.`);
         count.die = col.label;
       }
-      return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`) };
+      return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`), ...againOf(r, n) };
     });
     if (list.some((r, i) => list.findIndex((x) => same(x.name, r.name)) !== i)) fail(`${name}: two limited uses have the same name.`);
     return list;

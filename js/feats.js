@@ -14,7 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
@@ -46,7 +46,7 @@
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
       (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
       ...pickText(s),
-      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''})`),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
       ...listPickText(s.listPicks),
     ].filter(Boolean);
@@ -213,7 +213,7 @@
     (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
     (s.saves || []).forEach((x) => { f[`prof-save-${x}`] = true; });
     addBonuses(f, s.modifiers);
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge, addsTo: r.addsTo || '' }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge, addsTo: r.addsTo || '', again: againValue(r) }));
     addListPicks(f, s.listPicks);
     return f;
   }
@@ -242,7 +242,7 @@
       pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells']),
       unarmedDie: f.unarmedDie || '',
       powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
-      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`) })),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...againFrom(f[`uses${n}-again`]) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       cantripsAttack: !!Number(f['pick-cantrips']) && !!f.cantripsAttack,
@@ -329,7 +329,7 @@
           <h3>Limited uses</h3>
           <p class="hint">For something you can do a number of times before a rest. It gets a counter on the Combat card.</p>
           ${rows(f, 'uses', 'Limited use', 'name', { count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + select(f, `${p}count`, 'How many uses', USES)
-            + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']])
+            + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p)
             + input(f, `${p}addsTo`, 'Adds to this counter, if the character has it (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. The uses join that counter instead of getting their own.' }))}
           <h3>Spells</h3>
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>

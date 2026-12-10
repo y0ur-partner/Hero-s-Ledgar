@@ -327,6 +327,36 @@
   // Some resources do something when used (Second Wind heals, Rage starts a rage): see js/powers.js.
   WASD.actions['res-use'] = (el) => { if (!WASD.powers.runFor(el.dataset.res, el)) changeResource(el.dataset.res, 1); };
   WASD.actions['res-regain'] = (el) => changeResource(el.dataset.res, -1);
+  // Use again: some counters, once spent, can be used again by spending a spell slot or a use of another counter.
+  // The counter stays spent; the slot (the lowest one that is high enough) or the other counter pays for it.
+  const againReady = (x) => !x.left && (x.again.counter
+    ? WASD.character.combat.resources.some((y) => y.name.toLowerCase() === x.again.counter.toLowerCase() && (y.unlimited || y.left))
+    : ((WASD.character.spellcasting || {}).slots || []).some((s) => s.level >= x.again.slot && s.total > s.used));
+  WASD.actions['res-again'] = (el) => {
+    const res = findRes(el.dataset.res);
+    if (!res || !res.again) return;
+    const how = WASD.rules.againWords(res.again);
+    if (res.left) { WASD.announce(`${res.name} isn’t spent yet. Use it first; Use again spends ${how} once it is.`); return; }
+    if (res.again.counter) {
+      const other = WASD.character.combat.resources.find((x) => x.name.toLowerCase() === res.again.counter.toLowerCase());
+      if (!other) { WASD.announce(`You don’t have ${res.again.counter} to spend.`); return; }
+      if (!other.unlimited && !other.left) { WASD.announce(`No ${other.name} left to spend.`); return; }
+      if (!other.unlimited) {
+        WASD.updateCharacter((raw) => {
+          raw.combat.resourcesUsed = raw.combat.resourcesUsed || {};
+          raw.combat.resourcesUsed[other.id] = other.used + 1;
+        });
+      }
+      const after = findRes(other.id);
+      WASD.announce(`Used ${res.name} again, spending a use of ${other.name}.${other.unlimited ? '' : ` ${after.left} of ${after.max} ${other.name} left.`}`);
+      return;
+    }
+    const slot = ((WASD.character.spellcasting || {}).slots || []).filter((s) => s.level >= res.again.slot && s.total > s.used).sort((a, b) => a.level - b.level)[0];
+    if (!slot) { WASD.announce(`No ${res.again.slot > 1 ? `spell slots of level ${res.again.slot} or higher` : 'spell slots'} left. A long rest restores them.`); return; }
+    WASD.updateCharacter((raw) => { WASD.spellSlots.rawSlot(raw, slot.key).used = slot.used + 1; });
+    const after = WASD.spellSlots.shown(slot.key);
+    WASD.announce(`Used ${res.name} again, spending a ${WASD.spellSlots.slotName(slot)}. ${after.total - after.used} of ${after.total} ${WASD.spellSlots.slotName(slot)}s left.`);
+  };
   WASD.actions['res-spend'] = (el) => {
     const n = amountOf(el.dataset.res);
     if (!n) { WASD.announce('Enter a whole number of 1 or more.'); return; }
@@ -739,6 +769,7 @@
         }
         const tag = `<span class="tag">${x.recharge === 'short' ? 'Short or long rest' : x.recharge === 'none' ? 'Doesn’t come back with a rest' : 'Long rest'}</span>`;
         const count = `<strong>${x.left} of ${x.max}</strong>${x.unit ? ` ${esc(x.unit)}` : ''} left`;
+        const againNote = x.again && !x.pool ? `Once spent, Use again spends ${WASD.rules.againWords(x.again)}.` : '';
         const pips = !x.pool && x.max <= 10 ? ` <span class="pips" aria-hidden="true">${Array.from({ length: x.max }, (_, i) => (i < x.left ? '●' : '○')).join(' ')}</span>` : '';
         const buttons = x.pool ? `
             <label class="visually-hidden" for="res-amount-${x.id}">Amount of ${esc(x.name)}</label>
@@ -746,10 +777,11 @@
             <button type="button" class="btn btn--small" id="res-spend-${x.id}" data-action="res-spend" data-res="${x.id}" aria-label="Spend ${esc(x.name)}"${x.left ? '' : ' aria-disabled="true"'}>Spend</button>
             <button type="button" class="btn btn--small" id="res-restore-${x.id}" data-action="res-restore" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>` : `
             <button type="button" class="btn btn--small" id="res-use-${x.id}" data-action="res-use" data-res="${x.id}" aria-label="${own ? esc(own.name) : `Use ${esc(x.name)}`}"${own ? (own.off ? ' aria-disabled="true"' : '') : x.left ? '' : ' aria-disabled="true"'}>${own ? esc(own.label) : 'Use'}</button>
-            <button type="button" class="btn btn--small" id="res-regain-${x.id}" data-action="res-regain" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>`;
+            <button type="button" class="btn btn--small" id="res-regain-${x.id}" data-action="res-regain" data-res="${x.id}" aria-label="Regain ${esc(x.name)}"${x.used ? '' : ' aria-disabled="true"'}>Regain</button>${x.again ? `
+            <button type="button" class="btn btn--small" id="res-again-${x.id}" data-action="res-again" data-res="${x.id}" aria-label="Use ${esc(x.name)} again, spending ${esc(WASD.rules.againWords(x.again))}"${againReady(x) ? '' : ' aria-disabled="true"'}>Use again</button>` : ''}`;
         return `
           <li class="resource-row">
-            <span class="resource-row__info"><strong>${esc(x.name)}</strong> ${tag}<br>${count}${pips}${x.note || (own && own.text) ? `<br><span class="muted">${esc([own && own.text, x.note].filter(Boolean).join(' '))}</span>` : ''}</span>
+            <span class="resource-row__info"><strong>${esc(x.name)}</strong> ${tag}<br>${count}${pips}${x.note || (own && own.text) || againNote ? `<br><span class="muted">${esc([own && own.text, x.note, againNote].filter(Boolean).join(' '))}</span>` : ''}</span>
             <span class="resource-row__buttons">${buttons}</span>
           </li>`;
       }).join('');
