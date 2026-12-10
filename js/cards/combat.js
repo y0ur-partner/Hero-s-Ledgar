@@ -24,7 +24,17 @@
   // Things typed into the card that must survive a redraw.
   // crit: the "Critical hit" toggle. When on, Roll damage rolls the damage dice twice.
   const ui = { amount: '1', temp: '0', error: '', tempError: '', crit: false };
-  WASD.lastRoll = null; // { title, lines: [...], total, note } shown under "Last roll"
+  // WASD.lastRoll: { title, lines: [...], total, note } shown under "Last roll". Setting it also keeps it in the roll
+  // history (newest first, ROLL_HISTORY at most), shown under "Earlier rolls" (players asked to look back over a fight).
+  // Setting null (a new character) clears both.
+  const ROLL_HISTORY = 10;
+  const rolls = [];
+  Object.defineProperty(WASD, 'lastRoll', {
+    configurable: true,
+    get: () => rolls[0] || null,
+    set: (roll) => { if (roll) { rolls.unshift(roll); rolls.length = Math.min(rolls.length, ROLL_HISTORY); } else rolls.length = 0; },
+  });
+  WASD.rollHistory = () => rolls.slice(); // newest first
 
   // Undo for HP changes: snapshots of HP, death saves and hit dice, newest last.
   const undo = [];
@@ -486,6 +496,12 @@
   WASD.actions['roll-hit'] = (el) => {
     const a = findAttack(el.dataset.attack);
     if (!a || a.toHit === null) return;
+    // Ammunition (SRD 5.1): you need a piece to attack, and each attack uses one (rules.js finds the item).
+    const ammo = a.ammo && a.ammo.id ? a.ammo : null;
+    if (ammo && ammo.qty <= 0) {
+      WASD.announce(`No ${ammo.name} left: ${a.name} needs ammunition to attack. Add more with Add one on the Equipment card, or choose other ammunition.`);
+      return;
+    }
     const dr = WASD.d20(a.effects, a.disadvantage); // Advantage / Disadvantage, conditions, load
     const r = dr.roll;
     const total = r + a.toHit;
@@ -497,14 +513,38 @@
     if (r === 20) note = 'Natural 20: critical hit. Critical hit is now on, so Roll damage rolls the damage dice twice.';
     else if (r >= critOn) note = `Natural ${r}: critical hit (your weapon attacks score a critical hit on ${critOn} or higher). Critical hit is now on, so Roll damage rolls the damage dice twice.`;
     else if (r === 1) note = 'Natural 1: automatic miss.';
+    const used = ammo ? `Used 1 of your ${ammo.name}: ${ammo.qty - 1} left.` : '';
     WASD.lastRoll = {
       title: `${a.name}: roll to hit`,
-      lines: [`d20 rolled ${dr.text}`, `Modifier ${signed(a.toHit)}`],
+      lines: [`d20 rolled ${dr.text}`, `Modifier ${signed(a.toHit)}`, ...(used ? [used] : [])],
       total: `${total} to hit`,
       note,
     };
-    WASD.refresh();
-    WASD.announce(`${a.name} to hit: rolled ${dr.text}, ${signed(a.toHit)}, total ${total}.${note ? ' ' + note : ''}`);
+    if (ammo) {
+      WASD.updateCharacter((raw) => {
+        const item = raw.equipment.items.find((i) => i.id === ammo.id);
+        item.qty = Math.max(0, (Number(item.qty) || 0) - 1);
+        item.spent = Math.max(0, Math.floor(Number(item.spent) || 0)) + 1; // half can be recovered after the battle
+      });
+    } else WASD.refresh();
+    WASD.announce(`${a.name} to hit: rolled ${dr.text}, ${signed(a.toHit)}, total ${total}.${note ? ' ' + note : ''}${used ? ` ${used}` : ''}`);
+  };
+
+  // Which consumable a ranged weapon fires ('none': not counted). Kept on the weapon's attack.
+  WASD.inputs['attack-ammo'] = (el) => {
+    WASD.updateCharacter((raw) => { const at = raw.combat.attacks.find((x) => x.id === el.dataset.attack); if (at) at.ammo = el.value; });
+    const a = findAttack(el.dataset.attack);
+    WASD.announce(a && a.ammo && a.ammo.id ? `${a.name} uses ${a.ammo.name}: ${a.ammo.qty} left. Each roll to hit uses one.` : `${a ? a.name : 'This weapon'}: ammunition not counted.`);
+  };
+  // SRD 5.1: at the end of the battle, a minute's search recovers half your expended ammunition (rounded down).
+  WASD.actions['ammo-recover'] = (el) => {
+    const find = (raw) => raw.equipment.items.find((i) => i.id === el.dataset.item);
+    const item = find(WASD.raw);
+    if (!item) return;
+    const spent = Math.max(0, Math.floor(Number(item.spent) || 0));
+    const back = Math.floor(spent / 2);
+    WASD.updateCharacter((raw) => { const it = find(raw); it.qty = (Number(it.qty) || 0) + back; delete it.spent; });
+    WASD.announce(`${item.name}: recovered ${back} of the ${spent} used. ${find(WASD.raw).qty} now.`);
   };
 
   WASD.actions['roll-damage'] = (el) => {
@@ -559,6 +599,27 @@
       ? 'Critical hit on. Roll damage rolls the damage dice twice.'
       : 'Critical hit off. Damage dice are rolled normally.');
   };
+
+  /** Recover half the ammunition used since the last recovery (SRD 5.1), rounded down. On the Equipment card too. */
+  const recoverBtn = WASD.ammoRecoverButton = (id, item) => `<button type="button" class="btn btn--small" id="${id}" data-action="ammo-recover" data-item="${WASD.esc(item.id)}">Recover ${Math.floor(item.spent / 2)}<span class="visually-hidden"> ${WASD.esc(item.name)}</span> (half of ${item.spent} used)</button>`;
+
+  /**
+   * The rolls before the last one, newest first: what was rolled, the total and the dice. In a box that scrolls; it can
+   * take focus, so the arrow keys scroll it too.
+   */
+  function earlierRolls(h) {
+    const { esc } = WASD;
+    const earlier = rolls.slice(1);
+    if (!earlier.length) return '';
+    const items = earlier.map((r) => `<li><strong>${esc(r.title)}</strong>${r.total ? `: ${esc(r.total)}` : ''}<br>
+      <span class="muted">${esc(r.lines.map((l) => String(l).replace(/\.$/, '')).join('; '))}</span></li>`).join('');
+    return `
+        <${h} id="earlier-rolls-title">Earlier rolls</${h}>
+        <p class="hint" id="earlier-rolls-hint">Newest first, up to ${ROLL_HISTORY - 1} before the last roll. Kept until you reload the page or change character.</p>
+        <div class="roll-history" role="region" aria-labelledby="earlier-rolls-title" aria-describedby="earlier-rolls-hint" tabindex="0">
+          <ol class="plain-list roll-history__list">${items}</ol>
+        </div>`;
+  }
 
   // ---------- Card ----------
 
@@ -629,12 +690,23 @@
         const hitBtn = a.toHit === null ? '' : `
           <button type="button" class="btn btn--small" id="roll-hit-${a.id}" data-action="roll-hit" data-attack="${a.id}"
                   aria-label="Roll to hit with ${esc(a.name)}">Roll to hit</button>`;
+        // Ammunition: which consumable it fires (counted down by Roll to hit), and recovering half after the battle.
+        const am = a.ammo;
+        const ammo = am ? `
+              <div class="attack__ammo">
+                <label for="ammo-${a.id}">Ammunition<span class="visually-hidden"> for ${esc(a.name)}</span></label>
+                <select class="input input--narrow" id="ammo-${a.id}" data-input="attack-ammo" data-attack="${a.id}">
+                  <option value="none"${am.id ? '' : ' selected'}>Not counted</option>
+                  ${am.options.map((o) => `<option value="${esc(o.id)}"${o.id === am.id ? ' selected' : ''}>${esc(o.name)} (${o.qty} left)</option>`).join('')}
+                </select>
+                ${am.id && am.spent ? recoverBtn(`recover-${a.id}`, { id: am.id, name: am.name, spent: am.spent }) : ''}
+              </div>` : '';
         return `
           <li class="attack">
             <div class="attack__info">
               <strong>${esc(a.name)}</strong>${detail}
               <div class="attack__stats">${toHit}
-                <span class="attack__stat">Damage <strong>${esc(rules.formatDamage(a.damage))}</strong></span></div>
+                <span class="attack__stat">Damage <strong>${esc(rules.formatDamage(a.damage))}</strong></span></div>${ammo}
             </div>
             <div class="attack__buttons">${hitBtn}
               <button type="button" class="btn btn--small" id="roll-dmg-${a.id}" data-action="roll-damage" data-attack="${a.id}"
@@ -651,7 +723,7 @@
           <ul class="plain-list">${last.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
           <p class="roll-result__total">${esc(last.total)}</p>
           ${last.note ? `<p class="roll-result__note">${esc(last.note)}</p>` : ''}
-        </div>` : '';
+        </div>${earlierRolls(h)}` : '';
 
       // Rests: spend hit dice (short rest) and long rest.
       const level = ch.identity.level;

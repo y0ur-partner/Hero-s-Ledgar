@@ -56,7 +56,7 @@ body {
   background: var(--color-bg);
   border-radius: 0.5rem;
 }
-.header-stat dt { font-size: 0.8125rem; color: var(--color-muted); }
+.header-stat dt { font-size: 0.8125rem; color: var(--color-muted); overflow-wrap: anywhere; }
 .header-stat dd { margin: 0; font-size: 1.125rem; font-weight: 700; }
 
 /* ---- Content zone ---- */

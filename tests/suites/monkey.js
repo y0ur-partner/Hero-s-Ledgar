@@ -136,8 +136,8 @@ function checkInvariants(lastEl) {
   } catch (e) { fail('not-saved', 'no saved list: ' + e.message); }
   const head = document.getElementById('header-stats').textContent.replace(/\s+/g, ' ');
   // The header shows whichever three stats the player chose in Settings; each must match the character right now.
-  const want = WASD.settings.headerTiles(WASD.character).map((t) => t.value).join('|');
-  const got = [...document.querySelectorAll('#header-stats .header-stat dd')].map((x) => x.innerHTML).join('|');
+  const want = WASD.settings.headerTiles(WASD.character).map((t) => `${[].concat(t.label).join('; ')} ${t.value}`).join('|');
+  const got = [...document.querySelectorAll('#header-stats .header-stat')].map((x) => `${x.querySelector('dt').textContent} ${x.querySelector('dd').innerHTML}`).join('|');
   if (want !== got) fail('header-out-of-date', head);
   checkPage(lastEl);
 }

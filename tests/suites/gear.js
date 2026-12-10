@@ -220,6 +220,50 @@ const unequipArmor = (raw) => { raw.equipment.items.forEach((i) => { if (i.armor
     ok(WASD.raw.equipment.items.find((i) => i.id === 'burglars-pack').weight === undefined && /No weight yet for .*Burglar/.test(eq()), 'clearing a weight removes it');
     typeIn('#load-mode', 'off'); await tick(150);
     ok(!$('#weight-crowbar') && /Weight tracking off/.test(status()), 'off again: weights hidden (kept for next time)');
+
+    // --- Ammunition (SRD 5.1): each attack uses one piece, none left means no attack, recover half after the battle ---
+    {
+      const gear = (id, name, qty) => ({ id, name, kind: 'gear', qty, consumable: true });
+      const raw = make('Fighter', 'Human');
+      const [bow, bowAtk] = srdWeapon('longbow');
+      withItem(raw, bow, bowAtk);
+      ['hand-crossbow', 'sling'].forEach((id) => { const [it, at] = srdWeapon(id); withItem(raw, it, at); });
+      const plain = WASD.rules.derive(raw);
+      ok(!atk(plain, 'longbow').ammo, 'no consumables: nothing to count ammunition from, no Ammunition choice');
+      [gear('arrows', 'Arrows', 3), gear('crossbow-bolts', 'Crossbow bolts', 20), gear('potion', 'Potion of healing', 1)].forEach((g) => raw.equipment.items.push(g));
+      const ch = WASD.rules.derive(raw);
+      ok(atk(ch, 'longbow').ammo.id === 'arrows' && atk(ch, 'hand-crossbow').ammo.id === 'crossbow-bolts' && atk(ch, 'sling').ammo.id === '',
+        'found by name: arrows for the longbow, bolts for the crossbow, nothing yet for the sling');
+      ok(atk(ch, 'longbow').ammo.options.length === 3 && !(ch.combat.attacks.find((a) => !a.ranged && a.ammo)), 'every consumable can be chosen; melee weapons have no ammunition');
+      WASD.addCharacter(raw); await tick();
+      location.hash = '#/card/combat'; await tick(150);
+      const sel = $('#ammo-longbow');
+      ok(sel && sel.value === 'arrows' && /Ammunition\s*for Longbow/.test($('label[for="ammo-longbow"]').textContent) && /Arrows \(3 left\)/.test(sel.options[sel.selectedIndex].textContent),
+        'Combat card: a labelled Ammunition choice on the longbow, Arrows (3 left)');
+      await click('#roll-hit-longbow');
+      const arrows = () => WASD.raw.equipment.items.find((i) => i.id === 'arrows');
+      ok(arrows().qty === 2 && arrows().spent === 1 && /Used 1 of your Arrows: 2 left\./.test(status()) && /Used 1 of your Arrows/.test($('.roll-result').textContent),
+        'Roll to hit uses one arrow, said and shown in the last roll: ' + status());
+      await click('#roll-hit-longbow'); await click('#roll-hit-longbow');
+      const last = $('.roll-result').textContent;
+      await click('#roll-hit-longbow');
+      ok(arrows().qty === 0 && arrows().spent === 3 && /No Arrows left: Longbow needs ammunition/.test(status()) && $('.roll-result').textContent === last,
+        'none left: no roll, and told why: ' + status());
+      ok(/Recover 1\s*Arrows\s*\(half of 3 used\)/.test($('#recover-longbow').textContent), 'a Recover button: half of 3, rounded down');
+      await click('#recover-longbow');
+      ok(arrows().qty === 1 && arrows().spent === undefined && /Arrows: recovered 1 of the 3 used\. 1 now\./.test(status()) && !$('#recover-longbow'), 'recovering adds 1 back: ' + status());
+      typeIn('#ammo-longbow', 'none'); await tick(150);
+      ok(WASD.raw.combat.attacks.find((a) => a.id === 'longbow').ammo === 'none' && /ammunition not counted/.test(status()), 'Not counted is saved with the attack');
+      await click('#roll-hit-longbow');
+      ok(arrows().qty === 1 && !/Used 1/.test(status()), 'not counted: rolling uses nothing');
+      typeIn('#ammo-sling', 'crossbow-bolts'); await tick(150);
+      ok(/Sling uses Crossbow bolts: 20 left/.test(status()), 'any consumable can be chosen: ' + status());
+      await click('#roll-hit-sling');
+      ok(WASD.raw.equipment.items.find((i) => i.id === 'crossbow-bolts').qty === 19, 'the sling used a bolt');
+      location.hash = '#/card/equipment'; await tick(150);
+      await click('#equip-tab-money');
+      ok($('#recover-item-crossbow-bolts') && /Recover 0/.test($('#recover-item-crossbow-bolts').textContent) && !$('#recover-item-arrows'), 'the Recover button is on the Currency & consumables tab too');
+    }
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

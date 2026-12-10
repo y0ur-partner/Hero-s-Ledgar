@@ -378,6 +378,30 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     const barb = make('Barbarian', 'Human');
     barb.equipment.items.push({ id: 'shield', name: 'Shield', kind: 'shield', qty: 1, equipped: true, modifiers: [{ stat: 'ac', value: 2 }] });
     ok(WASD.rules.derive(barb).combat.armorClass === 16, 'Barbarian keeps Unarmored Defense with a shield: AC 16');
+
+    // Features open and close: the names show, the text opens; kept open across redraws; Show all and Hide all text.
+    WASD.addCharacter(make('Fighter', 'Human')); await tick();
+    location.hash = '#/card/features'; await tick(150);
+    const feats = () => [...document.querySelectorAll('#view-card details.feature')];
+    const shown = (d) => d.querySelector('.feature__text').checkVisibility();
+    const n = WASD.character.features.length;
+    ok(n > 1 && feats().length === n && feats().every((d) => !d.open && !shown(d)), `${n} features, all closed: their text isn’t shown: ` + JSON.stringify(feats().map((d) => [d.open, shown(d)])));
+    ok(feats().every((d) => d.querySelector('summary').id) && new Set(feats().map((d) => d.querySelector('summary').id)).size === n
+      && feats()[0].querySelector('summary').textContent.includes(WASD.character.features[0].name), 'each name is a summary with its own id (so focus comes back to it after a redraw)');
+    const sid = feats()[0].querySelector('summary').id;
+    $('#' + sid).focus(); $('#' + sid).click(); await tick(120);
+    ok($('#' + sid).parentElement.open && shown($('#' + sid).parentElement), 'pressing a name opens its text');
+    WASD.refresh(); await tick(120);
+    ok($('#' + sid).parentElement.open && feats().filter((d) => d.open).length === 1 && document.activeElement.id === sid, 'still open after a redraw, the others closed, focus on it');
+    $('#features-open-all').focus(); await click('#features-open-all');
+    ok(feats().every((d) => d.open && shown(d)) && new RegExp(`^All ${n} features open`).test(status()), 'Show all text opens every one: ' + status());
+    WASD.refresh(); await tick(120);
+    ok(feats().every((d) => d.open) && document.activeElement.id === 'features-open-all', 'and they stay open after a redraw');
+    $('#features-close-all').focus(); await click('#features-close-all');
+    ok(feats().every((d) => !d.open) && /^All features closed/.test(status()) && document.activeElement.id === 'features-close-all', 'Hide all text closes them, focus stays on the button: ' + status());
+    $('#' + sid).click(); await tick(120);
+    WASD.addCharacter(make('Fighter', 'Human')); await tick(150);
+    ok(feats().length === n && feats().every((d) => !d.open), 'another character starts with every feature closed');
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

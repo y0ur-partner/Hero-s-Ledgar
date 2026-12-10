@@ -18,7 +18,8 @@
     document.getElementById('char-name').textContent = ch ? `${ch.identity.name}${WASD.inPractice && WASD.inPractice() ? ' (practice, not saved)' : ''}` : 'No character yet';
     stats.hidden = !ch;
     stats.innerHTML = ch ? WASD.settings.headerTiles(ch)
-      .map((t) => `<div class="header-stat"><dt>${WASD.esc(t.label)}</dt><dd>${t.value}</dd></div>`).join('') : '';
+      // A label with several lines (the Level tile: a line per class): a pause between them for screen readers.
+      .map((t) => `<div class="header-stat"><dt>${[].concat(t.label).map((l) => WASD.esc(l)).join('<span class="visually-hidden">; </span><br>')}</dt><dd>${t.value}</dd></div>`).join('') : '';
   };
 
   /** Called after every change to the characters. */

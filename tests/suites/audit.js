@@ -93,6 +93,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       const amt = $('#hp-amount'); amt.value = 'x'; amt.dispatchEvent(new Event('input', { bubbles: true }));
       await click('#hp-heal');
       await audit(S('combat-down-error-lastroll'));
+      for (let i = 0; i < 9; i++) await click(i % 2 ? '#roll-dmg-shortsword' : '#roll-hit-shortsword');
+      await audit(S('combat-earlier-rolls'));
       // Death saves in progress, conditions and exhaustion active, Undo available
       await click('#death-failure'); await click('#cond-poisoned'); await click('#cond-prone');
       const ex = $('#exhaustion'); ex.value = '2'; ex.dispatchEvent(new Event('input', { bubbles: true })); await tick();
@@ -114,6 +116,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
         const n = document.querySelectorAll('[role=tab]').length;
         for (let i = 0; i < n; i++) { document.querySelectorAll('[role=tab]')[i].click(); await tick(); await audit(S(`${card}-tab${i + 1}`)); }
       }
+      // Features with their text open (closed is the Features tab above)
+      document.querySelectorAll('[role=tab]')[0].click(); await tick(); await click('#features-open-all'); await audit(S('features-all-open')); await click('#features-close-all');
       // Add an item (weapon with facts, error, armor, other item) and Remove
       location.hash = '#/card/equipment'; await tick(120);
       document.querySelectorAll('[role=tab]')[0].click(); await tick();
@@ -137,6 +141,15 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       WASD.updateCharacter((r) => { r.options = { encumbrance: 'variant' }; }); await tick();
       document.querySelectorAll('[role=tab]')[0].click(); await tick(); await audit(S('equipment-weights'));
       WASD.updateCharacter((r) => { r.options = { encumbrance: 'off' }; }); await tick();
+      // Ammunition: the choice under a bow's attack, and Recover on both cards
+      WASD.updateCharacter((r) => {
+        r.equipment.items.push({ id: 'audit-bow', srd: 'longbow', name: 'Longbow', kind: 'weapon', qty: 1, equipped: true, modifiers: [] }, { id: 'audit-arrows', name: 'Arrows', kind: 'gear', qty: 17, consumable: true, spent: 3 });
+        r.combat.attacks.push({ id: 'audit-bow', itemId: 'audit-bow', srd: 'longbow', name: 'Longbow', ability: 'dex', damage: [{ dice: '1d8', type: 'piercing' }], range: '150/600 ft' });
+      }); await tick();
+      location.hash = '#/card/combat'; await tick(150); await audit(S('combat-ammunition'));
+      location.hash = '#/card/equipment'; await tick(150); await click('#equip-tab-money'); await audit(S('equipment-ammo-recover'));
+      WASD.updateCharacter((r) => { WASD.items.take(r, 'audit-bow'); WASD.items.take(r, 'audit-arrows'); }); await tick();
+      document.querySelectorAll('[role=tab]')[0].click(); await tick();
       // Class choices: the Level Up step, the Features card section and its dialog (a Warlock)
       {
         const f = { charName: 'Vel', className: 'Warlock', race: 'Human' };

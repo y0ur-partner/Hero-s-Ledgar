@@ -60,6 +60,7 @@
 }
 .attack__stats { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .attack__buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.attack__ammo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); } /* which consumable a bow fires */
 
 .roll-result {
   padding: var(--space-3);
@@ -71,6 +72,17 @@
 .roll-result__total { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .roll-result__note { margin: var(--space-1) 0 0; font-weight: 700; color: var(--color-muted); }
 .roll-result .plain-list { margin-bottom: var(--space-2); }
+/* Earlier rolls: up to nine before the last roll, in a box that scrolls (it takes focus, so arrow keys scroll it). The height is in rem, so it grows with large text. */
+.roll-history {
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius);
+}
+.roll-history:focus-visible { outline-offset: 0.125rem; }
+.roll-history__list { margin: 0; }
+.roll-history__list li + li { margin-top: var(--space-2); }
 
 /* ===================== Tabs ===================== */
 .tablist {
@@ -312,6 +324,10 @@
 .spell-row { border: 0.0625rem solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .spell-row .choice { border: 0; padding: 0; margin: 0; }
 .spell-row__name { margin: 0; }
+/* Features card: each feature opens and closes (the browser's own marker shows which). */
+.plain-list--spaced.feature-list li + li { margin-top: var(--space-1); }
+.feature > summary { cursor: pointer; min-height: 1.5rem; padding: var(--space-1) 0; }
+.feature__text { margin: var(--space-1) 0 var(--space-2); }
 .spell-details summary { cursor: pointer; min-height: 1.5rem; padding: var(--space-1) 0; color: var(--color-accent); font-weight: 700; }
 .spell-details[open] summary { margin-bottom: var(--space-2); }
 .spell-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }

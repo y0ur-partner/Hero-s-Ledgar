@@ -80,6 +80,21 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     await ones(async () => { click('#roll-dmg-shortsword'); await tick(120); });
     ok(WASD.lastRoll.lines[0] === '1d6 piercing: rolled 1, +3 = 4' && !/critical/.test(WASD.lastRoll.title), 'normal damage 1d6+3 = 4: ' + WASD.lastRoll.lines[0]);
     ok(/^Shortsword damage: rolled 1, \+3, total 4 piercing\.$/.test(status()), 'damage announced like to-hit (rolled, bonus, total): ' + status());
+    // Earlier rolls: the ones before the last, newest first, in a labelled box that scrolls and takes focus.
+    const hist = () => [...document.querySelectorAll('.roll-history li strong')].map((x) => x.textContent);
+    ok(WASD.rollHistory().length === 7 && hist().length === 6 && hist()[0] === 'Shortsword: roll to hit' && hist()[1].startsWith('Sneak Attack') && hist()[5] === 'Shortsword: roll to hit',
+      'Earlier rolls: the 6 before the last one, newest first: ' + hist().join(' | '));
+    ok(/: 5 piercing/.test(document.querySelectorAll('.roll-history li')[2].textContent) && /2d6 piercing: rolled 1, 1, \+3 = 5/.test(document.querySelectorAll('.roll-history li')[2].textContent),
+      'each shows its total and dice: ' + document.querySelectorAll('.roll-history li')[2].textContent.replace(/\s+/g, ' '));
+    const box = () => $('.roll-history');
+    ok(box().getAttribute('tabindex') === '0' && box().getAttribute('role') === 'region' && $('#' + box().getAttribute('aria-labelledby')).textContent === 'Earlier rolls',
+      'a labelled region that takes focus, so the arrow keys scroll it');
+    for (let i = 0; i < 5; i++) { click('#roll-dmg-shortsword'); await tick(60); }
+    ok(WASD.rollHistory().length === 10 && hist().length === 9, 'ten rolls at most: the last one and 9 earlier');
+    ok(getComputedStyle(box()).overflowY === 'auto' && box().scrollHeight > box().clientHeight, 'nine earlier rolls scroll inside the box');
+    document.dispatchEvent(new Event('wasd:character-replaced')); await tick();
+    ok(!WASD.lastRoll && !WASD.rollHistory().length, 'another character starts with no rolls');
+    WASD.refresh(); await tick();
     $('#crit-toggle').focus(); click('#crit-toggle'); await tick(120);
     ok($('#crit-toggle').getAttribute('aria-pressed') === 'true' && /Critical hit on/.test(status()), 'toggle on by hand, announced: ' + status());
     ok(document.activeElement.id === 'crit-toggle', 'focus stays on Critical hit');

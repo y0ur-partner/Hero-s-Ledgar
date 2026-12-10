@@ -206,6 +206,12 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
     ok(WASD.raw.choices.fightingStyles.join() === 'Dueling' && WASD.raw.choices.fightingStylesOf.Paladin.join() === 'Defense' && WASD.character.fightingStyle.chosen.length === 2, 'both saved, each with its class');
     await use(mk([['Barbarian', 3], ['Monk', 2]]), 'features');
     ok(/Barbarian table, level 3/.test(page()) && /Monk table, level 2/.test(page()), 'a class table per class, at its own level');
+    const levelTile = () => $('#header-stats .header-stat dt');
+    ok(levelTile().innerHTML.split('<br>').length === 2 && levelTile().textContent === 'Human Barbarian 3: Path of the Berserker; Monk 2' && /^Level 5$/.test($('#header-stats .header-stat dd').textContent),
+      'the Level tile: a line per class, "Class level: subclass" (Monk 2 has none yet), then the total level: ' + levelTile().textContent);
+    await use(mk([['Barbarian', 3], ['Monk', 3]]), 'features');
+    ok(levelTile().textContent === 'Human Barbarian 3: Path of the Berserker; Monk 3: Way of the Open Hand' && levelTile().querySelector('.visually-hidden').textContent === '; ',
+      'both subclasses, in class order, with a pause between the lines for screen readers: ' + levelTile().textContent);
 
     // ---------- Level Up: a second class ----------
     raw = mk([['Fighter', 1]], { str: 16, dex: 12, con: 14, int: 14, wis: 10, cha: 8 });

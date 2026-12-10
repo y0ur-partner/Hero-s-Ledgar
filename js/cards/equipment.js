@@ -260,6 +260,7 @@
           <span class="item-row__buttons">
             <button type="button" class="btn btn--small" id="use-${i.id}" data-action="item-use" data-item="${i.id}" aria-label="Use one ${esc(i.name)}">Use one</button>
             <button type="button" class="btn btn--small" id="add-${i.id}" data-action="item-add" data-item="${i.id}" aria-label="Add one ${esc(i.name)}">Add one</button>
+            ${Math.floor(Number(i.spent) || 0) > 0 ? WASD.ammoRecoverButton(`recover-item-${i.id}`, { id: i.id, name: i.name, spent: Math.floor(Number(i.spent)) }) : ''}
             ${editBtn(i)}${removeBtn(i)}
           </span>${about(i)}
         </li>`).join('');

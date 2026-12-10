@@ -295,6 +295,9 @@ async function subclassTables() {
   ok(at[18].shift === 'Unlimited' && at[18].note === 'Your die: d12.' && at[20].shift === 'Unlimited', 'Unlimited from 18th level: ' + JSON.stringify(at[18]));
   WASD.addCharacter(raw); await go('#/card/features');
   ok(/Trick dice 6/.test(page()) && /Trick die d12/.test(page()) && /Shifts Unlimited/.test(page()), 'the Features card shows the subclass table');
+  const head = [...document.querySelectorAll('#card-view-body h2')].find((x) => x.textContent === 'Test Masters table, Fighter level 20');
+  ok(head && head.nextElementSibling.tagName === 'DL' && /Trick dice\s*6/.test(head.nextElementSibling.textContent), 'the subclass table has a heading of its own, with its numbers under it');
+  ok(document.querySelector('#header-stats .header-stat dt').textContent === 'Human Fighter: Test Masters', 'the Level tile shows the class and its pack subclass: ' + document.querySelector('#header-stats .header-stat dt').textContent);
   // A class column can say Unlimited too.
   const flare = K.check(fileOf({ classes: [{ ...SMALL, name: 'Flarer', columns: [{ label: 'Flares', values: { 1: 2, 20: 'Unlimited' } }], resources: [{ name: 'Flare', column: 'Flares', recharge: 'long' }] }] })).pack;
   setPacks([flare]); await tick(100);

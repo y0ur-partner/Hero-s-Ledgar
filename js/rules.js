@@ -64,7 +64,10 @@
   /** Do an item's magic bonuses count now? Without its attunement it is an ordinary item. */
   const isActive = (item) => !!item.equipped && (!item.attunement || isAttuned(item));
   const SHIELD_AC = [{ stat: 'ac', value: 2 }];
-  const activeMods = (item) => (isActive(item) ? item.modifiers || [] : item.equipped && item.kind === 'shield' ? SHIELD_AC : []);
+  /** Which consumable a weapon with the ammunition property fires, by name (SRD 5.1 Adventuring Gear: arrows, blowgun
+   *  needles, crossbow bolts, sling bullets). Crossbow before bow. */
+  const AMMO_WORDS = [[/crossbow/, /bolt/], [/blowgun/, /needle/], [/sling/, /bullet/], [/bow/, /arrow/]];
+  const activeMods =(item) => (isActive(item) ? item.modifiers || [] : item.equipped && item.kind === 'shield' ? SHIELD_AC : []);
 
   /** One damage part { dice:'1d6', bonus:3, type:'piercing' } -> "1d6+3 piercing" */
   const formatPart = (p) => `${withMod(p.dice, p.bonus)} ${p.type}`;
@@ -464,6 +467,22 @@
     /** Finesse uses the better of Strength and Dexterity. */
     const usedAbility = (ability) => (ability === 'finesse' ? (mods.dex > mods.str ? 'dex' : 'str') : ability);
     const attackEffects = (ability, melee) => rollEffects(sources, 'attack', usedAbility(ability), melee);
+    /**
+     * Ammunition (SRD 5.1): each attack with the weapon uses one piece, and you need some to attack. It is counted from a
+     * consumable item: the one the player chose for this attack (a.ammo: an item id, or 'none' for not counted), or
+     * else one named for the weapon (arrows for a bow, bolts for a crossbow). null: nothing to count it from.
+     * -> { id ('' = not counted), name, qty, spent (used since the last recovery), options: every consumable }
+     */
+    const stock = items.filter((i) => i.consumable);
+    function ammoOf(a, w) {
+      if (!w.props.includes('ammunition') || !stock.length) return null;
+      const named = `${w.id || ''} ${w.name || ''} ${a.name}`.toLowerCase();
+      const word = (AMMO_WORDS.find(([weapon]) => weapon.test(named)) || [])[1];
+      const pick = a.ammo === 'none' ? null : stock.find((i) => i.id === a.ammo) || (word && stock.find((i) => word.test(i.name.toLowerCase())));
+      const count = (i) => Math.max(0, Number(i.qty) || 0);
+      return { id: pick ? pick.id : '', name: pick ? pick.name : '', qty: pick ? count(pick) : 0, spent: pick ? Math.max(0, Math.floor(Number(pick.spent) || 0)) : 0,
+        options: stock.map((i) => ({ id: i.id, name: i.name, qty: count(i) })) };
+    }
     function weaponRows(a, w) {
       const finesse = w.props.includes('finesse');
       const mod = finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str;
@@ -499,6 +518,7 @@
         id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range, critFrom: boost.critFrom,
         damage: [{ dice: first.dice, bonus: mod + (dueling ? 2 : 0) + extraDamage, type: first.type, ...boost.part, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
         note: [...style, ...notes].join('. '),
+        ...(ammoOf(a, w) ? { ammo: ammoOf(a, w) } : {}),
       }];
       // Versatile: a second row for the two-handed damage (not while holding a shield).
       if (melee && w.versatile && !shieldOn) {
@@ -783,9 +803,9 @@
     const ds = raw.combat.deathSaves || {};
 
     // Class table numbers at this level (e.g. Rages 3, Ki points 5), and the subclass's critical range.
-    // A pack subclass can have a table of its own (superiority dice); it is listed with its class's.
-    const classTrack = classes.flatMap((c) => [(c.cd && c.cd.track) || {}, (c.sub && c.sub.track) || {}]
-      .flatMap((t) => Object.keys(t).map((label) => ({ label, value: t[label][c.level - 1], cls: c.name })))).filter((t) => t.value !== undefined);
+    // A pack subclass can have a table of its own (superiority dice): its rows carry the subclass name (sub).
+    const classTrack = classes.flatMap((c) => [[(c.cd && c.cd.track) || {}, ''], [(c.sub && c.sub.track) || {}, c.sub ? c.subclass : '']]
+      .flatMap(([t, sub]) => Object.keys(t).map((label) => ({ label, value: t[label][c.level - 1], cls: c.name, ...(sub ? { sub } : {}) })))).filter((t) => t.value !== undefined);
     // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
     const critOn = classes.flatMap((c) => [].concat((c.sub && c.sub.critOn) || []).filter((x) => started(c, x))).reduce((m, x) => Math.min(m, x.roll), 20);
 
@@ -830,7 +850,7 @@
         classLabel: multi ? classes.map((c) => `${c.name} ${c.level}`).join(' / ') : main.name, // "Rogue" or "Fighter 3 / Wizard 2"
       },
       proficiencyBonus: pb,
-      classTrack, // [{ label, value, cls }]; value null = not yet
+      classTrack, // [{ label, value, cls, sub? }]; value null = not yet; sub: the subclass whose table it is
       supremeHealing: !!subWith('maxHealDice'), // Life Domain 17
       combat: {
         armorClass,

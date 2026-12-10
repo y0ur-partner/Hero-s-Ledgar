@@ -100,7 +100,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
 
       // --- Header stats: players pick which three numbers the header shows ---
       const tiles = () => [...document.querySelectorAll('#header-stats .header-stat')].map((t) => `${t.querySelector('dt').textContent} ${t.querySelector('dd').textContent}`.replace(/\s+/g, ' ').trim());
-      ok(tiles().join(' | ') === 'Human Rogue Level 4 | Hit points 27/ of 31 | Armor class 15', 'default header: ' + tiles().join(' | '));
+      ok(tiles().join(' | ') === 'Human Rogue: Thief Level 4 | Hit points 27/ of 31 | Armor class 15', 'default header, with the subclass after the class: ' + tiles().join(' | '));
       await click('#settings-btn');
       ok(document.querySelectorAll('#header-stat-pickers select').length === 3 && $('label[for="header-stat-1"]').textContent === 'Second stat', '3 labelled header pickers');
       const pick = $('#header-stat-1'); pick.value = 'initiative'; pick.dispatchEvent(new Event('change', { bubbles: true })); await tick(120);

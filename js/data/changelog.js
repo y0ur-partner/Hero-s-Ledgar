@@ -5,6 +5,39 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Features open and close',
+    items: [
+      'On the Features card, each feature now shows just its name and where it comes from. Open one to read what it does: click it, or press Enter or Space.',
+      'Show all text opens every feature at once, and Hide all text closes them again. The ones you open stay open while you use the sheet.',
+    ],
+  },
+  {
+    date: '2026-12-09',
+    title: 'Look back at your last ten rolls',
+    items: [
+      'On the Combat card, Earlier rolls lists the rolls before your last one, newest first: up to nine more, so you can check the last ten in a fight. Each shows what you rolled, the total and the dice.',
+      'The list scrolls in its own box. With a keyboard, press Tab to reach it, then the arrow keys to scroll. The rolls are kept until you reload the page or change character.',
+    ],
+  },
+  {
+    date: '2026-12-09',
+    title: 'Ammunition counts down as you attack',
+    items: [
+      'A bow, crossbow or sling now uses up its ammunition: each Roll to hit takes one from your arrows, bolts or sling bullets, and says how many are left. With none left, it tells you instead of rolling, because you need ammunition to attack.',
+      'Add your ammunition as an item that is used up (for example Arrows, 20). The app finds it by its name, or choose it under the attack on the Combat card. Choose Not counted to keep track yourself.',
+      'After a battle, press Recover to get back half of what you used, as the rules allow.',
+    ],
+  },
+  {
+    date: '2026-12-09',
+    title: 'Your subclass at the top of the page',
+    items: [
+      'The Level box at the top of the page now shows each class with its subclass, like “Barbarian 3: Path of the Berserker”, one line per class, with your total level under them.',
+      'On the Features card, a content pack subclass’s table has a heading of its own, with the subclass and class level, so its numbers no longer look like part of the next class’s table.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Subclasses with their own table',
     items: [
       'A subclass in a content pack can have its own table, like a class: numbers or dice that change with your level, such as superiority dice. It shows on the Features card and in Level Up.',

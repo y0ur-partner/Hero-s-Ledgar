@@ -40,6 +40,40 @@
   };
 })();
 
+/*
+ * Features open and close (players found every feature's full text a wall of text). Each is a native disclosure
+ * (details and summary): its name and tags show, the text opens with a click, Enter or Space. Which ones are open is
+ * kept across redraws (the card is drawn again after every change) by the summary's id, and cleared for another
+ * character. Show all text and Hide all text open or close every one.
+ */
+(function () {
+  const open = new Set();
+  document.addEventListener('wasd:character-replaced', () => open.clear());
+  // toggle doesn't bubble: listen while it goes down.
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('feature')) return;
+    if (d.open) open.add(d.dataset.feature); else open.delete(d.dataset.feature);
+  }, true);
+  /** A stable id for each feature (its source and name; a number when the same one comes twice). */
+  const featureIds = (features) => {
+    const seen = {};
+    return features.map((f) => {
+      const base = `feature-${WASD.slug(f.source)}-${WASD.slug(f.name)}`;
+      seen[base] = (seen[base] || 0) + 1;
+      return seen[base] > 1 ? `${base}-${seen[base]}` : base;
+    });
+  };
+  const setAll = (on) => {
+    const all = [...document.querySelectorAll('details.feature')];
+    all.forEach((d) => { d.open = on; if (on) open.add(d.dataset.feature); else open.delete(d.dataset.feature); });
+    return all.length;
+  };
+  WASD.actions['features-open-all'] = () => { const n = setAll(true); WASD.announce(`All ${n} ${n === 1 ? 'feature' : 'features'} open, with their text.`); };
+  WASD.actions['features-close-all'] = () => { setAll(false); WASD.announce('All features closed: only their names show. Open one to read it.'); };
+  WASD.featureList = { ids: featureIds, isOpen: (id) => open.has(id) };
+})();
+
 WASD.registerCard({
   id: 'features',
   title: 'Features & Backstory',
@@ -55,16 +89,28 @@ WASD.registerCard({
     const h = ctx.sub;
     const t = ch.traits;
 
-    const li = (f) =>
-      `<li><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span>${f.pack ? ` <span class="tag">From your pack ${esc(f.pack)}</span>` : ''}<br><span class="pre-line">${esc(f.summary)}</span></li>`;
+    // Each feature opens and closes (see WASD.featureList above): the name and tags, then the text.
+    const ids = WASD.featureList.ids(ch.features);
+    const li = (f, i) => `<li><details class="feature" data-feature="${ids[i]}"${WASD.featureList.isOpen(ids[i]) ? ' open' : ''}>
+      <summary id="${ids[i]}"><strong>${esc(f.name)}</strong> <span class="tag">${esc(f.source)}</span>${f.pack ? ` <span class="tag">From your pack ${esc(f.pack)}</span>` : ''}</summary>
+      <p class="pre-line feature__text">${esc(f.summary)}</p></details></li>`;
+    const allButtons = ch.features.length ? `
+      <p class="hint" id="features-hint">Open a feature to read what it does.</p>
+      <div class="button-row">
+        <button type="button" class="btn btn--small" id="features-open-all" data-action="features-open-all" aria-describedby="features-hint">Show all text</button>
+        <button type="button" class="btn btn--small" id="features-close-all" data-action="features-close-all">Hide all text</button>
+      </div>` : '';
 
     // Class table numbers at this level, e.g. "Rages 3", "Ki points 5". Not-yet values are left out.
-    // Each class has its own table, at its own level.
+    // Each class has its own table, at its own level, and a pack subclass's table has a heading of its own
+    // (so its numbers don't read as the next class's).
+    const block = (title, rows) => (rows.length ? `
+      <${h}>${esc(title)}</${h}>
+      <dl class="pair-list">${rows.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>` : '');
     const tables = ch.identity.classes.map((c) => {
       const track = ch.classTrack.filter((x) => x.cls === c.name && x.value != null);
-      return track.length ? `
-      <${h}>${esc(c.name)} table, level ${c.level}</${h}>
-      <dl class="pair-list">${track.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>` : '';
+      return block(`${c.name} table, level ${c.level}`, track.filter((x) => !x.sub))
+        + block(`${c.subclass} table, ${c.name} level ${c.level}`, track.filter((x) => x.sub));
     }).join('');
     const table = tables ? `${tables}
       <${h}>Features</${h}>` : '';
@@ -92,7 +138,7 @@ WASD.registerCard({
     }
     const choicesHTML = WASD.choiceUI ? WASD.choiceUI.section(ch, h) : '';
     const before = styleHTML + choicesHTML;
-    const features = `${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}<ul class="plain-list plain-list--spaced">${ch.features.map(li).join('')}</ul>`;
+    const features = `${styleHTML}${choicesHTML}${table}${before && !table ? `<${h}>Features</${h}>` : ''}${allButtons}<ul class="plain-list plain-list--spaced feature-list">${ch.features.map(li).join('')}</ul>`;
 
     const backstory = `
       <dl class="pair-list">

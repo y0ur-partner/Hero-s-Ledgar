@@ -23,12 +23,19 @@
 
   /*
    * Header stats: the three tiles at the top of every screen. Players asked to
-   * pick their own, so each slot can show any of these. `label` is plain text
-   * (escaped when drawn); `value` is HTML built from numbers only.
+   * pick their own, so each slot can show any of these. `label` is plain text, or a list
+   * of lines (escaped when drawn); `value` is HTML built from numbers only.
    */
   const signed = (n) => WASD.signed(n);
   const HEADER_STATS = [
-    { id: 'level', name: 'Level (race and class)', tile: (ch) => ({ label: `${ch.identity.raceLabel} ${ch.identity.classLabel}`, value: `Level ${ch.identity.level}` }) },
+    // A line per class, "Class: subclass" (players asked for this), the race before the first; the total level under them.
+    // "Human Blood Hunter 5: Order of the Profane Soul", "Rogue 3: Thief", then Level 8. One class: "Human Fighter: Champion".
+    { id: 'level', name: 'Level (race, class and subclass)', tile: (ch) => {
+      const id = ch.identity;
+      const multi = id.classes.length > 1;
+      const label = id.classes.map((c, i) => `${i ? '' : `${id.raceLabel} `}${c.name}${multi ? ` ${c.level}` : ''}${c.subclass ? `: ${c.subclass}` : ''}`);
+      return { label, value: `Level ${id.level}` };
+    } },
     { id: 'hp', name: 'Hit points', tile: (ch) => ({ label: 'Hit points', value: `${ch.combat.hp.current}<span aria-hidden="true">/</span><span class="visually-hidden"> of </span>${ch.combat.hp.max}` }) },
     { id: 'ac', name: 'Armor class', tile: (ch) => ({ label: 'Armor class', value: `${ch.combat.armorClass}` }) },
     { id: 'initiative', name: 'Initiative', tile: (ch) => ({ label: 'Initiative', value: ch.combat.initiativeRoll ? `${ch.combat.initiativeRoll.total}` : signed(ch.combat.initiative) }) },

@@ -259,7 +259,8 @@
   const qtyError = (f) => { const q = whole(f, 'gearQty'); return q >= 1 && q <= 999 ? null : { message: 'Enter how many, a whole number from 1 to 999.', field: 'gearQty' }; };
   const useRadios = (f) => `<fieldset class="choices"><legend>Is it used up?</legend>
     <div class="choice choice--inline"><input type="radio" name="gearUse" id="gearUse-gear" value="gear"${f.gearUse !== 'consumable' ? ' checked' : ''}><label for="gearUse-gear">No, it is gear (rope, a lantern)</label></div>
-    <div class="choice choice--inline"><input type="radio" name="gearUse" id="gearUse-consumable" value="consumable"${f.gearUse === 'consumable' ? ' checked' : ''}><label for="gearUse-consumable">Yes, it is used up (arrows, potions)</label></div>
+    <div class="choice choice--inline"><input type="radio" name="gearUse" id="gearUse-consumable" value="consumable" aria-describedby="gearUse-hint"${f.gearUse === 'consumable' ? ' checked' : ''}><label for="gearUse-consumable">Yes, it is used up (arrows, potions)</label></div>
+    <p class="hint" id="gearUse-hint">Ammunition is counted down as you attack: arrows for a bow, bolts for a crossbow, bullets for a sling. You can choose other ammunition under the attack on the Combat card.</p>
   </fieldset>`;
   /** The kind of item and the list for a weapon or armor. facts(kind, data): the text under the list. */
   function kindFields(f, { packs, facts }) {
