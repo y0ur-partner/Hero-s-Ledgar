@@ -207,7 +207,8 @@
   /**
    * Work out every choice this character has at its level, from the raw save.
    *   ctx: { level, classes: [{ name, level, first, cd, sub }], raceDef, raceSub, maxSpellOf(class),
-   *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots },
+   *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots } (for the
+   *          shared featCantrips and featSpells groups; a pack feat's own group has its ability and withSlots),
    *          groupDefs: { group id: fields that replace the group's own } }
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
    *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
@@ -277,7 +278,9 @@
         options = null; // spells: the dialog lists them from WASD.spells
       }
       const seen = new Set();
-      const picks = (Array.isArray(saved[id]) ? saved[id] : []).filter((v) => {
+      // A pack feat's own group reads the shared one its picks were saved in before (def.legacy), until it has its own.
+      const stored = Array.isArray(saved[id]) ? saved[id] : def.legacy && Array.isArray(saved[def.legacy]) ? saved[def.legacy] : [];
+      const picks = stored.filter((v) => {
         if (typeof v !== 'string' || seen.has(v)) return false;
         seen.add(v);
         if (options) { const o = options.find((x) => x.id === v); return !!o && !o.why; }
@@ -299,7 +302,7 @@
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
       if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source, cls: owner.name }; });
       else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability || (def.feat && ctx.featCaster.spellAbility), arcanum: !!def.arcanum,
-        innate: !!def.innate, withSlots: !!def.innate && !!ctx.featCaster.spellSlots, cls: owner ? owner.name : '' }));
+        innate: !!def.innate, withSlots: !!def.innate && ('withSlots' in def ? !!def.withSlots : !!(ctx.featCaster && ctx.featCaster.spellSlots)), cls: owner ? owner.name : '' }));
       if (def.type === 'option') {
         picks.forEach((v) => {
           const o = def.options.find((x) => x.id === v);

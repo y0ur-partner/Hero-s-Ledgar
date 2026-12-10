@@ -28,7 +28,7 @@
     skills: ['skill'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
     artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
   };
-  const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])} of your choice`);
+  const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
   /** What the app applies for a feat: ['+1 Strength or Dexterity (to 20 at most)', '+5 initiative'...]. */
   function applied(s) {
     const prof = F.PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());
@@ -74,7 +74,7 @@
           ${list.map((n) => { const why = WASD.whyNotFeat(ch, n); return `<option value="${esc(n)}"${f.featName === n ? ' selected' : ''}${why ? ' disabled' : ''}>${esc(n)}${why ? ` (${esc(why)})` : ''}</option>`; }).join('')}
         </select>
         <p class="hint pre-line" id="featName-hint">${def
-          ? esc(`${f.featName} (prerequisite: ${def.prerequisiteText || 'none'}): ${def.summary}${def.pack ? ` From your pack ${def.pack}.` : ''}${what.length ? ` The app adds: ${what.join('; ')}.` : ''}`)
+          ? esc(`${f.featName} (prerequisite: ${def.prerequisiteText || 'none'}): ${def.summary}${def.pack ? ` From your pack ${def.pack}.` : ''}${def.repeatable ? ' You can take it more than once.' : ''}${what.length ? ` The app adds: ${what.join('; ')}.` : ''}`)
           : list.length > 1 ? 'Feats from the free rules (SRD) and from your content packs.' : 'The free rules (SRD) have one feat, Grappler. Add others from a book you own on the Content packs page.'}</p>
       </div>
       ${needsAbility(def) ? `
@@ -189,7 +189,12 @@
     };
     const needs = Object.keys(s.prerequisite || {});
     f.needsAbility = needs[0] || '';
+    f.needsOr = s.prerequisiteAny ? needs[1] || '' : '';
     f.needsScore = needs.length ? String(s.prerequisite[needs[0]]) : '13';
+    f.needsCasts = !!s.prerequisiteCasts;
+    f.needsArmor = s.prerequisiteArmor || '';
+    f.repeatable = !!s.repeatable;
+    f.spellClass = s.spellClass || '';
     ((s.raise && s.raise.from) || []).forEach((k) => { f[`raise-${k}`] = true; });
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
@@ -201,11 +206,22 @@
     return f;
   }
   const KEYS = ABILITIES.map((a) => a.key);
+  /** The scores a feat needs, from the form: one, or one of two (“or”) with the same score. */
+  function needsFrom(f, entry) {
+    const before = (entry && entry.prerequisite) || {};
+    const shown = entry ? featFields(entry) : {};
+    // Unchanged: keep what was saved, also what the form can't show (an imported feat with several scores, or two different ones).
+    if (entry && ['needsAbility', 'needsOr', 'needsScore'].every((k) => String(f[k] || '') === String(shown[k] || ''))) return { prerequisite: { ...before }, prerequisiteAny: !!entry.prerequisiteAny };
+    const n = whole(f, 'needsScore');
+    const or = f.needsAbility && f.needsOr && f.needsOr !== f.needsAbility ? f.needsOr : '';
+    // Without an “or”, the other scores an imported feat needs stay as they were.
+    const more = entry && !entry.prerequisiteAny && !or ? Object.fromEntries(Object.entries(before).slice(1)) : {};
+    return { prerequisite: { ...(f.needsAbility ? { [f.needsAbility]: n } : {}), ...(or ? { [or]: n } : {}), ...more }, prerequisiteAny: !!or };
+  }
   const featFrom = (f, entry) => {
-    // An imported feat can need several scores; the form shows the first.
-    const more = Object.fromEntries(Object.entries((entry && entry.prerequisite) || {}).slice(1));
     return {
-      name: val(f, 'entryName'), summary: val(f, 'featText'), prerequisite: { ...(f.needsAbility ? { [f.needsAbility]: whole(f, 'needsScore') } : {}), ...more }, prerequisiteText: val(f, 'needsText'),
+      name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteArmor: f.needsArmor || '',
+      prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
       raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
       modifiers: bonusesFrom(f),
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
@@ -214,24 +230,30 @@
       pick: picksFrom(f, ['skills', 'expertise', 'tools', 'languages', 'cantrips', 'spells']),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`] })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
+      spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       listPicks: listPicksFrom(f, false),
     };
   };
   F.feat = ({ opener, entry }) => open({
     kind: 'feats', one: 'feat', entry, opener,
-    initial: entry ? featFields(entry) : { ...E.firstPack(), entryName: '', featText: '', needsAbility: '', needsScore: '13', needsText: '', raiseBy: '0', spellAbility: '' },
+    initial: entry ? featFields(entry) : { ...E.firstPack(), entryName: '', featText: '', needsAbility: '', needsOr: '', needsScore: '13', needsArmor: '', needsText: '', raiseBy: '0', spellAbility: '', spellClass: '' },
     from: (f) => featFrom(f, entry),
     steps: [
       {
         title: 'Name and text',
         rerenderOnChange: onSelect,
+        actions: rowActions, // the checkboxes
         render: ({ fields: f }) => `
           ${entry ? '<p>Characters that have it are updated when you save.</p>' : E.packFields(f)}
           ${input(f, 'entryName', 'Feat name', { max: K.MAX.name })}
           ${area(f, 'featText', 'What it does', { rows: 5 })}
           ${group('Prerequisite (optional)', select(f, 'needsAbility', 'Ability score needed', [['', 'None'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })
-            + (f.needsAbility ? number(f, 'needsScore', 'At least', { min: 1, max: 30 }) : '')
-            + input(f, 'needsText', 'Anything else', { hint: 'For example: the ability to cast a spell. The app shows this but can’t check it.' }))}`,
+            + (f.needsAbility ? select(f, 'needsOr', 'Or this one instead', [['', 'None'], ...ABILITIES.filter((a) => a.key !== f.needsAbility).map((a) => [a.key, a.name])], { narrow: true })
+              + number(f, 'needsScore', 'At least', { min: 1, max: 30 }) : '')
+            + tick(f, 'needsCasts', 'The ability to cast at least one spell')
+            + select(f, 'needsArmor', 'Armor proficiency needed', [['', 'None'], ['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor']], { narrow: true })
+            + input(f, 'needsText', 'Anything else', { hint: 'The app shows this but can’t check it.' }))}
+          ${tick(f, 'repeatable', 'Can be taken more than once')}`,
         validate({ fields: f }) {
           const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText']);
           if (e) return e;
@@ -283,6 +305,7 @@
           ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}
           ${select(f, 'pick-cantrips', 'Cantrips the player chooses', COUNTS(4), { narrow: true })}
           ${select(f, 'pick-spells', '1st-level spells the player chooses', COUNTS(4), { narrow: true })}
+          ${Number(f['pick-cantrips']) || Number(f['pick-spells']) ? select(f, 'spellClass', 'They choose from the spell list of', [['', 'Any class'], ...Object.keys(WASD.classData).map((c) => [c, c])], { narrow: true }) : ''}
           ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
           ${tick(f, 'spellSlots', 'They can also be cast with spell slots')}`,
         validate({ fields: f }) {
@@ -297,7 +320,8 @@
       return `
         <dl class="pair-list review-list">
           ${pair('Feat', s.name)}
-          ${pair('Prerequisite', [...Object.keys(s.prerequisite || {}).map((k) => `${abilityName(k)} ${s.prerequisite[k]}`), s.prerequisiteText].filter(Boolean).join('; ') || 'None')}
+          ${pair('Prerequisite', WASD.featPrerequisiteText(s) || 'None')}
+          ${s.repeatable ? pair('Taken', 'More than once') : ''}
           ${pair('The app applies', what.length ? cap(what.join('; ')) : 'Nothing: the feat is text')}
         </dl>
         <p class="hint">To use it, pick “A feat instead” at an Ability Score Improvement in Level Up, or press Add a feat on the Feats tab of the Features card.</p>`;

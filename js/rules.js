@@ -176,6 +176,8 @@
       return { ...x, def, raises: from.length === 1 ? from[0] : from.includes(x.ability) ? x.ability : '' };
     });
     const featDefs = feats.map((x) => x.def).filter(Boolean);
+    // A feat taken twice (repeatable) gives its bonuses and picks twice, but one counter for its uses and one copy of its spells.
+    const featOnce = [...new Set(featDefs)];
 
     // Race and subrace are separate; old saves had the subrace in `race` ("High Elf").
     // Most of what they give is read here from their data, so a race from a content pack stops when its pack is off.
@@ -305,7 +307,7 @@
       ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, groupDefs, fightingStyles: fsChosen.slice() })
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], agonizing: false, landSpells: [] };
     // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
-    featDefs.forEach((d) => (d.spells || []).forEach((name) => {
+    featOnce.forEach((d) => (d.spells || []).forEach((name) => {
       choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!d.spellSlots });
     }));
     // Spells a pack race gives at a character level: once per long rest without a slot (cantrips at will).
@@ -748,7 +750,7 @@
     const resDefs = [
       ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].map((d) => ({ d, lv: c.level, cd: c.cd }))),
       ...fromRace('resources').map((d) => ({ d, lv: level, cd: null })),
-      ...featDefs.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
+      ...featOnce.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
       // An item's charges, while you can use it.
       ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
         .map((i) => ({ d: { id: `item-${i.id}`, name: i.name, uses: num(i.charges.max), pool: i.charges.max > 1, unit: i.charges.max > 1 ? 'charges' : '', recharge: i.charges.recharge, item: true }, lv: level, cd: null })),

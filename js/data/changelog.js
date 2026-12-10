@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Content pack feats follow more of their rules',
+    items: [
+      'A feat in your content pack can now say which class’s spell list its cantrips and spells come from, for example a feat that teaches wizard magic. Only spells from that list are offered, and each feat uses its own spellcasting ability, even if you have two such feats.',
+      'Feats can now need the ability to cast at least one spell, proficiency with light, medium or heavy armor, or one of two ability scores (for example Intelligence or Wisdom 13). The feat list says why you can’t take one yet.',
+      'A feat can be marked “Can be taken more than once”. Each time you take it, it can give you another pick from an option list, such as a different damage type.',
+      'Spells you already picked for a feat are kept, as long as they are on its list.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Small wording fix',
     items: [
       'Spells with an Intelligence save now say "Targets make an Intelligence saving throw" (it said "a Intelligence"). Divine Smite with an 8th-level slot says "an" too.',

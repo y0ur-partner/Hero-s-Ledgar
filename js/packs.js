@@ -44,12 +44,16 @@
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
+ *       prerequisiteAny: true,                                         one of the scores is enough (Int or Wis 13), not all
+ *       prerequisiteCasts: true, prerequisiteArmor: 'medium',          can cast a spell; is proficient with that armor
+ *       repeatable: true,                                              can be taken more than once
  *       raise: { from: ['str', 'dex'], by: 1, save: true },            one of these scores, to 20 at most
  *       modifiers: [{ stat: 'initiative', value: 5 }],
  *       armorProf, weaponProf, skills, saves, tools, languages,
  *       pick: { skills: 3, expertise: 1, tools: 1, languages: 1, cantrips: 2, spells: 1 },
  *       resources: [{ name, uses | ability | prof, recharge }],
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
+ *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from
  *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
  *     backgrounds: [{ name, blurb, skills, tools, languages, feature: { name, summary },
  *       pick: { languages: 2, artisan: 1, instruments: 1, gaming: 1 },
@@ -88,6 +92,8 @@
  * packs' in use (those have `pack`, the pack's name). A pack class without subclasses yet has a stand-in subclass
  * ({ level, title, none: true }) so the code that asks for the subclass level works; WASD.subclassesFor leaves it out. A pack subrace joins its race's `subraces`, an SRD race's too (on a copy: the SRD data never changes).
  * An option list in use is a choice group (WASD.CHOICE_GROUPS and CHOICE_ORDER, id list-<slug of its name>).
+ * So is a feat's pick of cantrips or 1st-level spells (ids feat-<slug>-cantrips and feat-<slug>-spells): each feat has
+ * its own, with its class list and ability.
  */
 (function (WASD) {
   'use strict';
@@ -484,11 +490,14 @@
     const pick = picksOf(s.pick, FEAT_PICKS, name);
     const casts = spells.length || pick.cantrips || pick.spells;
     return filled({
-      name, summary: text(s.summary, `${name}: the text`, MAX.text), prerequisite: needs, prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true),
+      name, summary: text(s.summary, `${name}: the text`, MAX.text), prerequisite: needs, prerequisiteAny: !!s.prerequisiteAny && Object.keys(needs).length > 1,
+      prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
+      prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
       raise, modifiers: modifiersOf(s.modifiers, name), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick, resources: usesList(s.resources, name, () => ({})),
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
+      spellClass: (pick.cantrips || pick.spells) && s.spellClass ? oneOf(s.spellClass, Object.keys(WASD.classData), `${name}: the class list for the spells`) : '',
       listPicks: listPicksOf(s.listPicks, name, null),
     });
   }
@@ -801,11 +810,25 @@
       return out;
     };
     const choicesOf = (s, groups) => Object.keys(s.pick || {}).map((k) => ({ group: groups[k], level: 1, count: s.pick[k] }));
-    WASD.FEATS = merge('feats', SRD_FEATS, (s) => ({
-      ...s, spells: names(s.spells), choices: [...choicesOf(s, FEAT_PICKS), ...listChoices(s)],
-      prerequisiteText: [...Object.keys(s.prerequisite || {}).map((k) => `${WASD.rules.abilityName(k)} ${s.prerequisite[k]} or higher`), s.prerequisiteText].filter(Boolean).join('; '),
-      resources: (s.resources || []).map((r) => ({ ...r, id: `feat-${slug(s.name)}-${slug(r.name)}` })),
-    }));
+    // A feat's cantrips and 1st-level spells to pick are a choice group of its own: its class list (or any) and its ability.
+    // `legacy`: the shared group they were saved in before (featCantrips, featSpells), read until the player picks again.
+    const featGroups = {};
+    WASD.FEATS = merge('feats', SRD_FEATS, (s) => {
+      const own = { cantrips: `feat-${slug(s.name)}-cantrips`, spells: `feat-${slug(s.name)}-spells` };
+      const list = s.spellClass ? { className: s.spellClass } : { anyClass: true };
+      const common = { type: 'spell', ...list, feat: true, ability: s.spellAbility, source: s.name };
+      const pick = s.pick || {};
+      if (pick.cantrips) featGroups[own.cantrips] = { ...common, name: `Cantrips (${s.name})`, maxLevel: 0, legacy: 'featCantrips' };
+      if (pick.spells) featGroups[own.spells] = { ...common, name: `1st-level spells (${s.name})`, exactLevel: 1, innate: true, withSlots: !!s.spellSlots, legacy: 'featSpells' };
+      return {
+        ...s, spells: names(s.spells),
+        choices: [...Object.keys(pick).map((k) => ({ group: own[k] || FEAT_PICKS[k], level: 1, count: pick[k] })), ...listChoices(s)],
+        prerequisiteText: WASD.featPrerequisiteText(s),
+        resources: (s.resources || []).map((r) => ({ ...r, id: `feat-${slug(s.name)}-${slug(r.name)}` })),
+      };
+    });
+    WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...featGroups };
+    WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER, ...Object.keys(featGroups)];
     WASD.backgrounds = merge('backgrounds', SRD_BACKGROUNDS, (s) => ({ ...s, skills: s.skills || [], equipment: s.equipment || [], choices: choicesOf(s, BACKGROUND_PICKS) }));
     itemsInUse = Object.values(merge('items', {}, (s) => s)).sort((a, b) => a.name.localeCompare(b.name));
 

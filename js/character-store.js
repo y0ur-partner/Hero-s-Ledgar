@@ -152,7 +152,16 @@
         raw.features.forEach((x) => { if (WASD.fromSubclass(x, from)) x.source = to + x.source.slice(from.length); });
         return;
       }
-      if (kind === 'feats') { (raw.feats || []).forEach((x) => { if (x.name === from) x.name = to; }); return; }
+      if (kind === 'feats') {
+        (raw.feats || []).forEach((x) => { if (x.name === from) x.name = to; });
+        // Its cantrip and spell picks are kept under its name (js/packs.js).
+        const ch = raw.choices || {};
+        ['cantrips', 'spells'].forEach((k) => {
+          const [a, b] = [from, to].map((n) => `feat-${WASD.slug(n)}-${k}`);
+          if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
+        });
+        return;
+      }
       if (kind === 'backgrounds') { if (raw.identity.background === from) raw.identity.background = to; return; }
       // A race's traits are saved with its name as their source.
       const retrait = (was, now) => raw.features.forEach((x) => { if (x.source === was) x.source = now; });

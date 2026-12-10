@@ -10,6 +10,11 @@
  * Content packs (js/packs.js) add their own to WASD.backgrounds and WASD.FEATS while they are on (those have `pack`).
  * Look one up with WASD.backgroundData(name) and WASD.featData(name): null when there is none.
  *
+ * What a feat needs (whyNotFeat checks it; Grappler has only a score):
+ *   prerequisite: { str: 13 }, prerequisiteAny: true      these scores (all of them, or one of them with prerequisiteAny)
+ *   prerequisiteCasts: true, prerequisiteArmor: 'heavy'  can cast at least one spell; proficiency with that armor
+ *   prerequisiteText                                      anything else, shown but not checked
+ *   repeatable: true                                      can be taken more than once
  * What a feat can do besides its text (rules.js applies it; Grappler has none of these):
  *   raise: { from: ['str', 'dex'], by: 1, save: true }   raises one of these scores, to 20 at most (and gives that saving throw)
  *   modifiers: [{ stat, value }]                          the same bonuses as items (STAT_LABELS in rules.js)
@@ -102,14 +107,36 @@ WASD.FEATS = {
   WASD.featData = (name) => own(WASD.FEATS, name);
   WASD.backgroundData = (name) => own(WASD.backgrounds, name);
 
-  /** Why a character can't take a feat now ('' = it can). Only ability scores can be checked; the rest is text. */
+  const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+  /** A feat's prerequisites in words: 'Intelligence or Wisdom 13 or higher; The ability to cast at least one spell'. */
+  WASD.featPrerequisiteText = function (def) {
+    const pre = def.prerequisite || {};
+    const keys = Object.keys(pre);
+    const name = (k) => WASD.rules.abilityName(k);
+    let scores = keys.map((k) => `${name(k)} ${pre[k]} or higher`);
+    if (def.prerequisiteAny && keys.length > 1) {
+      scores = [keys.every((k) => pre[k] === pre[keys[0]]) ? `${orList(keys.map(name))} ${pre[keys[0]]} or higher` : orList(keys.map((k) => `${name(k)} ${pre[k]}`)) + ' or higher'];
+    }
+    return [...scores, def.prerequisiteCasts ? 'The ability to cast at least one spell' : '', def.prerequisiteArmor ? `Proficiency with ${def.prerequisiteArmor} armor` : '', def.prerequisiteText]
+      .filter(Boolean).join('; ');
+  };
+  /** Can this character (from rules.derive) cast at least one spell? A class that casts at its level, or any spell it has. */
+  const canCast = (ch) => !!ch.spellcasting && ((ch.spellcasting.classes || []).length > 0 || (ch.spellcasting.spells || []).length > 0);
+  /** Why a character can't take a feat now ('' = it can). Scores, spellcasting and armor are checked; prerequisiteText is only shown. */
   WASD.whyNotFeat = function (ch, name) {
     const def = WASD.featData(name);
     if (!def) return 'not in the app';
-    if (ch.feats.some((x) => x.name === name)) return 'already taken';
+    if (!def.repeatable && ch.feats.some((x) => x.name === name)) return 'already taken';
     const pre = def.prerequisite || {};
-    const low = Object.keys(pre).find((k) => ch.abilities.find((a) => a.key === k).score < pre[k]);
-    return low ? `needs ${WASD.rules.abilityName(low)} ${pre[low]}` : '';
+    const keys = Object.keys(pre);
+    const low = keys.filter((k) => ch.abilities.find((a) => a.key === k).score < pre[k]);
+    if (def.prerequisiteAny && keys.length > 1 ? low.length === keys.length : low.length) {
+      return `needs ${def.prerequisiteAny ? orList(keys.map((k) => `${WASD.rules.abilityName(k)} ${pre[k]}`)) : `${WASD.rules.abilityName(low[0])} ${pre[low[0]]}`}`;
+    }
+    if (def.prerequisiteCasts && !canCast(ch)) return 'needs the ability to cast a spell';
+    const armor = ch.equipment && ch.equipment.armorProfs; // null: a class the app doesn't know, so it can't tell
+    if (def.prerequisiteArmor && armor && !armor.includes(def.prerequisiteArmor)) return `needs ${def.prerequisiteArmor} armor proficiency`;
+    return '';
   };
   /** Give a raw character a feat (in place). ability: the score to raise, when the feat lets you choose. */
   WASD.addFeat = function (raw, name, source, ability) {

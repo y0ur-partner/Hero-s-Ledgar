@@ -81,7 +81,7 @@ async function featForm() {
   await put('#featSpells', 'misty step, Nowhere'); await next(); ok(/“Nowhere” isn’t a spell/.test(error()) && focusId() === 'featSpells', 'spells have to exist');
   await put('#featSpells', 'misty step'); await put('#pick-cantrips', '1'); await next(); ok(/Choose the ability/.test(error()) && focusId() === 'spellAbility', 'and need an ability');
   await put('#spellAbility', 'int'); await next();
-  ok(/Step 5 of 5: Review/.test(heading()) && /Constitution 13; A steady hand/.test(body())
+  ok(/Step 5 of 5: Review/.test(heading()) && /Constitution 13 or higher; A steady hand/.test(body())
     && /\+1 Dexterity or Constitution \(to 20 at most\), and proficiency in that ability’s saving throws; \+5 initiative; \+2 hit points per level; proficiency in Arcana; proficiency with Test kit; the language Testish; 1 skill of your choice; 1 cantrip of your choice; Retest \(uses on the Combat card\); the spell Misty Step/.test(body()), 'review: ' + body());
   await next();
   ok(status() === 'Careful Tester saved in My pack.' && focusId() === 'pack-new-feat' && /1 feat/.test(page()) && /The app adds: \+1 Dexterity/.test(page()), 'saved: ' + status());
@@ -101,10 +101,10 @@ async function levelUp() {
   await next(); ok(/Choose the ability/.test(error()) && focusId() === 'featAbility', 'the score has to be chosen');
   await put('#featAbility', 'con');
   for (let i = 0; i < 5 && !/Class choices/.test(heading()); i++) await next();
-  ok(/Class choices/.test(heading()) && !!$('[name="one-featSkills"]') && !!$('[data-pick="choice-featCantrips"]'), 'the feat’s picks: ' + heading());
+  ok(/Class choices/.test(heading()) && !!$('[name="one-featSkills"]') && !!$('[data-pick="choice-feat-careful-tester-cantrips"]'), 'the feat’s picks: ' + heading());
   ok(!$('[name="one-featSkills"][value="Arcana"]:not([disabled])'), 'Arcana comes with the feat, so it can’t be picked again');
   await next(); ok(/Choose/.test(error()), 'the picks are needed');
-  await click('#' + $('[name="one-featSkills"][value="Stealth"]').id); await click('#choice-featCantrips-fire-bolt');
+  await click('#' + $('[name="one-featSkills"][value="Stealth"]').id); await click('#choice-feat-careful-tester-cantrips-fire-bolt');
   // d10 average 6 + Con 2 = 8; Con 16 gives 1 for each of 4 levels, the feat 2 for each: 8 + 4 + 8 = 20.
   for (let i = 0; i < 6 && !/Review|Confirm/.test(heading()); i++) await next();
   ok(new RegExp(`${hp} → ${hp + 20} `).test(body()) && /Feat: Careful Tester \(Constitution 15 → 16\)/.test(body()), 'review: ' + body().slice(0, 500));
@@ -149,7 +149,7 @@ async function featsTab() {
   await click('#feat-add'); await put('#featName', 'Careful Tester'); await put('#featAbility', 'con'); await next();
   ok(/Step 2 of 2: Choices/.test(heading()), heading());
   if (!$('[name="one-featSkills"]:checked')) await click('#' + $('[name="one-featSkills"][value="Stealth"]').id);
-  if (!$('[data-pick="choice-featCantrips"]:checked')) await click('#choice-featCantrips-fire-bolt');
+  if (!$('[data-pick="choice-feat-careful-tester-cantrips"]:checked')) await click('#choice-feat-careful-tester-cantrips-fire-bolt');
   await next(); ok(C().hp.max === hp && /Careful Tester added\. Max HP/.test(status()), 'added again: ' + status() + error());
   // 20 is the limit for a raised score.
   const raw = mk('Fighter', 1); raw.abilityScores.con = 20; WASD.addFeat(raw, 'Careful Tester', 'Feat', 'con');
@@ -223,13 +223,106 @@ async function packItems() {
   ok(C().attacks.find((x) => x.id === 'exam-sword').toHit === 7 && !K.items().length, 'and they do');
 }
 
+// Made-up feats for the rules a pack feat can have: its own spell list, more prerequisites, taken more than once.
+const RULES_PACK = {
+  id: 'rules', name: 'Rules pack',
+  lists: [{ name: 'Test Elements', options: [{ name: 'Ember' }, { name: 'Frost' }] }],
+  feats: [
+    { name: 'Hedge Study', summary: 'Wizard tricks.', pick: { cantrips: 2, spells: 1 }, spellClass: 'Wizard', spellAbility: 'int' },
+    { name: 'Hymn Study', summary: 'Cleric tricks.', pick: { cantrips: 1 }, spellClass: 'Cleric', spellAbility: 'wis' },
+    { name: 'Caster Test', summary: 'For casters.', prerequisiteCasts: true },
+    { name: 'Armored Test', summary: 'For the armored.', prerequisiteArmor: 'heavy' },
+    { name: 'Either Test', summary: 'Smart or wise.', prerequisite: { int: 13, wis: 13 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'light', prerequisiteText: 'A test badge' },
+    { name: 'Element Test', summary: 'Pick an element each time.', repeatable: true, listPicks: [{ list: 'Test Elements', count: 1 }], modifiers: [{ stat: 'initiative', value: 1 }], resources: [{ name: 'Spark', uses: 1, recharge: 'long' }], spells: ['Light'], spellAbility: 'int' },
+  ],
+};
+async function featRules() {
+  // Checking files.
+  ok(/class list for the spells/.test(feat({ pick: { cantrips: 1 }, spellAbility: 'int', spellClass: 'Juggler' })) && !K.check(fileOf({ feats: [{ ...FEAT, spellClass: 'Wizard' }] })).pack.feats[0].spellClass, 'a spell list has to be a class, and is only kept with picks');
+  ok(/armor it needs/.test(feat({ prerequisiteArmor: 'shield' })) && !K.check(fileOf({ feats: [{ ...FEAT, prerequisite: { str: 13 }, prerequisiteAny: true }] })).pack.feats[0].prerequisiteAny, 'armor is light, medium or heavy, and “one of” needs two scores');
+  setPacks([RULES_PACK]); await tick(100);
+  ok(WASD.featData('Either Test').prerequisiteText === 'Intelligence or Wisdom 13 or higher; The ability to cast at least one spell; Proficiency with light armor; A test badge', 'the prerequisites in words: ' + WASD.featData('Either Test').prerequisiteText);
+
+  // 1. Each feat's picks come from its own class list and use its own ability.
+  const raw = mk('Fighter', 4); WASD.addFeat(raw, 'Hedge Study', 'Feat'); WASD.addFeat(raw, 'Hymn Study', 'Feat');
+  raw.choices = { 'feat-hedge-study-cantrips': ['Fire Bolt', 'Sacred Flame'], 'feat-hedge-study-spells': ['Magic Missile'], 'feat-hymn-study-cantrips': ['Sacred Flame'] };
+  let d = WASD.rules.derive(raw);
+  const g = (id) => d.choices.find((x) => x.id === id) || {};
+  const sp = (n) => d.spellcasting.spells.find((x) => x.name === n) || {};
+  const mod = (k) => d.abilities.find((a) => a.key === k).mod;
+  ok(g('feat-hedge-study-cantrips').allowed === 2 && g('feat-hedge-study-cantrips').picks.map((x) => x.name).join() === 'Fire Bolt' && g('feat-hymn-study-cantrips').picks.map((x) => x.name).join() === 'Sacred Flame', 'a cleric cantrip isn’t a wizard pick: ' + g('feat-hedge-study-cantrips').picks.map((x) => x.name).join());
+  ok(sp('Fire Bolt').saveDC === 8 + 2 + mod('int') && sp('Magic Missile').saveDC === 8 + 2 + mod('int') && sp('Sacred Flame').saveDC === 8 + 2 + mod('wis') && mod('int') !== mod('wis'), `each feat its own ability: Fire Bolt DC ${sp('Fire Bolt').saveDC}, Sacred Flame DC ${sp('Sacred Flame').saveDC}`);
+  ok(!sp('Magic Missile').withSlots, 'without spellSlots, no slots for the 1st-level spell');
+  // Picks saved in the old shared group still count, if they fit.
+  raw.choices = { featCantrips: ['Light', 'Guidance'] };
+  d = WASD.rules.derive(raw);
+  ok(g('feat-hedge-study-cantrips').picks.map((x) => x.name).join() === 'Light' && g('feat-hymn-study-cantrips').picks.map((x) => x.name).join() === 'Guidance', 'old picks are read from the shared group');
+  // In a dialog: only wizard cantrips, and the hint says so.
+  WASD.addCharacter(mk('Fighter', 4)); await go('#/card/features');
+  await click('#feat-add');
+  const option = (n) => [...$('#featName').options].find((o) => o.value === n);
+  ok(option('Caster Test').disabled && /needs the ability to cast a spell/.test(option('Caster Test').textContent) && !option('Armored Test').disabled && option('Either Test').disabled, 'Fighter 4: ' + [...$('#featName').options].map((o) => o.textContent.trim()).join(' | '));
+  await put('#featName', 'Hedge Study'); await next();
+  ok(!!$('#choice-feat-hedge-study-cantrips-fire-bolt') && !$('#choice-feat-hedge-study-cantrips-sacred-flame') && /Cantrips from the wizard list\./.test(body()) && /1st-level spells from the wizard list\. You can cast it once per long rest without a spell slot\./.test(body()), 'the picks: ' + body().slice(0, 300));
+  await click('#choice-feat-hedge-study-cantrips-fire-bolt'); await click('#choice-feat-hedge-study-cantrips-light'); await click('#choice-feat-hedge-study-spells-magic-missile'); await next();
+  ok(/Hedge Study added/.test(status()) && WASD.raw.choices['feat-hedge-study-cantrips'].join() === 'Fire Bolt,Light', 'saved in its own group: ' + status() + error());
+  // A new name for the feat keeps the picks.
+  K.change((p) => { p[0].feats[0].name = 'Hedge Lore'; }); WASD.renameContent('feats', 'Hedge Study', 'Hedge Lore'); WASD.rederive(); await tick();
+  ok(WASD.raw.choices['feat-hedge-lore-cantrips'].join() === 'Fire Bolt,Light' && !WASD.raw.choices['feat-hedge-study-cantrips'] && WASD.character.spellcasting.spells.some((x) => x.name === 'Magic Missile'), 'a renamed feat keeps its picks');
+
+  // 2. Spellcasting, armor and “one of” scores.
+  const why = (cls, level, name, change) => { const r = mk(cls, level); if (change) change(r); return WASD.whyNotFeat(WASD.rules.derive(r), name); };
+  ok(why('Fighter', 4, 'Caster Test') === 'needs the ability to cast a spell' && why('Wizard', 1, 'Caster Test') === '' && why('Paladin', 1, 'Caster Test') !== '' && why('Paladin', 2, 'Caster Test') === '', 'casting: Fighter no, Wizard 1 yes, Paladin from level 2');
+  ok(why('Fighter', 4, 'Caster Test', (r) => { WASD.addFeat(r, 'Hedge Lore', 'Feat'); r.choices = { 'feat-hedge-lore-cantrips': ['Light'] }; }) === '', 'a cantrip from a feat counts as casting');
+  ok(why('Wizard', 4, 'Armored Test') === 'needs heavy armor proficiency' && why('Fighter', 4, 'Armored Test') === '', 'heavy armor: Wizard no, Fighter yes');
+  ok(why('Wizard', 4, 'Either Test', (r) => { r.abilityScores.int = 8; r.abilityScores.wis = 12; }) === 'needs Intelligence 13 or Wisdom 13'
+    && why('Wizard', 4, 'Either Test', (r) => { r.abilityScores.int = 8; r.abilityScores.wis = 13; }) === 'needs light armor proficiency'
+    && why('Cleric', 4, 'Either Test', (r) => { r.abilityScores.int = 8; r.abilityScores.wis = 13; }) === '', 'one of two scores is enough; then the armor is checked');
+
+  // 3. A feat taken twice.
+  const r2 = mk('Wizard', 8); WASD.addFeat(r2, 'Element Test', 'Feat (level 4)');
+  ok(WASD.whyNotFeat(WASD.rules.derive(r2), 'Element Test') === '' && WASD.whyNotFeat(WASD.rules.derive(mk('Fighter', 4)), 'Grappler') === '', 'a repeatable feat can be taken again');
+  const once = WASD.rules.derive(r2);
+  WASD.addFeat(r2, 'Element Test', 'Feat (level 8)'); r2.choices = { 'list-test-elements': ['ember', 'frost'] };
+  d = WASD.rules.derive(r2);
+  ok(g('list-test-elements').allowed === 2 && g('list-test-elements').picks.map((x) => x.name).join() === 'Ember,Frost', 'an element for each: ' + JSON.stringify(g('list-test-elements').picks));
+  ok(d.combat.initiative === once.combat.initiative + 1 && d.combat.resources.filter((x) => x.name === 'Spark').length === 1 && d.spellcasting.spells.filter((x) => x.name === 'Light' && x.source === 'Element Test').length === 1, 'bonuses add up; one Spark counter and one Light');
+  WASD.addCharacter(r2); await go('#/card/features');
+  [...document.querySelectorAll('#view-card [role=tab]')].find((t) => /Feats/.test(t.textContent)).click(); await tick();
+  ok((page().match(/Element Test Feat \(level/g) || []).length === 2, 'the Feats tab lists both');
+  await click('#feat-add'); ok(!option('Element Test').disabled && !/already taken/.test(option('Element Test').textContent), 'and it can be added a third time'); await put('#featName', 'Element Test');
+  ok(/You can take it more than once\./.test(body()), 'the hint says so'); await click('#wizard-cancel');
+  await click('#feat-remove-1'); await click('#confirm-yes'); await tick(120);
+  ok(WASD.character.feats.length === 1 && group('list-test-elements').allowed === 1 && group('list-test-elements').picks.map((x) => x.name).join() === 'Ember', 'removing one leaves one element');
+
+  // The form: every new field, saved and shown.
+  await go('#/content'); await click('#pack-new-feat');
+  await put('#entryName', 'Form Test'); await put('#featText', 'Made in the form.'); await put('#needsAbility', 'int');
+  ok(!!$('#needsOr') && ![...$('#needsOr').options].some((o) => o.value === 'int'), 'the “or” list leaves out the first score');
+  await put('#needsOr', 'wis'); await put('#needsScore', '13'); await click('#needsCasts'); await put('#needsArmor', 'medium'); await click('#repeatable'); await next(); await next(); await next();
+  ok(!$('#spellClass'), 'no spell list without picks'); await put('#pick-cantrips', '1');
+  ok(!!$('#spellClass') && $('#spellClass').labels[0].textContent.trim() === 'They choose from the spell list of', 'a spell list with picks');
+  await put('#spellClass', 'Druid'); await put('#spellAbility', 'wis'); await next();
+  ok(/Intelligence or Wisdom 13 or higher; The ability to cast at least one spell; Proficiency with medium armor/.test(body()) && /Taken More than once/.test(body()) && /1 cantrip of your choice from the druid list/.test(body()), 'review: ' + body());
+  await next();
+  const saved = K.list()[0].feats.find((x) => x.name === 'Form Test');
+  ok(saved && JSON.stringify(saved.prerequisite) === '{"int":13,"wis":13}' && saved.prerequisiteAny && saved.prerequisiteCasts && saved.prerequisiteArmor === 'medium' && saved.repeatable && saved.spellClass === 'Druid', 'saved: ' + JSON.stringify(saved));
+  // Editing without changes keeps it; turning the “or” off keeps one score.
+  const n = K.list()[0].feats.indexOf(saved);
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[n].click(); await tick();
+  ok($('#needsOr').value === 'wis' && $('#needsCasts').checked && $('#needsArmor').value === 'medium' && $('#repeatable').checked, 'Edit starts with what was saved');
+  await put('#needsOr', ''); for (let i = 0; i < 8 && $('#wizard-dialog').open; i++) await next();
+  const edited = K.list()[0].feats.find((x) => x.name === 'Form Test');
+  ok(JSON.stringify(edited.prerequisite) === '{"int":13}' && !edited.prerequisiteAny && edited.spellClass === 'Druid', 'without the “or”: ' + JSON.stringify(edited.prerequisite));
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 3 && (page().match(/Not used: this name is already in the free rules/g) || []).length === 1 && /Spell not found: Nowhere Spell/.test(page()), 'the first pack wins a name, and a missing spell is named');
   ok(Object.keys(WASD.FEATS).sort().join() === 'Grappler,Lost,Tested' && !WASD.FEATS.Grappler.pack && K.items().length === 1, 'what is in use');
   const everything = K.check(fileOf({
-    feats: [{ ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
+    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2 }, spellClass: 'Bard', spellAbility: 'cha' }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
     backgrounds: [{ ...BG, blurb: 'b', tools: ['A'], languages: ['B'], pick: { languages: 2, gaming: 1, instruments: 1 }, feature: { name: 'F', summary: 'f' }, equipment: ['E'], consumables: [{ name: 'C', qty: 3 }], gold: 5, characteristics: { ideal: ['i'] } }],
     items: [{ ...ITEM, text: 't', modifiers: [{ stat: 'ac', value: 1 }], attunement: true, charges: { max: 3, recharge: 'none' }, weight: 0.5 }, { name: 'W', kind: 'weapon', stats: { cat: 'simple', kind: 'ranged', dice: '1d6', type: 'fire', props: ['light'], range: '30/60' }, extra: [{ dice: '1d4', type: 'cold' }] }, { name: 'G', kind: 'gear', consumable: true }],
   })).pack;
@@ -254,7 +347,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

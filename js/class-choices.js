@@ -78,7 +78,11 @@
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
     if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;
-    if (g.type === 'spell' && d.feat) return `Your feat’s text says which ${d.innate ? 'spells' : 'cantrips'} you can take, for example only from one class’s list.${d.innate ? ' You can cast it once per long rest without a spell slot.' : ''}`;
+    if (g.type === 'spell' && d.feat) {
+      const once = d.innate ? ` You can cast it once per long rest without a spell slot${d.withSlots ? ', and with your spell slots' : ''}.` : '';
+      if (d.className) return `${d.innate ? '1st-level spells' : 'Cantrips'} from the ${d.className.toLowerCase()} list.${once}`;
+      return `Your feat’s text says which ${d.innate ? 'spells' : 'cantrips'} you can take, for example only from one class’s list.${once}`;
+    }
     if (g.type === 'spell' && d.exactLevel) return `${ordinal(d.exactLevel)}-level spells from the ${d.className.toLowerCase()} list.`;
     if (g.type === 'spell') {
       const from = d.anyClass ? 'any class’s list' : `the ${d.className.toLowerCase()} list`;

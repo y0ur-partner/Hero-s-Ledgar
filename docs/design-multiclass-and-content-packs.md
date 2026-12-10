@@ -94,7 +94,7 @@ It is kept only in their browser. The app never includes or uploads that content
 | **Subclass** | `class` (an SRD class or a pack class), `name`, `blurb`, `features` by class level, `armorProf`, `weaponProf`, `critOn`, `columns` (its own table by class level, shown with the class's), `resources` (a number, an ability modifier, the proficiency bonus or a column of its table, with an optional `die` column to show; short or long rest; a column value of Unlimited means no limit, for classes too), `alwaysPrepared` by level, `spellList` (more spells to choose from), `listPicks` by class level, and `casting` for a class that doesn't cast |
 | **Spellcasting** (`casting`) | `ability`, `type` (`full`, `half`, `halfUp`, `third` or `pact`), `from` (class level), `prepare` (`known`, `level` or `halfLevel`), `cantrips` and `known` by level, `pactSlots` and `pactLevel` by level, `pactShare` (`third`, `half` or `all`: joins another Pact Magic class), `lists` (other classes whose spells it chooses from), `spells` (more spells on its list), `ritual` |
 | **Spell** | The shape of `js/data/spells.js`, with `roll` limited to attack, save, damage, healing, dice for higher slots and cantrip growth |
-| **Feat** | `summary`, `prerequisite` (ability scores) and `prerequisiteText`, `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `listPicks`, and the shared effects below |
+| **Feat** | `summary`, `prerequisite` (ability scores: all of them, or one of them with `prerequisiteAny`), `prerequisiteCasts` (can cast at least one spell), `prerequisiteArmor` (light, medium or heavy), `prerequisiteText` (shown, not checked), `repeatable` (can be taken more than once), `raise` (one of these scores, to 20 at most, with its saving throw if wanted), `spellClass` (the class list its cantrip and spell picks come from; none = any), `listPicks`, and the shared effects below |
 | **Background** | `blurb`, `skills`, `tools`, `languages`, `pick`, `feature`, starting gear and gold, tables for traits |
 | **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
 | **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
@@ -118,6 +118,11 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 - **The same name twice:** the SRD wins, then the first pack that is on. The page marks the entry that isn't used.
 - **Feats and backgrounds** are read from the pack by name, like subclasses. Without the pack, a feat's text stays and its
   effects stop.
+- **A feat's cantrip and spell picks** are a choice group of its own (`feat-<name>-cantrips`, `feat-<name>-spells`), with
+  its class list and its ability. Picks saved before in the shared groups (`featCantrips`, `featSpells`) are read until the
+  player picks again. Renaming the feat moves its picks.
+- **A feat taken twice** (`repeatable`) is saved twice. Its bonuses and picks count twice (an option list gives a pick for
+  each, such as a damage type), but it has one counter for its uses and one copy of its spells.
 - **Items are copied** to the character, so they keep working without the pack. Editing the pack's item doesn't change them.
 - **Item bonuses** count while the item is equipped and, if it needs it, attuned (three at most). A weapon's bonus to hit and
   damage is for that weapon only. Items saved before attunement was tracked count as attuned.
@@ -176,8 +181,11 @@ player chooses), `resources` (limited uses) and `spells`. The full file format i
 - A character's race can't be changed after New character. Skill picks of a race are made there only.
 - Racial luck, extra critical dice, breath weapon damage and other speeds (flying, swimming) are text for pack races.
 - Eldritch Invocations can't be chosen from a list outside the Warlock (their prerequisites need warlock levels).
-- A spell cast from an item is text plus a charge counter. Of a feat's prerequisites only ability scores are checked.
-- If two feats give spells with different abilities, spells the player picks use the first feat's ability.
+- A spell cast from an item is text plus a charge counter. A feat's `prerequisiteText` is shown but not checked, and a feat
+  whose prerequisite is lost later keeps working.
+- The feat form asks for one score or one of two with the same score. An imported feat that needs more is kept as it is
+  unless those fields are changed.
+- Spells a feat gives by name (`spells`) all use its one `spellAbility`.
 - A character file doesn't include its packs.
 
 ### Next: packs inside character files
