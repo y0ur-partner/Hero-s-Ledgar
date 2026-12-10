@@ -296,7 +296,7 @@
             const rolls = WASD.dice.roll(n, 8);
             WASD.updateCharacter((raw) => spendSlot(raw, slot));
             WASD.combat.showRoll({ title: p.name, lines: [`${n}d8 radiant: rolled ${rolls.join(', ')}`], total: `${sum(rolls)} radiant`, note: 'Add it to the weapon’s damage.' },
-              `Divine Smite with a ${slotName(slot)} slot: ${n}d8, total ${sum(rolls)} radiant damage.`);
+              `Divine Smite with ${slot.level === 8 ? 'an' : 'a'} ${slotName(slot)} slot: ${n}d8, total ${sum(rolls)} radiant damage.`);
           },
         });
       } },

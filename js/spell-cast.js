@@ -169,7 +169,7 @@
     }
     if (r.save) {
       const half = /half as much damage/.test(d.text.join(' '));
-      lines.push(`Targets make a ${ABIL[r.save]} saving throw against DC ${sp.saveDC}${half && baseParts.length ? '; half damage on a success' : ''}.`);
+      lines.push(`Targets make ${/^[aeiou]/i.test(ABIL[r.save]) ? 'an' : 'a'} ${ABIL[r.save]} saving throw against DC ${sp.saveDC}${half && baseParts.length ? '; half damage on a success' : ''}.`);
       said.unshift(`${ABIL[r.save]} save DC ${sp.saveDC}`);
     }
     if (r.heal) {

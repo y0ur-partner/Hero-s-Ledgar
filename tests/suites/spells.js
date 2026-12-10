@@ -204,6 +204,10 @@ async function levelUp() {
     ok((WASD.lastRoll.lines.filter((l) => /^Ray \d: ranged spell attack: d20 rolled 15, \+6 = 21/.test(l))).length === 3, 'Scorching Ray: three rays, each with its own attack (+6)');
     await withDice(10, () => click('#cast-fire-bolt'));
     ok(/2d10 fire/.test(lr()), 'Fire Bolt at character level 5: 2d10');
+    // Feeblemind: "an Intelligence saving throw", cast with "an 8th-level slot".
+    WASD.updateCharacter((r) => { r.identity.level = 15; r.spellcasting.spells.push({ name: 'Feeblemind', level: 8, prepared: true }); r.spellcasting.slots = []; }); await tick();
+    await withDice(10, async () => { WASD.spellCast.cast('feeblemind', 8); await tick(); });
+    ok(/Targets make an Intelligence saving throw against DC/.test(lr()) && /with an 8th-level slot/.test(WASD.lastRoll.title), 'Feeblemind: an Intelligence save, an 8th-level slot: ' + WASD.lastRoll.title + ' | ' + lr());
 
     // Cleric: healing adds Wisdom; concentration moves from one spell to the next.
     make('Cleric'); await tick();

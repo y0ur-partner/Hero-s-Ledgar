@@ -5,6 +5,13 @@
 WASD.changelog = [
   {
     date: '2026-12-09',
+    title: 'Small wording fix',
+    items: [
+      'Spells with an Intelligence save now say "Targets make an Intelligence saving throw" (it said "a Intelligence"). Divine Smite with an 8th-level slot says "an" too.',
+    ],
+  },
+  {
+    date: '2026-12-09',
     title: 'Features open and close',
     items: [
       'On the Features card, each feature now shows just its name and where it comes from. Open one to read what it does: click it, or press Enter or Space.',
