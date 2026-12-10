@@ -141,6 +141,9 @@
         if (ch.fightingStylesOf && ch.fightingStylesOf[from]) { ch.fightingStylesOf[to] = ch.fightingStylesOf[from]; delete ch.fightingStylesOf[from]; }
         const [a, b] = [from, to].map((n) => `classSkill-${WASD.slug(n)}`);
         if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
+        // Its pack subclasses' picks are kept under the class's name too (js/packs.js subGroupKey).
+        const [pa, pb] = [from, to].map((n) => `sub-${WASD.slug(n)}--`);
+        if (pa !== pb) Object.keys(ch).filter((k) => k.startsWith(pa)).forEach((k) => { ch[pb + k.slice(pa.length)] = ch[k]; delete ch[k]; });
         ((raw.spellcasting || {}).spells || []).forEach((x) => { if (x.cls === from) x.cls = to; });
         return;
       }
@@ -150,6 +153,12 @@
         if (!mine.length) return;
         mine.forEach((c) => { c.subclass = to; });
         raw.features.forEach((x) => { if (WASD.fromSubclass(x, from)) x.source = to + x.source.slice(from.length); });
+        // Its picks of skills, languages, tools and cantrips are kept under its name (js/packs.js).
+        const ch = raw.choices || {};
+        ['skills', 'languages', 'tools', 'cantrips'].forEach((k) => {
+          const [a, b] = [from, to].map((n) => `${WASD.packs.subGroupKey(className, n)}-${k}`);
+          if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
+        });
         return;
       }
       if (kind === 'feats') {

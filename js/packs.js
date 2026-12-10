@@ -40,6 +40,11 @@
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
  *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
+ *       skills: ['Arcana'], tools: ['Disguise kit'], languages: ['Draconic'],   given at the level the subclass comes
+ *       pick: { skills: 2, languages: 2, tools: 1, cantrips: 1 },     chosen at that level, each in a choice group of its own
+ *       skillsFrom: ['Arcana', 'History'], skillExpertise: true,       only these skills (none: any); they get expertise too
+ *       toolKind: 'artisan',                                           a key of WASD.TOOLS (none: any tool)
+ *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
  *       casting: CASTING }],                                           only for a class that doesn't cast (a Fighter who learns spells)
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
@@ -54,6 +59,8 @@
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
  *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from
+ *       cantripsAttack: true,                                          the picked cantrips must need an attack roll (roll.attack)
+ *       mediumArmor: { maxDex: 3, stealth: true },                     in medium armor: Dexterity added to AC up to 3, no Stealth disadvantage
  *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
  *     backgrounds: [{ name, blurb, skills, tools, languages, feature: { name, summary },
  *       pick: { languages: 2, artisan: 1, instruments: 1, gaming: 1 },
@@ -94,7 +101,8 @@
  * ({ level, title, none: true }) so the code that asks for the subclass level works; WASD.subclassesFor leaves it out. A pack subrace joins its race's `subraces`, an SRD race's too (on a copy: the SRD data never changes).
  * An option list in use is a choice group (WASD.CHOICE_GROUPS and CHOICE_ORDER, id list-<slug of its name>).
  * So is a feat's pick of cantrips or 1st-level spells (ids feat-<slug>-cantrips and feat-<slug>-spells): each feat has
- * its own, with its class list and ability.
+ * its own, with its class list and ability. And a subclass's picks (ids sub-<class>--<subclass>-skills, -languages,
+ * -tools, -cantrips), placed before Expertise.
  */
 (function (WASD) {
   'use strict';
@@ -126,6 +134,8 @@
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
+  // A subclass's picks each get a choice group of their own (rebuild): ids sub-<class>--<subclass>-<kind>.
+  const SUBCLASS_PICKS = { skills: 1, languages: 1, tools: 1, cantrips: 1 };
   const HIT_DICE = [6, 8, 10, 12];
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
   const CASTER_TYPES = ['full', 'half', 'halfUp', 'third', 'pact'];
@@ -350,6 +360,27 @@
     if (extra.length) out.spellList = extra;
     const lists = listPicksOf(s.listPicks, name, from);
     if (lists.length) out.listPicks = lists;
+    // Skills, tools and languages it gives, and those the player picks, at the level the subclass comes.
+    const skills = known(s.skills, SKILLS, `${name}: skills`);
+    const tools = namesOf(s.tools, `${name}: a tool`);
+    const languages = namesOf(s.languages, `${name}: a language`);
+    if (skills.length) out.skills = skills;
+    if (tools.length) out.tools = tools;
+    if (languages.length) out.languages = languages;
+    const pick = picksOf(s.pick, SUBCLASS_PICKS, name);
+    if (Object.keys(pick).length) out.pick = pick;
+    if (pick.skills) {
+      const only = known(s.skillsFrom, SKILLS, `${name}: the skills to choose from`);
+      if (only.length && pick.skills > only.length) fail(`${name}: there are only ${only.length} skills to choose ${pick.skills} from.`);
+      if (only.length) out.skillsFrom = only;
+      if (s.skillExpertise) out.skillExpertise = true;
+    }
+    if (pick.tools && s.toolKind) out.toolKind = oneOf(s.toolKind, Object.keys(WASD.TOOLS), `${name}: the kind of tools to choose from`);
+    if (pick.cantrips) {
+      if (cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the cantrips, or give the subclass spellcasting.`);
+      // Any class name: a pack class's list works once its pack is on.
+      if (s.cantripClass) out.cantripClass = nameOf(s.cantripClass, `${name}: the class list for cantrips`);
+    }
     return out;
   }
 
@@ -475,6 +506,15 @@
     };
   }
 
+  /** A feat's medium armor rule: { maxDex: 3 } (Dexterity added to AC, instead of 2), { stealth: true } (no disadvantage). */
+  function mediumArmorOf(v, name) {
+    if (v === undefined || v === null || v === false) return null;
+    if (!isObject(v)) fail(`${name}: the medium armor rule can’t be read.`);
+    const out = {};
+    if (v.maxDex !== undefined && v.maxDex !== null && v.maxDex !== '') out.maxDex = int(v.maxDex, 3, 5, `${name}: the Dexterity added to AC in medium armor`);
+    if (v.stealth) out.stealth = true;
+    return Object.keys(out).length ? out : null;
+  }
   function cleanFeat(s, label) {
     if (!isObject(s)) fail(`${label || 'A feat'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
@@ -499,8 +539,10 @@
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick,
       // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
       resources: usesList(s.resources, name, (r, n) => (r.addsTo ? { addsTo: nameOf(r.addsTo, `${n}: the counter it adds to`) } : {})),
+      mediumArmor: mediumArmorOf(s.mediumArmor, name),
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
       spellClass: (pick.cantrips || pick.spells) && s.spellClass ? oneOf(s.spellClass, Object.keys(WASD.classData), `${name}: the class list for the spells`) : '',
+      cantripsAttack: !!pick.cantrips && !!s.cantripsAttack,
       listPicks: listPicksOf(s.listPicks, name, null),
     });
   }
@@ -821,7 +863,7 @@
       const list = s.spellClass ? { className: s.spellClass } : { anyClass: true };
       const common = { type: 'spell', ...list, feat: true, ability: s.spellAbility, source: s.name };
       const pick = s.pick || {};
-      if (pick.cantrips) featGroups[own.cantrips] = { ...common, name: `Cantrips (${s.name})`, maxLevel: 0, legacy: 'featCantrips' };
+      if (pick.cantrips) featGroups[own.cantrips] = { ...common, name: `Cantrips (${s.name})`, maxLevel: 0, legacy: 'featCantrips', ...(s.cantripsAttack ? { attackOnly: true } : {}) };
       if (pick.spells) featGroups[own.spells] = { ...common, name: `1st-level spells (${s.name})`, exactLevel: 1, innate: true, withSlots: !!s.spellSlots, legacy: 'featSpells' };
       return {
         ...s, spells: names(s.spells),
@@ -866,6 +908,7 @@
 
     // Spell names in a subclass or feat are matched to real spells. One that can't be found is left out (missingSpells).
     inUse = {};
+    const subGroups = {};
     on.forEach((p) => p.subclasses.forEach((s) => {
       const cd = own(classes, s.class) ? classes[s.class] : null;
       if (!cd || !cd.subclass) { orphans.set(s, s.class); return; } // a pack class that isn't on (or has no subclasses)
@@ -876,16 +919,44 @@
       const always = {};
       Object.keys(s.alwaysPrepared || {}).forEach((l) => { always[l] = names(s.alwaysPrepared[l]); });
       const subTrack = Object.fromEntries((s.columns || []).map((c) => [c.label, tableOf(c.values)]));
+      // Its picks of skills, languages, tools and cantrips: a choice group each, granted at the subclass's level.
+      const key = subGroupKey(s.class, s.name);
+      const pick = s.pick || {};
+      const mine = {};
+      const TOOL_WORDS = { artisan: 'Artisan’s tools', instruments: 'Musical instruments', gaming: 'Gaming sets', other: 'Tools', vehicles: 'Vehicles' };
+      if (pick.skills) {
+        mine.skills = {
+          name: `Skills (${s.name})`, type: 'skill', ...(s.skillsFrom ? { list: s.skillsFrom.slice() } : {}), ...(s.skillExpertise ? { expertise: true } : {}),
+          summary: `${s.skillExpertise ? 'Proficiency and expertise' : 'Proficiency'} in skills of your choice, from ${s.name}.`,
+        };
+      }
+      if (pick.languages) mine.languages = { name: `Languages (${s.name})`, type: 'language', summary: `Languages of your choice, from ${s.name}.` };
+      if (pick.tools) {
+        const kind = s.toolKind && WASD.TOOLS[s.toolKind] ? s.toolKind : '';
+        mine.tools = { name: `${kind ? TOOL_WORDS[kind] || 'Tools' : 'Tools'} (${s.name})`, type: 'tool', pool: () => (kind ? WASD.TOOLS[kind] : Object.values(WASD.TOOLS).flat()), summary: `Tools of your choice, from ${s.name}.` };
+      }
+      if (pick.cantrips) mine.cantrips = { name: `Cantrips (${s.name})`, type: 'spell', className: s.cantripClass || s.class, maxLevel: 0, source: s.name };
+      Object.keys(mine).forEach((k) => { subGroups[`${key}-${k}`] = { ...mine[k], pack: p.name }; });
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
-        alwaysPrepared: always, spellList: names(s.spellList), choices: listChoices(s),
+        alwaysPrepared: always, spellList: names(s.spellList),
+        choices: [...Object.keys(mine).map((k) => ({ group: `${key}-${k}`, level: srd.level, count: pick[k] })), ...listChoices(s)],
         // Its own spellcasting counts only for a class that doesn't cast (WASD.castingOf).
         casting: cd.casting ? null : castingData(s.casting),
         track: subTrack,
         resources: (s.resources || []).map((r) => resourceOf(r, subTrack, `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}`)),
       });
     }));
+    // Before Expertise, so a skill picked here can be chosen for it (and one with expertise already isn't offered twice).
+    const subIds = Object.keys(subGroups);
+    if (subIds.length) {
+      const at = WASD.CHOICE_ORDER.indexOf('expertise');
+      WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...subGroups };
+      WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER.slice(0, at), ...subIds, ...WASD.CHOICE_ORDER.slice(at)];
+    }
   }
+  /** The start of a pack subclass's choice group ids. Slugs never have two hyphens in a row, so the class's part can be told apart. */
+  const subGroupKey = (className, name) => `sub-${slug(className)}--${slug(name)}`;
 
   function change(fn) {
     const next = clone(packs);
@@ -941,6 +1012,8 @@
     missingLists,
     /** The choice group of an option list in use ('' when it isn't), and the lists a pick can name. */
     listGroup: (name) => listGroups[slug(name)] || '',
+    /** The start of the choice group ids of a pack subclass's picks: `${subGroupKey(class, name)}-skills`. */
+    subGroupKey,
     listNames: () => [...Object.keys(SRD_LISTS), ...packs.flatMap((p) => p.lists.map((l) => l.name)).filter((n, i, all) => all.findIndex((x) => same(x, n)) === i)],
     clashOf: (entry) => clashes.get(entry) || '',
     /** A subrace whose race isn't in the app or a pack that is on: that race's name ('' when it is). */

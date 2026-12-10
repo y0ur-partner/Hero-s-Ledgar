@@ -4,6 +4,24 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-10',
+    title: 'Attack cantrips and medium armor feats',
+    items: [
+      'A feat in your content pack can say that its cantrips must need an attack roll. Only those cantrips are offered.',
+      'A feat can now improve medium armor: add up to +3 Dexterity to your Armor Class instead of +2, and no disadvantage on Stealth checks. Your Armor Class and Stealth on the sheet include it.',
+      'If a choice has nothing left to pick from, New character and Level Up no longer hold you up on it.',
+    ],
+  },
+  {
+    date: '2026-12-10',
+    title: 'Subclasses can give skills, tools and languages',
+    items: [
+      'A subclass in your content pack can now give skills, tools and languages, or let you choose them, for example two skills from a short list, a language, or one kind of artisan’s tools. Chosen skills can also get expertise (double proficiency bonus).',
+      'A subclass of a spellcasting class can let you choose cantrips, from its own class’s list or another class’s. They use your class’s spellcasting ability and don’t count against your cantrips known.',
+      'You choose them when you take the subclass, in New character or Level Up, or later on the Features card. They are on the “Rules the app applies” step of the subclass form (cantrips on the Spells step).',
+    ],
+  },
+  {
     date: '2026-12-09',
     title: 'Feats from your race, and more feat rules',
     items: [

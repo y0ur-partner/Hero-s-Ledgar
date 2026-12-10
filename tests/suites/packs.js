@@ -294,6 +294,107 @@ async function fiend() {
 }
 
 /** Open the app again in a frame with these saved packs. */
+// A subclass's own skills, tools and languages, and the player's picks of them (made up).
+const LORE = { class: 'Cleric', name: 'Domain of Lore Tests', features: { 1: [{ name: 'Lore Check', summary: 'You know things.' }] }, pick: { skills: 2, languages: 1 }, skillsFrom: ['Arcana', 'History', 'Nature'], skillExpertise: true };
+const GREEN = { class: 'Cleric', name: 'Domain of Green Tests', features: { 1: [{ name: 'Leafy', summary: 'Leaves.' }] }, pick: { skills: 1, cantrips: 1 }, skillsFrom: ['Animal Handling', 'Nature', 'Survival'], cantripClass: 'Druid' };
+const TINKER = { class: 'Fighter', name: 'Test Tinker', features: { 3: [{ name: 'Tinkering', summary: 'Gears.' }] }, skills: ['Insight'], tools: ['Disguise kit'], languages: ['Sylvan'], pick: { tools: 1 }, toolKind: 'artisan' };
+async function subclassPicks() {
+  ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
+    && /don’t cast spells, so leave out the cantrips/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
+  const kept = K.check(fileOf({ subclasses: [LORE, GREEN, TINKER, { ...SUB, skillsFrom: ['Arcana'], toolKind: 'gaming', cantripClass: 'Druid' }] })).pack;
+  const noBlurb = ({ blurb, ...x }) => x;
+  ok(kept && JSON.stringify(kept.subclasses.slice(0, 3).map(noBlurb)) === JSON.stringify([LORE, GREEN, TINKER]) && !('skillsFrom' in kept.subclasses[3]) && !('toolKind' in kept.subclasses[3]) && !('cantripClass' in kept.subclasses[3]),
+    'the fields are kept, and a list, kind or class without a pick is dropped');
+  setPacks([{ id: 'picks', name: 'Picks', subclasses: kept.subclasses.slice(0, 3) }]); await tick(100);
+  const key = (name) => K.subGroupKey(name === 'Test Tinker' ? 'Fighter' : 'Cleric', name);
+  const lore = key('Domain of Lore Tests');
+  ok(lore === 'sub-cleric--domain-of-lore-tests' && WASD.CHOICE_ORDER.indexOf(`${lore}-skills`) < WASD.CHOICE_ORDER.indexOf('expertise') && WASD.CHOICE_GROUPS[`${lore}-skills`].expertise, 'a group each, before Expertise');
+
+  // Skills from a list, with expertise: one you already have can be chosen, and gets expertise.
+  const cleric = (subclassPick, more) => { const f = { charName: 'Ola', className: 'Cleric', race: 'Human', subclassPick, ...more }; Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+  let raw = cleric('Domain of Lore Tests', { [`choice-${lore}-skills`]: ['Religion', 'History', 'Arcana', 'Nature'], [`one-${lore}-languages`]: 'Elvish' });
+  raw.proficiencies.skills.History = 'proficient';
+  let d = WASD.rules.derive(raw);
+  const g = d.choices.find((x) => x.id === `${lore}-skills`);
+  const skill = (n) => d.skills.find((x) => x.name === n).proficiency;
+  ok(g && g.allowed === 2 && g.options.map((o) => o.id).join() === 'Arcana,History,Nature' && !g.options.some((o) => o.why), 'Arcana, History or Nature; History is proficient but can be chosen: ' + JSON.stringify(g && g.options));
+  ok(skill('History') === 'expertise' && skill('Arcana') === 'expertise' && skill('Nature') === 'none' && skill('Religion') === 'proficient', 'Religion isn’t on the list, two picks count, both get expertise');
+  ok(d.languages.includes('Elvish') && d.choices.find((x) => x.id === `${lore}-languages`).left === 0, 'a language: ' + d.languages.join(', '));
+  raw.choices.expertise = ['Arcana']; raw.identity.classes = null;
+  ok(WASD.rules.derive(raw).skills.find((x) => x.name === 'Arcana').proficiency === 'expertise', 'expertise from elsewhere doesn’t drop the pick');
+
+  // A cantrip from another class's list, cast with the class's ability.
+  const green = key('Domain of Green Tests');
+  raw = cleric('Domain of Green Tests', { [`one-${green}-skills`]: 'Survival', [`one-${green}-cantrips`]: 'Druidcraft' });
+  d = WASD.rules.derive(raw);
+  const dc = d.spellcasting.spells.find((x) => x.name === 'Druidcraft');
+  ok(dc && d.skills.find((x) => x.name === 'Survival').proficiency === 'proficient', 'Druidcraft and Survival: ' + JSON.stringify(dc));
+  raw.choices[`${green}-cantrips`] = ['Sacred Flame']; raw.choices[`${green}-skills`] = ['Arcana'];
+  d = WASD.rules.derive(raw);
+  ok(!d.spellcasting.spells.some((x) => x.name === 'Sacred Flame' && x.source === 'Domain of Green Tests') && d.skills.find((x) => x.name === 'Arcana').proficiency === 'none', 'a cleric cantrip and a skill off the list don’t count');
+
+  // Given at the subclass's level: skills, tools, a language and a pick of artisan's tools.
+  const tink = key('Test Tinker');
+  raw = mk('Fighter', 2);
+  ok(!WASD.rules.derive(raw).tools.includes('Disguise kit'), 'nothing before level 3');
+  raw = mk('Fighter', 3, 'Test Tinker'); raw.choices = { [`${tink}-tools`]: ['Dice set', 'Smith’s tools'] };
+  d = WASD.rules.derive(raw);
+  const tg = d.choices.find((x) => x.id === `${tink}-tools`);
+  ok(d.tools.includes('Disguise kit') && d.tools.includes('Smith’s tools') && !d.tools.includes('Dice set') && d.languages.includes('Sylvan') && d.skills.find((x) => x.name === 'Insight').proficiency === 'proficient', 'Fighter 3 Test Tinker: ' + d.tools.join(', '));
+  ok(tg.name === 'Artisan’s tools (Test Tinker)' && tg.options.every((o) => WASD.TOOLS.artisan.includes(o.id)), 'artisan’s tools only');
+
+  // Renaming the subclass or its class keeps the picks.
+  raw = cleric('Domain of Lore Tests', { [`choice-${lore}-skills`]: ['Arcana', 'Nature'] }); raw.identity.name = 'Ola';
+  WASD.addCharacter(raw);
+  WASD.renameContent('subclasses', 'Domain of Lore Tests', 'Domain of Lore Checks', 'Cleric');
+  ok(WASD.raw.identity.subclass === 'Domain of Lore Checks' && WASD.raw.choices['sub-cleric--domain-of-lore-checks-skills'].join() === 'Arcana,Nature' && !WASD.raw.choices[`${lore}-skills`], 'renaming the subclass moves its picks');
+  WASD.raw.choices['sub-cleric--old-x-tools'] = ['Smith’s tools']; WASD.raw.choices['sub-clericx--y-tools'] = ['A'];
+  WASD.renameContent('classes', 'Cleric', 'Priest');
+  ok(WASD.raw.choices['sub-priest--domain-of-lore-checks-skills'] && WASD.raw.choices['sub-priest--old-x-tools'] && WASD.raw.choices['sub-clericx--y-tools'] && !WASD.raw.choices['sub-cleric--old-x-tools'], 'so does renaming the class, and only its own: ' + Object.keys(WASD.raw.choices).join());
+  WASD.renameContent('classes', 'Priest', 'Cleric'); WASD.renameContent('subclasses', 'Domain of Lore Checks', 'Domain of Lore Tests', 'Cleric');
+
+  // New character: the picks are on the Skills step, with what they allow.
+  await go('#/'); await click('#new-character'); await put('#char-name-input', 'Ola'); await next();
+  await click('#' + $('input[name=className][value=Cleric]').id); await click('#subclassPick-domain-of-lore-tests'); await next();
+  await click('#' + $('input[name=race][value=Human]').id); await next();
+  for (let i = 0; i < 3 && !/Skills/.test(heading()); i++) await next();
+  ok(/Skills \(Domain of Lore Tests\)/.test(body()) && /Choose from Arcana, History or Nature\. You become proficient in them, and your proficiency bonus is doubled/.test(body()) && /Languages \(Domain of Lore Tests\)/.test(body()), heading() + ': ' + body().slice(-500));
+  await click(`#choice-${lore}-skills-Arcana`); await click(`#choice-${lore}-skills-History`);
+  ok($(`#choice-${lore}-skills-Nature`) && /2 of 2 chosen/.test(body()), 'two chosen');
+  await click('#wizard-cancel');
+
+  // Level Up to Fighter 3: the tool pick is on the Class choices step.
+  WASD.addCharacter(mk('Fighter', 2)); await go('#/'); await click('#level-up-btn');
+  await click('#subclassPick-test-tinker'); await next();
+  for (let i = 0; i < 8 && !/Class choices/.test(heading()) && $('#wizard-dialog').open; i++) { if ($('#hp-method-average')) await click('#hp-method-average'); await next(); }
+  ok(/Class choices/.test(heading()) && /Artisan’s tools \(Test Tinker\)/.test(body()), heading() + ': ' + body().slice(0, 300));
+  await click('#wizard-cancel');
+
+  // The form shows them, and saving without changes keeps the entry as it was.
+  await go('#/content');
+  for (let n = 0; n < 3; n++) {
+    const before = JSON.stringify(K.list()[0].subclasses[n]);
+    document.querySelectorAll('[data-action="pack-edit"][data-kind="subclasses"]')[n].click(); await tick();
+    for (let i = 0; i < 10 && $('#wizard-dialog').open && !/Rules the app applies/.test(heading()); i++) await next();
+    if (n === 0) ok($('#pick-skills').value === '2' && $('#sub-from-arcana').checked && !$('#sub-from-religion').checked && $('#skillExpertise').checked && $('#pick-languages').value === '1', 'the Rules step has them');
+    if (n === 2) ok($('#sub-skill-insight').checked && $('#toolNames').value === 'Disguise kit' && $('#languageNames').value === 'Sylvan' && $('#toolKind').value === 'artisan', 'a Fighter’s');
+    await next();
+    if (n === 1) ok(/Spells/.test(heading()) && $('#pick-cantrips').value === '1' && $('#cantripClass').value === 'Druid', 'cantrips from the druid list, on the Spells step');
+    if (n === 2) { ok(/Spellcasting/.test(heading()) && !$('#pick-cantrips'), heading()); await next(); ok(/Review/.test(heading()) && !$('#pick-cantrips'), 'a Fighter’s that doesn’t cast has no Spells step: ' + heading()); }
+    for (let i = 0; i < 4 && $('#wizard-dialog').open; i++) await next();
+    ok(JSON.stringify(K.list()[0].subclasses[n]) === before, `editing ${K.list()[0].subclasses[n].name} changes nothing${JSON.stringify(K.list()[0].subclasses[n]) === before ? '' : `: ${error()} ${before} / ${JSON.stringify(K.list()[0].subclasses[n])}`}`);
+    if ($('#wizard-dialog').open) await click('#wizard-cancel');
+  }
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="subclasses"]')[0].click(); await tick();
+  for (let i = 0; i < 10 && !/Rules the app applies/.test(heading()); i++) await next();
+  await click('#sub-from-arcana'); await click('#sub-from-history'); await next();
+  ok(/Tick at least 2 skills/.test(error()) && focusId() === 'sub-from-acrobatics', 'one skill to choose 2 from: ' + error() + ' ' + focusId());
+  await click('#sub-from-arcana'); await next(); await next();
+  ok(/Review/.test(heading()) && /2 skills of the player’s choice from Nature and Arcana|2 skills of the player’s choice from Arcana and Nature/.test(body()) && /with expertise/.test(body()) && /1 language of the player’s choice/.test(body()), body().slice(-400));
+  await click('#wizard-cancel');
+  setPacks([]);
+}
+
 async function reopened(value) {
   localStorage.setItem('wasd.packs.v1', value);
   const i = document.createElement('iframe'); i.src = location.href.split(/[?#]/)[0]; document.body.appendChild(i);
@@ -313,7 +414,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

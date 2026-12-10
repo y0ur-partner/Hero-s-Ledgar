@@ -387,13 +387,86 @@ async function raceFeatAndMore() {
   await click('#wizard-cancel');
 }
 
+// Cantrips that need an attack roll, and a medium armor rule (made up).
+const AIM_PACK = {
+  id: 'aim', name: 'Aim pack',
+  feats: [
+    { name: 'Sharp Eye', summary: 'You aim spells well.', pick: { cantrips: 1 }, spellClass: 'Wizard', spellAbility: 'int', cantripsAttack: true },
+    { name: 'Plated', summary: 'You move well in medium armor.', mediumArmor: { maxDex: 3, stealth: true } },
+    { name: 'Blunt Eye', summary: 'No cleric cantrip in the free rules needs an attack roll.', pick: { cantrips: 1 }, spellClass: 'Cleric', spellAbility: 'wis', cantripsAttack: true },
+  ],
+  races: [{ name: 'Aimfolk', speed: 30, feat: true }],
+};
+async function aimAndArmor() {
+  ok(/Dexterity added to AC in medium armor/.test(feat({ mediumArmor: { maxDex: 6 } })) && /medium armor rule can’t be read/.test(feat({ mediumArmor: 'yes' }))
+    && !('cantripsAttack' in K.check(fileOf({ feats: [{ ...FEAT, cantripsAttack: true }] })).pack.feats[0]) && !('mediumArmor' in K.check(fileOf({ feats: [{ ...FEAT, mediumArmor: {} }] })).pack.feats[0]),
+    'the medium armor rule is checked; an attack-only flag without cantrips, or an empty rule, is dropped');
+  setPacks([AIM_PACK]); await tick(100);
+  const build = () => { const f = { charName: 'Ava', className: 'Fighter', race: 'Human' }; Object.entries(WASD.classData.Fighter.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); }); return WASD.newCharacter.build(f); };
+
+  // Only cantrips that need an attack roll.
+  let raw = build(); WASD.addFeat(raw, 'Sharp Eye', 'Feat');
+  const def = WASD.CHOICE_GROUPS['feat-sharp-eye-cantrips'];
+  const fits = WASD.spells.filter((x) => WASD.spellFitsChoice(def, x, 0)).map((x) => x.name);
+  ok(def.attackOnly && fits.join() === 'Chill Touch,Fire Bolt,Ray of Frost,Shocking Grasp', 'wizard cantrips with an attack roll: ' + fits.join(', '));
+  raw.choices = { 'feat-sharp-eye-cantrips': ['Light'] };
+  ok(!WASD.rules.derive(raw).spellcasting, 'Light isn’t one, so it doesn’t count');
+  raw.choices = { 'feat-sharp-eye-cantrips': ['Fire Bolt'] };
+  const fb = (WASD.rules.derive(raw).spellcasting || { spells: [] }).spells.find((x) => x.name === 'Fire Bolt');
+  ok(!!fb, 'Fire Bolt does');
+  WASD.addCharacter(raw); await go('#/card/features');
+  ok(/1 cantrip that needs an attack roll of your choice from the wizard list/.test(page()), 'the Feats tab says so: ' + (page().match(/Added for you[^.]*\./) || [''])[0]);
+
+  // Medium armor: Dexterity up to +3, no Stealth disadvantage.
+  const wear = (r, id, dex) => {
+    const a = WASD.armorData(id);
+    r.equipment.items.forEach((i) => { if (i.armor) i.equipped = false; });
+    r.equipment.items.push({ id, srd: id, name: a.name, kind: 'armor', qty: 1, equipped: true, armor: a.cat === 'heavy' ? { base: a.base, addDex: false } : { base: a.base, maxDex: a.maxDex }, modifiers: [] });
+    r.abilityScores.dex = dex;
+    return r;
+  };
+  const stealth = (ch) => ch.skills.find((x) => x.name === 'Stealth').disadvantage;
+  let plain = WASD.rules.derive(wear(build(), 'scale-mail', 18));
+  raw = wear(build(), 'scale-mail', 18); WASD.addFeat(raw, 'Plated', 'Feat');
+  let d = WASD.rules.derive(raw);
+  ok(plain.combat.armorClass === 16 && d.combat.armorClass === 17 && stealth(plain) === 'Scale mail' && !stealth(d), `scale mail, Dex 18: AC ${plain.combat.armorClass} -> ${d.combat.armorClass}, Stealth disadvantage gone`);
+  ok(d.combat.armorNotes.includes('Scale mail: no disadvantage on Stealth checks (Plated).'), d.combat.armorNotes.join(' | '));
+  d = WASD.rules.derive(wear(raw, 'scale-mail', 14));
+  ok(d.combat.armorClass === 16, 'Dex 14 (+2): 16 either way');
+  d = WASD.rules.derive(wear(raw, 'chain-mail', 18));
+  ok(d.combat.armorClass === 16 && stealth(d) === 'Chain mail', 'heavy armor: no change');
+  d = WASD.rules.derive(wear(raw, 'studded-leather', 18));
+  ok(d.combat.armorClass === 16, 'light armor: no change (12 + 4)');
+
+  // The form.
+  await go('#/content');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[1].click(); await tick(); await next(); await next();
+  ok($('#mediumDex').value === '3' && $('#mediumStealth').checked, 'the feat form shows the medium armor rule');
+  await click('#wizard-cancel');
+  document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[0].click(); await tick(); await next(); await next(); await next();
+  ok($('#cantripsAttack') && $('#cantripsAttack').checked, 'and attack-only cantrips');
+  await next();
+  ok(/Review/.test(heading()) && /1 cantrip that needs an attack roll of your choice from the wizard list/.test(body()), body().slice(-250));
+  await click('#wizard-cancel');
+
+  // A pick with nothing to choose from doesn't hold up New character.
+  await go('#/'); await click('#new-character'); await put('#char-name-input', 'Ava'); await next(); await click('#className-Fighter'); await next();
+  await click(`#${$('input[name=race][value="Aimfolk"]').id}`); await next();
+  for (let i = 0; i < 3 && !/Ability scores/.test(heading()); i++) await next();
+  await click('#suggest-scores'); await next(); await put('#featName', 'Blunt Eye'); await next();
+  ok(/Feat choices/.test(heading()) && /No spells to choose from yet/.test(body()), heading() + ': ' + body().slice(0, 200));
+  await next();
+  ok(/Review/.test(heading()) && !error(), 'it can be left: ' + heading() + ' ' + error());
+  await click('#wizard-cancel');
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 3 && (page().match(/Not used: this name is already in the free rules/g) || []).length === 1 && /Spell not found: Nowhere Spell/.test(page()), 'the first pack wins a name, and a missing spell is named');
   ok(Object.keys(WASD.FEATS).sort().join() === 'Grappler,Lost,Tested' && !WASD.FEATS.Grappler.pack && K.items().length === 1, 'what is in use');
   const everything = K.check(fileOf({
-    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2, skillsOrTools: 2 }, spellClass: 'Bard', spellAbility: 'cha', resources: [{ name: 'Die', uses: 1, recharge: 'short', addsTo: 'Dice' }] }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
+    feats: [{ ...FEAT, name: 'Either', prerequisite: { int: 13, wis: 15 }, prerequisiteAny: true, prerequisiteCasts: true, prerequisiteArmor: 'heavy', repeatable: true, pick: { cantrips: 2, skillsOrTools: 2 }, spellClass: 'Bard', cantripsAttack: true, mediumArmor: { maxDex: 3, stealth: true }, spellAbility: 'cha', resources: [{ name: 'Die', uses: 1, recharge: 'short', addsTo: 'Dice' }] }, { ...FEAT, prerequisite: { str: 13, dex: 13 }, raise: { from: ['str'], by: 2, save: true }, modifiers: [{ stat: 'str', set: 19 }, { stat: 'speed', value: 10 }], armorProf: ['heavy'], weaponProf: ['martial'], skills: ['Arcana'], saves: ['wis'], tools: ['A'], languages: ['B'], pick: { skills: 1, expertise: 1, tools: 1, languages: 1, cantrips: 1, spells: 1 }, resources: [{ name: 'U', uses: 12, recharge: 'long' }], spells: ['Bless'], spellAbility: 'wis', spellSlots: true }],
     backgrounds: [{ ...BG, blurb: 'b', tools: ['A'], languages: ['B'], pick: { languages: 2, gaming: 1, instruments: 1 }, feature: { name: 'F', summary: 'f' }, equipment: ['E'], consumables: [{ name: 'C', qty: 3 }], gold: 5, characteristics: { ideal: ['i'] } }],
     items: [{ ...ITEM, text: 't', modifiers: [{ stat: 'ac', value: 1 }], attunement: true, charges: { max: 3, recharge: 'none' }, weight: 0.5 }, { name: 'W', kind: 'weapon', stats: { cat: 'simple', kind: 'ranged', dice: '1d6', type: 'fire', props: ['light'], range: '30/60' }, extra: [{ dice: '1d4', type: 'cold' }] }, { name: 'G', kind: 'gear', consumable: true }],
   })).pack;
@@ -418,7 +491,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

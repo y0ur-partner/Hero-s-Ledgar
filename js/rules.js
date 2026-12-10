@@ -277,11 +277,13 @@
     const given = [...(bgDef ? [bgDef] : []), ...featDefs]; // both can give skills, languages and tools
     // Languages and tools that need no choice: race, subrace, class, background.
     // (Druidic and Thieves' Cant are class features, so a class taken later gives them too.)
-    const fixedLanguages = uniq([...fromRace('languages'), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...given.flatMap((d) => d.languages || [])]);
-    const fixedTools = uniq([...fromRace('tools'), ...classes.flatMap((c) => profsOf(c, 'tools')), ...given.flatMap((d) => d.tools || [])]);
+    // A pack subclass can give skills, tools and languages too (a class taken later gets them all: they aren't the class's own).
+    const fromSub = (key) => classes.flatMap((c) => (c.sub && Array.isArray(c.sub[key]) ? c.sub[key] : []));
+    const fixedLanguages = uniq([...fromRace('languages'), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...fromSub('languages'), ...given.flatMap((d) => d.languages || [])]);
+    const fixedTools = uniq([...fromRace('tools'), ...classes.flatMap((c) => profsOf(c, 'tools')), ...fromSub('tools'), ...given.flatMap((d) => d.tools || [])]);
     // Spells from feats: the ability they use, and whether a spell slot can cast them too.
     const featCaster = featDefs.find((d) => d.spellAbility) || {};
-    const givenSkills = given.flatMap((d) => d.skills || []);
+    const givenSkills = [...given.flatMap((d) => d.skills || []), ...fromSub('skills')];
     // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
     // class can choose count, so a hand-edited file can't add anything else.
     // Each class has its own picks, but no style counts twice.
@@ -341,10 +343,18 @@
     // Armor Class: the equipped armor's base + Dex (capped for medium armor), or 10 + Dex unarmored.
     const armorItem = equipped.find((i) => i.armor);
     const shieldOn = equipped.some((i) => i.kind === 'shield'); // its +2 AC is an item modifier
+    // The armor's table entry (an item can carry its own numbers, item.stats: one that isn't in the SRD tables).
+    const armorInfo = armorItem && WASD.armorData ? armorItem.stats || WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
+    // A pack feat's medium armor rule: more Dexterity to AC, no Stealth disadvantage. Several feats: the best of each.
+    const inMedium = !!(armorInfo && armorInfo.cat === 'medium');
+    const mediumRule = featOnce.filter((d) => d.mediumArmor).reduce((o, d) => ({
+      maxDex: Math.max(o.maxDex, d.mediumArmor.maxDex || 0), stealth: o.stealth || (d.mediumArmor.stealth ? d.name : ''),
+    }), { maxDex: 0, stealth: '' });
     let armorClass;
     if (armorItem) {
       const a = armorItem.armor;
-      const dex = a.maxDex == null ? mods.dex : Math.min(mods.dex, a.maxDex);
+      const most = a.maxDex != null && inMedium && mediumRule.maxDex ? Math.max(a.maxDex, mediumRule.maxDex) : a.maxDex;
+      const dex = most == null ? mods.dex : Math.min(mods.dex, most);
       armorClass = a.base + (a.addDex === false ? 0 : dex);
       if (hasStyle('Defense')) armorClass += 1; // Defense: +1 AC while wearing armor
     } else {
@@ -368,8 +378,6 @@
 
     // Armor rules from the SRD table: Strength requirement (speed -10 ft), Stealth disadvantage,
     // and what happens without proficiency. Shown as notes on the Combat card.
-    // An item can carry its own numbers (item.stats: a weapon or armor that isn't in the SRD tables).
-    const armorInfo = armorItem && WASD.armorData ? armorItem.stats || WASD.armorData(armorItem.srd, armorItem.id, armorItem.name) : null;
     const armorNotes = [];
     let armorSpeed = 0;
     // Optional rule: weight. 'capacity' shows carrying capacity (Strength x 15); 'variant' is the SRD's
@@ -405,9 +413,11 @@
       if (raceParts.some((p) => p.heavyArmorNoSlow)) armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}, but heavy armor doesn’t slow you (${split.race}).`);
       else { armorSpeed = -10; armorNotes.push(`${armorItem.name} needs Strength ${armorInfo.str}: speed −10 feet (included).`); }
     }
-    const stealthDisadvantage = armorInfo && armorInfo.stealth ? armorItem.name : '';
+    const noStealthPenalty = inMedium && armorInfo.stealth && mediumRule.stealth;
+    const stealthDisadvantage = armorInfo && armorInfo.stealth && !noStealthPenalty ? armorItem.name : '';
     stealthSkill.disadvantage = stealthDisadvantage;
     if (stealthDisadvantage) armorNotes.push(`${armorItem.name}: disadvantage on Stealth checks.`);
+    if (noStealthPenalty) armorNotes.push(`${armorItem.name}: no disadvantage on Stealth checks (${mediumRule.stealth}).`);
     const lacks = [];
     if (armorInfo && !knowsArmor(armorInfo.cat)) lacks.push(`${armorInfo.cat} armor`);
     if (shieldOn && !knowsArmor('shield')) lacks.push('shields');

@@ -75,13 +75,17 @@
   }
   function ruleHint(g) {
     const d = g.def;
+    if (g.type === 'skill' && d.expertise) return `${d.list ? `Choose from ${orList(d.list)}. ` : ''}You become proficient in them, and your proficiency bonus is doubled for them. Skills you already have expertise in can’t be chosen.`;
+    if (g.type === 'skill' && d.list) return `Choose from ${orList(d.list)}. Skills you are already proficient in can’t be chosen.`;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
     if (g.type === 'skillOrTool') return 'Any mix of skills and tools. Those you are already proficient in can’t be chosen.';
     if (g.type === 'expertise') return 'Your proficiency bonus is doubled for the skills you choose. Only skills you are proficient in can be chosen.';
     if (g.type === 'spell' && d.fromKnown) return `${['', '1st', '2nd', '3rd'][d.exactLevel]}-level wizard spells in your spellbook.`;
     if (g.type === 'spell' && d.feat) {
       const once = d.innate ? ` You can cast it once per long rest without a spell slot${d.withSlots ? ', and with your spell slots' : ''}.` : '';
-      if (d.className) return `${d.innate ? '1st-level spells' : 'Cantrips'} from the ${d.className.toLowerCase()} list.${once}`;
+      const attack = d.attackOnly ? ' that need an attack roll' : '';
+      if (d.className) return `${d.innate ? '1st-level spells' : 'Cantrips'}${attack} from the ${d.className.toLowerCase()} list.${once}`;
+      if (attack) return `Cantrips${attack}, from any class’s list.`;
       return `Your feat’s text says which ${d.innate ? 'spells' : 'cantrips'} you can take, for example only from one class’s list.${once}`;
     }
     if (g.type === 'spell' && d.exactLevel) return `${ordinal(d.exactLevel)}-level spells from the ${d.className.toLowerCase()} list.`;
@@ -92,6 +96,8 @@
     }
     return g.summary;
   }
+  /** "Arcana, History or Nature" */
+  const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
   const ordinal = (n) => ['', '1st', '2nd', '3rd'][n] || `${n}th`;
 
   /**
@@ -159,6 +165,9 @@
       const n = picksFrom(fields, g).length;
       if (n < g.allowed) {
         const first = document.querySelector(`#wizard-body [name="one-${g.id}"]:not([disabled]), #wizard-body [data-group="${g.id}"]:not([disabled]):not(:checked), #wizard-body [data-pick="choice-${g.id}"]:not(:checked)`);
+        // Nothing left that can be chosen (no spell fits, every option is taken): it can't be asked for.
+        const body = document.getElementById('wizard-body');
+        if (!first && body && body.textContent.includes(g.name)) continue;
         return { message: g.allowed === 1 ? `Choose your ${g.name}.` : `Choose ${g.allowed} for ${g.name} (${n} chosen).`, field: first ? first.id : null };
       }
     }

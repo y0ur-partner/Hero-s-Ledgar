@@ -9,7 +9,8 @@
  *
  * Group types:
  *   option     pick from `options` (some have a level, a known cantrip or a Pact Boon as prerequisite)
- *   skill      any skill you aren't proficient in becomes proficient (College of Lore)
+ *   skill      any skill you aren't proficient in becomes proficient (College of Lore); `list` limits the skills,
+ *              `expertise` gives expertise in them too (a pack subclass's)
  *   expertise  a skill you are proficient in gets double proficiency (Rogue 6, Bard 3 and 10)
  *   language   a language you don't know yet (race extra language, background languages)
  *   tool       a tool proficiency from a list (Bard instruments, Monk, Dwarf artisan's tools)
@@ -202,6 +203,7 @@
     if (def.maxLevel != null && s.level > def.maxLevel) return false;
     if (def.exactLevel != null && s.level !== def.exactLevel) return false;
     if (def.upToSlots && s.level > maxSpell) return false;
+    if (def.attackOnly && !(s.roll && s.roll.attack)) return false; // only spells that need an attack roll (a pack feat's)
     return true;
   }
 
@@ -271,8 +273,13 @@
       } else if (def.type === 'tool') {
         options = def.pool().map((n) => ({ id: n, name: n, summary: '', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' }));
       } else if (def.type === 'skill') {
-        const list = (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
-        options = list.map((n) => ({ id: n, name: n, summary: '', why: baseSkills[n] || out.skills[n] ? 'Already proficient' : '' }));
+        // def.list: only these skills (a pack subclass's). def.expertise: they get expertise too, so one you are
+        // already proficient in can be chosen (Knowledge Domain style); one with expertise can't.
+        const list = def.list || (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
+        const why = def.expertise
+          ? (n) => (baseSkills[n] === 'expertise' || out.skills[n] === 'expertise' ? 'Already has expertise' : '')
+          : (n) => (baseSkills[n] || out.skills[n] ? 'Already proficient' : '');
+        options = list.map((n) => ({ id: n, name: n, summary: '', why: why(n) }));
       } else if (def.type === 'skillOrTool') {
         // Any mix of skills and tools (ids are their names, which never match).
         options = [
@@ -303,7 +310,7 @@
       out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: allowed - picks.length, options, def, cls: owner ? owner.name : '', maxSpell });
 
       // Effects
-      if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = 'proficient'; });
+      if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = def.expertise ? 'expertise' : 'proficient'; });
       if (def.type === 'language') out.languages.push(...picks);
       if (def.type === 'tool') out.tools.push(...picks);
       if (def.type === 'skillOrTool') picks.forEach((n) => { if (SKILL_NAMES().includes(n)) out.skills[n] = 'proficient'; else out.tools.push(n); });

@@ -6,8 +6,8 @@
  *   WASD.packForms.subclassChoices(class, current, name) radios to choose a subclass, used by New character,
  *                                                        Level Up and Change subclass (Identity card)
  * A subclass is mostly text: features by level. On top of that the player can fill in what the app already
- * knows how to apply (proficiencies, critical range, limited uses, spell lists, and spellcasting for a class that
- * doesn't cast: js/pack-casting.js). Anything else stays text.
+ * knows how to apply (proficiencies, skills, tools and languages and picks of them, critical range, limited uses, spell
+ * lists, and spellcasting for a class that doesn't cast: js/pack-casting.js). Anything else stays text.
  */
 (function (WASD) {
   'use strict';
@@ -18,6 +18,10 @@
   const ABILITIES = WASD.rules.ABILITIES;
   const ORD = ['Cantrip', '1st level', '2nd level', '3rd level', '4th level', '5th level', '6th level', '7th level', '8th level', '9th level'];
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const SKILLS = WASD.rules.SKILLS.map((x) => x.name);
+  const COUNTS = (max) => [['0', 'None'], ...Array.from({ length: max }, (_, i) => [String(i + 1), String(i + 1)])];
+  // The kinds of tools a subclass can let the player choose from (WASD.TOOLS in js/data/backgrounds.js).
+  const TOOL_KINDS = [['', 'Any tool'], ['artisan', 'Artisan’s tools'], ['instruments', 'Musical instruments'], ['gaming', 'Gaming sets'], ['vehicles', 'Vehicles']];
   const PROFS = [['armor', 'light', 'Light armor'], ['armor', 'medium', 'Medium armor'], ['armor', 'heavy', 'Heavy armor'], ['armor', 'shield', 'Shields'],
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
@@ -118,6 +122,10 @@
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     addListPicks(f, s.listPicks);
+    (s.skills || []).forEach((x) => { f[`sub-skill-${slug(x)}`] = true; });
+    (s.skillsFrom || []).forEach((x) => { f[`sub-from-${slug(x)}`] = true; });
+    Object.assign(f, { toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), skillExpertise: !!s.skillExpertise, toolKind: s.toolKind || '', cantripClass: s.cantripClass || '' });
+    Object.keys(s.pick || {}).forEach((k) => { f[`pick-${k}`] = String(s.pick[k]); });
     return { ...f, ...WASD.castingForm.fields(s.casting) };
   }
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
@@ -159,7 +167,34 @@
       spellList: casts ? realNames(f.spellList) : [],
       listPicks: listPicksFrom(f, true),
       casting: classInfo(f.className).casting ? null : WASD.castingForm.from(f),
+      ...subPicksFrom(f, casts),
     };
+  }
+  /** The skills, tools and languages step's answers. Cantrips only when the subclass can cast. */
+  function subPicksFrom(f, casts) {
+    const count = (k) => Number(f[`pick-${k}`]) || 0;
+    const pick = Object.fromEntries(['skills', 'languages', 'tools', 'cantrips'].filter((k) => count(k) && (k !== 'cantrips' || casts)).map((k) => [k, count(k)]));
+    return {
+      skills: SKILLS.filter((n) => f[`sub-skill-${slug(n)}`]), tools: names(f.toolNames), languages: names(f.languageNames), pick,
+      ...(pick.skills ? { skillsFrom: SKILLS.filter((n) => f[`sub-from-${slug(n)}`]), ...(f.skillExpertise ? { skillExpertise: true } : {}) } : {}),
+      ...(pick.tools && f.toolKind ? { toolKind: f.toolKind } : {}),
+      ...(pick.cantrips && f.cantripClass ? { cantripClass: f.cantripClass } : {}),
+    };
+  }
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
+  /** The subclass's skills, tools and languages, in words. */
+  function subPickText(s) {
+    const p = s.pick || {};
+    const kind = (TOOL_KINDS.find(([k]) => k && k === s.toolKind) || [])[1];
+    return [
+      (s.skills || []).length ? `proficiency in ${WASD.listNames(s.skills)}` : '',
+      (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
+      (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
+      p.skills ? `${many(p.skills, 'skill')} of the player’s choice${(s.skillsFrom || []).length ? ` from ${WASD.listNames(s.skillsFrom)}` : ''}${s.skillExpertise ? ', with expertise' : ''}` : '',
+      p.languages ? `${many(p.languages, 'language')} of the player’s choice` : '',
+      p.tools ? `${many(p.tools, 'tool')} of the player’s choice${kind ? ` (${kind.toLowerCase()})` : ''}` : '',
+      p.cantrips ? `${many(p.cantrips, 'cantrip')} of the player’s choice from the ${(s.cantripClass || s.class).toLowerCase()} list` : '',
+    ].filter(Boolean);
   }
   /** What the app applies by itself for a subclass, in words. */
   function appliedText(s) {
@@ -173,6 +208,7 @@
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
       ...listPickText(s.listPicks, subLevel(s.class)),
+      ...subPickText(s),
       WASD.castingForm.words(s.casting),
     ].filter(Boolean);
   }
@@ -183,6 +219,29 @@
     return wrong ? { message: `“${wrong}” isn’t a spell the app knows. Check the spelling, or add the spell to a pack that is on first.`, field: id } : null;
   };
   const realNames = (s) => names(s).map((x) => (spellNamed(x) || { name: x }).name);
+
+  /** The subclass's skills, tools and languages, and the player's picks of them (on the Rules step). */
+  function skillFields(f, lo) {
+    const n = (k) => Number(f[`pick-${k}`]) || 0;
+    const boxes = (prefix, legend, hint) => `<fieldset class="choices form-group skill-picks"><legend>${esc(legend)}</legend>${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${SKILLS.map((x) => tick(f, `${prefix}-${slug(x)}`, x)).join('')}</fieldset>`;
+    return `
+      <h3>Skills, tools and languages</h3>
+      <p class="hint">These come at ${esc(f.className)} level ${lo}, with the subclass. The player chooses in New character or Level Up, or later on the Features card.</p>
+      ${boxes('sub-skill', 'Skills it gives')}
+      ${input(f, 'toolNames', 'Tools it gives', { max: 400, hint: 'Names with commas between them, for example: Disguise kit, Poisoner’s kit.' })}
+      ${input(f, 'languageNames', 'Languages it gives', { max: 400, hint: 'Names with commas between them.' })}
+      ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(4), { narrow: true })
+        + (n('skills') ? boxes('sub-from', 'Only from these skills', 'Tick none for any skill.') + tick(f, 'skillExpertise', 'The chosen skills also get expertise (double proficiency bonus)') : '')
+        + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true })
+        + (n('tools') ? select(f, 'toolKind', 'Tools to choose from', TOOL_KINDS, { narrow: true }) : ''))}`;
+  }
+  function skillError(f) {
+    const bad = badText(f, ['toolNames', 'languageNames']);
+    if (bad) return bad;
+    const want = Number(f['pick-skills']) || 0;
+    const from = SKILLS.filter((x) => f[`sub-from-${slug(x)}`]);
+    return want && from.length && from.length < want ? { message: `Tick at least ${want} skills to choose from, or none for any skill.`, field: `sub-from-${slug(SKILLS.find((x) => !from.includes(x)))}` } : null;
+  }
 
   function subclassForm({ opener, entry }) {
     const lo = (f) => subLevel(f.className);
@@ -239,7 +298,7 @@
           actions: rowActions,
           render: ({ fields: f }) => `
             <p>The app can do these for you. Skip what your subclass doesn’t have. Everything else stays as text on the Features card.</p>
-            ${group('Proficiencies it gives', PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join('') + '<p class="hint">For skills, use Change skills on the Skills card.</p>')}
+            ${group('Proficiencies it gives', PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join('') + '<p class="hint">Skills, tools and languages are further down.</p>')}
             ${select(f, 'crit', 'Weapon attacks are critical hits on', [['20', '20 (normal)'], ['19', '19 or 20'], ['18', '18 to 20']])}
             ${f.crit !== '20' ? select(f, 'critFrom', 'From level', levelsFrom(lo(f)), { narrow: true }) : ''}
             <h3>Limited uses</h3>
@@ -247,8 +306,9 @@
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]))}
-            ${listRows(f, { from: lo(f), unit: `${f.className} level` })}`,
-          validate: ({ fields: f }) => usesError(f),
+            ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${skillFields(f, lo(f))}`,
+          validate: ({ fields: f }) => usesError(f) || skillError(f),
         },
         {
           title: 'Spellcasting (optional)',
@@ -264,6 +324,7 @@
         {
           title: 'Spells (optional)',
           when: ({ fields: f }) => !!f.className && castsWith(f),
+          rerenderOnChange: onSelect,
           actions: rowActions,
           render: ({ fields: f }) => `
             <p>Type spell names with commas between them, for example: Bless, Cure Wounds.</p>
@@ -271,7 +332,10 @@
             <p class="hint">These come by themselves at a class level and don’t count against the limit, like a Cleric’s domain spells.</p>
             ${rows(f, 'always', 'Spell group', 'level', { level: String(lo(f)) }, (p) => select(f, `${p}level`, `From ${f.className} level`, levelsFrom(lo(f)), { narrow: true }) + input(f, `${p}names`, 'Spells', { max: 400 }))}
             <h3>More spells to choose from</h3>
-            ${area(f, 'spellList', `Spells added to the ${f.className} list`, { rows: 2, max: 3000, hint: 'These can be chosen like the class’s own spells, like a Warlock patron’s expanded list.' })}`,
+            ${area(f, 'spellList', `Spells added to the ${f.className} list`, { rows: 2, max: 3000, hint: 'These can be chosen like the class’s own spells, like a Warlock patron’s expanded list.' })}
+            <h3>Cantrips the player chooses</h3>
+            ${select(f, 'pick-cantrips', 'Cantrips', COUNTS(4), { narrow: true, hint: `Chosen at ${f.className} level ${lo(f)}. They use the class’s spellcasting ability and don’t count against its cantrips known.` })}
+            ${Number(f['pick-cantrips']) ? select(f, 'cantripClass', 'From the spell list of', [['', `${f.className} (its own)`], ...Object.keys(WASD.classData).filter((c) => c !== f.className).map((c) => [c, c])], { narrow: true }) : ''}`,
           validate({ fields: f }) {
             const e = [...rowIds(f, 'always').map((n) => `always${n}-names`), 'spellList'].reduce((x, id) => x || spellError(f, id), null);
             if (e) return e;

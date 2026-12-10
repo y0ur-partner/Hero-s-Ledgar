@@ -28,7 +28,9 @@
     skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], cantrips: ['cantrip'], spells: ['1st-level spell'],
     artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
   };
-  const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
+  const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])}${k === 'cantrips' && s.cantripsAttack ? ` that ${s.pick[k] === 1 ? 'needs' : 'need'} an attack roll` : ''} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
+  /** "in medium armor: up to +3 Dexterity to AC and no disadvantage on Stealth" */
+  const mediumText = (m) => (m ? `in medium armor: ${WASD.listNames([m.maxDex ? `up to +${m.maxDex} Dexterity to AC` : '', m.stealth ? 'no disadvantage on Stealth' : ''].filter(Boolean))}` : '');
   /** What the app applies for a feat: ['+1 Strength or Dexterity (to 20 at most)', '+5 initiative'...]. */
   function applied(s) {
     const prof = F.PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());
@@ -36,6 +38,7 @@
       s.raise ? `+${s.raise.by} ${orList(s.raise.from.map(abilityName))} (to 20 at most)${s.raise.save ? `, and proficiency in ${s.raise.from.length > 1 ? 'that ability’s' : 'its'} saving throws` : ''}` : '',
       ...bonusText(s.modifiers),
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
+      mediumText(s.mediumArmor),
       (s.skills || []).length ? `proficiency in ${WASD.listNames(s.skills)}` : '',
       (s.saves || []).length ? `proficiency in ${WASD.listNames(s.saves.map(abilityName))} saving throws` : '',
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
@@ -195,6 +198,9 @@
     f.needsArmor = s.prerequisiteArmor || '';
     f.repeatable = !!s.repeatable;
     f.spellClass = s.spellClass || '';
+    f.cantripsAttack = !!s.cantripsAttack;
+    f.mediumDex = s.mediumArmor && s.mediumArmor.maxDex ? String(s.mediumArmor.maxDex) : '';
+    f.mediumStealth = !!(s.mediumArmor && s.mediumArmor.stealth);
     ((s.raise && s.raise.from) || []).forEach((k) => { f[`raise-${k}`] = true; });
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).forEach((x) => { f[`prof-weapon-${x}`] = true; });
@@ -231,6 +237,8 @@
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
+      cantripsAttack: !!Number(f['pick-cantrips']) && !!f.cantripsAttack,
+      mediumArmor: { ...(f.mediumDex ? { maxDex: Number(f.mediumDex) } : {}), ...(f.mediumStealth ? { stealth: true } : {}) },
       listPicks: listPicksFrom(f, false),
     };
   };
@@ -282,6 +290,8 @@
         actions: rowActions,
         render: ({ fields: f }) => `
           ${group('Armor and weapons', F.PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join(''))}
+          ${group('In medium armor', select(f, 'mediumDex', 'Dexterity added to AC, at most', [['', '+2 (the usual)'], ['3', '+3']], { narrow: true })
+            + tick(f, 'mediumStealth', 'No disadvantage on Stealth checks'))}
           ${boxes(f, 'prof-skill', 'These skills', SKILLS.map((n) => [n, n]))}
           ${boxes(f, 'prof-save', 'Saving throws', ABILITIES.map((a) => [a.key, a.name]))}
           ${input(f, 'toolNames', 'These tools', { max: 400, hint: 'Names with commas between them.' })}
@@ -305,6 +315,7 @@
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
           ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}
           ${select(f, 'pick-cantrips', 'Cantrips the player chooses', COUNTS(4), { narrow: true })}
+          ${Number(f['pick-cantrips']) ? tick(f, 'cantripsAttack', 'Only cantrips that need an attack roll') : ''}
           ${select(f, 'pick-spells', '1st-level spells the player chooses', COUNTS(4), { narrow: true })}
           ${Number(f['pick-cantrips']) || Number(f['pick-spells']) ? select(f, 'spellClass', 'They choose from the spell list of', [['', 'Any class'], ...Object.keys(WASD.classData).map((c) => [c, c])], { narrow: true }) : ''}
           ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
