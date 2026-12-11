@@ -15,6 +15,8 @@
  *                                         // It can set state.focus to the id that gets focus after the redraw
  *       rerenderOnChange: true,           // redraw after a field changes, or (el) => boolean
  *       when(state) -> boolean,            // optional: show this step only when true
+ *       maybe(state) -> boolean,           // optional: while `when` is false, could it still come, after a choice not made
+ *                                          // yet (a class that casts)? The heading then gives a range: "Step 1 of 6 to 9"
  *     }, ...],
  *     onFinish(state),                   // after the last step validates
  *   });
@@ -59,6 +61,8 @@
   // e.g. the Spells step of New character only for classes that cast at 1st level.
   const visible = () => cfg.steps.filter((s) => !s.when || s.when(state));
   const step = () => visible()[index];
+  /** Steps not shown now that a choice still to be made could add. */
+  const possible = () => cfg.steps.filter((s) => s.when && s.maybe && !s.when(state) && s.maybe(state)).length;
 
   /** Announce inside the dialog (the page's own status region is inert while it is open). */
   function say(message) {
@@ -82,12 +86,14 @@
     }
   }
 
-  /** The title, "Step 2 of 4: ..." and Next or the finish label. Choices can change them (another class has other steps). */
+  /** The title, "Step 2 of 4: ..." ("Step 1 of 6 to 9: ..." while choices can still add steps) and Next or the finish label. Choices can change them (another class has other steps). */
   function labels() {
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     set(nextBtn, index === visible().length - 1 ? cfg.finishLabel : 'Next');
     set(kicker, typeof cfg.title === 'function' ? cfg.title(state) : cfg.title);
-    set(heading, `Step ${index + 1} of ${visible().length}: ${step().title}`);
+    const n = visible().length;
+    const more = possible();
+    set(heading, `Step ${index + 1} of ${more ? `${n} to ${n + more}` : n}: ${step().title}`);
   }
 
   /** Draw the current step. focusHeading: true when arriving at a new step. */

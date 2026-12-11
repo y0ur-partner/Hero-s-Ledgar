@@ -134,15 +134,32 @@
         <p class="hint" id="${id}-hint">${hint ? `${esc(hint)} ` : ''}You can also choose later on the Features card.</p></div>`;
     }
     const chosen = picksFrom(f, g);
-    const rows = opt.map((o) => {
+    // An option that can't be chosen yet says why in words ("Locked: needs ..."), is dimmed and comes after the others,
+    // under its own heading. One already chosen stays with the others, so it can be removed.
+    const locked = (o) => !!o.why && !chosen.includes(o.id);
+    const LONG_TEXT = 220;
+    const row = (o) => {
       const id = `${keyOf(g)}-${o.id.replace(/[^A-Za-z0-9]+/g, '-')}`;
-      const desc = [o.why ? `${o.why}.` : '', o.summary].filter(Boolean).join(' ');
+      const off = locked(o);
+      const reason = o.why ? `${off ? 'Locked: ' : ''}${o.why.charAt(0).toLowerCase() === o.why.charAt(0) ? o.why : o.why.charAt(0).toLowerCase() + o.why.slice(1)}` : '';
+      const desc = o.summary || '';
+      const describedBy = [reason ? `${id}-why` : '', desc ? `${id}-desc` : ''].filter(Boolean).join(' ');
       const input = single(g)
-        ? `<input type="radio" name="one-${g.id}" id="${id}" value="${esc(o.id)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`
-        : `<input type="checkbox" id="${id}" data-wiz-action="pickChoice" data-group="${g.id}" data-max="${g.allowed}"${g.optional ? ' data-optional="1"' : ''} data-value="${esc(o.id)}" data-name="${esc(o.name)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`;
-      return `<div class="choice${desc ? '' : ' choice--inline'}">${input}<label for="${id}"><strong>${esc(o.name)}</strong>${desc ? `
-        <span class="choice__desc" id="${id}-desc">${esc(desc)}</span>` : ''}</label></div>`;
-    }).join('');
+        ? `<input type="radio" name="one-${g.id}" id="${id}" value="${esc(o.id)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${describedBy ? ` aria-describedby="${describedBy}"` : ''}>`
+        : `<input type="checkbox" id="${id}" data-wiz-action="pickChoice" data-group="${g.id}" data-max="${g.allowed}"${g.optional ? ' data-optional="1"' : ''} data-value="${esc(o.id)}" data-name="${esc(o.name)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${describedBy ? ` aria-describedby="${describedBy}"` : ''}>`;
+      // A long text: its start here, all of it behind Read all (outside the label, so opening it doesn't tick the box).
+      const long = desc.length > LONG_TEXT;
+      const short = long ? `${desc.slice(0, desc.lastIndexOf(' ', LONG_TEXT - 40) > 0 ? desc.lastIndexOf(' ', LONG_TEXT - 40) : LONG_TEXT - 40)}…` : desc;
+      return `<div class="choice${desc || reason ? '' : ' choice--inline'}${off ? ' choice--locked' : ''}${long ? ' choice--long' : ''}">${input}<label for="${id}"><strong>${esc(o.name)}</strong>${reason ? `
+        <span class="choice__why" id="${id}-why">${off ? WASD.icon('lock') : ''}${esc(reason.charAt(0).toUpperCase() + reason.slice(1))}</span>` : ''}${desc ? `
+        <span class="choice__desc choice__short" id="${id}-desc">${esc(short)}</span>` : ''}</label>${long ? `
+        <details class="choice__more"><summary>Read all<span class="visually-hidden"> of ${esc(o.name)}</span></summary><p class="choice__desc">${esc(desc)}</p></details>` : ''}</div>`;
+    };
+    const open = opt.filter((o) => !locked(o));
+    const shut = opt.filter(locked);
+    const rows = open.map(row).join('') + (shut.length ? `
+      <h3 class="choice-locked-head">Not available yet (${shut.length})</h3>
+      <p class="hint">These need something first, like a higher level. They can be chosen once they don’t.</p>${shut.map(row).join('')}` : '');
     const count = single(g) ? '' : `<p class="hint" id="${keyOf(g)}-count"><strong>${g.optional ? `${chosen.length} turned on` : `${chosen.length} of ${g.allowed} chosen`}</strong></p>`;
     return `<fieldset class="choices class-choice">
       <legend>${esc(legend)}</legend>

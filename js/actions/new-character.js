@@ -651,6 +651,7 @@
     {
       title: 'Feat',
       when: (st) => !!featGiver(st.fields),
+      maybe: (st) => !st.fields.race && raceGivesFeat(),
       rerenderOnChange: true,
       render: ({ fields: f }) => `<p>As ${/^[aeiou]/i.test(featGiver(f)) ? 'an' : 'a'} ${esc(featGiver(f))}, you gain one feat of your choice.</p>
         ${WASD.featUI.picker(sheetOf(f, false), f)}
@@ -660,6 +661,7 @@
     {
       title: 'Feat choices',
       when: (st) => featGained(st.fields).length > 0,
+      maybe: (st) => ((!st.fields.race && raceGivesFeat()) || !!featGiver(st.fields)) && !st.fields.featName,
       rerenderOnChange: true,
       render(state) {
         const after = sheetOf(state.fields, true);
@@ -669,7 +671,8 @@
       validate: (state) => WASD.choiceUI.checkFull(featGained(state.fields), state.fields),
     },
     // Cantrips, Spells (and a Wizard's prepared spells): only for classes that cast at 1st level.
-    ...WASD.spellPicker.steps(spellRules),
+    // Until a class is chosen, they may still come (the heading says "of 6 to 9").
+    ...WASD.spellPicker.steps(spellRules).map((stp) => ({ ...stp, maybe: (st) => !st.fields.className })),
     {
       title: 'Review',
       render({ fields: f }) {
@@ -696,6 +699,9 @@
       },
     },
   ];
+
+  /** Can any race give a feat (a content pack's)? Then the Feat step may come until a race is chosen. */
+  const raceGivesFeat = () => Object.values(WASD.raceData).some((r) => r.feat);
 
   /** Open the guided build. `opener` gets focus back if it is cancelled. */
   function open(opener) {

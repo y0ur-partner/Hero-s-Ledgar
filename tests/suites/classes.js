@@ -44,7 +44,7 @@ async function levelUp(asi) {
   await click('#level-up-btn');
   await click('#hp-method-average');
   for (let guard = 0; guard < 8 && $('#wizard-dialog').open; guard++) {
-    const title = heading().replace(/^Step \d+ of \d+: /, '');
+    const title = heading().replace(/^Step \d+ of \d+(?: to \d+)?: /, '');
     if (title === 'Ability Score Improvement' && asi) {
       await click(asi.mode === 'plus2' ? '#asi-plus2' : '#asi-split');
       await pick('#asiA', asi.a);
@@ -87,10 +87,11 @@ async function levelUp(asi) {
     // Fighter 4: Ability Score Improvement. A score that would pass 20 isn't offered for +2.
     WASD.updateCharacter((r) => { r.abilityScores.cha = 19; }); await tick();
     await click('#level-up-btn'); await click('#hp-method-average'); await click('#wizard-next');
-    ok(heading() === 'Step 2 of 5: Ability Score Improvement', 'Fighter 4 has an Ability Score Improvement step: ' + heading());
+    ok(heading() === 'Step 2 of 5 to 6: Ability Score Improvement', 'Fighter 4 has an Ability Score Improvement step: ' + heading());
     await click('#wizard-next');
     ok(/Choose \+2 to one ability, \+1 to two, or a feat/.test($('#wizard-error').textContent), 'a choice is required');
     await click('#asi-plus2');
+    ok(heading() === 'Step 2 of 5: Ability Score Improvement', 'choosing +2 (not a feat): no more steps can come, so the count is exact: ' + heading());
     ok(![...$('#asiA').options].some((o) => o.value === 'cha') && [...$('#asiA').options].some((o) => o.value === 'str'), '+2 not offered for Charisma 19');
     await click('#asi-split');
     ok([...$('#asiA').options].some((o) => o.value === 'cha'), '+1 is offered for Charisma 19');

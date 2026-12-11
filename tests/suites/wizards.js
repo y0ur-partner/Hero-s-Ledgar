@@ -94,12 +94,12 @@ const setVal = (sel, v, ev) => { const el = $(sel); el.value = v; el.dispatchEve
 
     // ---------------- New character ----------------
     $('#new-character').focus(); click('#new-character'); await tick(100);
-    ok(heading() === 'Step 1 of 6: Name', 'build step 1: ' + heading());
+    ok(heading() === 'Step 1 of 6 to 9: Name', 'build step 1 (up to 9 before the class is known): ' + heading());
     await next();
     ok(/Enter a name/.test($('#wizard-error').textContent) && document.activeElement.id === 'char-name-input', 'name required');
     setVal('#char-name-input', 'Mira');
     $('#char-name-input').form.requestSubmit(); await tick(100); // Enter in the field
-    ok(heading() === 'Step 2 of 6: Class', 'Enter in name field moves on');
+    ok(heading() === 'Step 2 of 6 to 9: Class', 'Enter in name field moves on');
     ok(document.querySelectorAll('input[name=className]').length === 12, '12 SRD classes');
     await next();
     ok(/Choose a class/.test($('#wizard-error').textContent), 'class required');

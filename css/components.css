@@ -205,6 +205,17 @@
 
 /* ===================== Wizard (Level Up, New character) ===================== */
 .modal--wide { width: min(40rem, calc(100% - 2rem)); }
+/* Wide screens: a wider wizard, with choice cards in columns so lines stay short enough to read.
+   At 200% zoom the screen counts as narrow again, so it goes back to one column. */
+@media (min-width: 80rem) {
+  .modal--wide { width: min(64rem, calc(100% - 4rem)); }
+  .class-choice { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: var(--space-2); align-items: start; }
+  .class-choice > :not(.choice) { grid-column: 1 / -1; }
+  .class-choice > .choice { margin-bottom: 0; }
+}
+@media (min-width: 100rem) {
+  .modal--wide { width: min(72rem, calc(100% - 4rem)); }
+}
 #wizard-heading { margin-bottom: var(--space-3); }
 
 .choices { margin: 0 0 var(--space-3); padding: 0; border: 0; }
@@ -223,6 +234,21 @@
 /* Selected choice: thicker border AND the checked radio, not color alone */
 .choice:has(input:checked) { border-width: 0.1875rem; border-color: var(--color-accent); background: var(--color-bg); }
 .choice__desc { display: block; color: var(--color-muted); font-size: 0.9375rem; }
+/* Why an option can't be chosen yet: in words, before its text. A locked option is dimmed (dashed border, muted text that
+   keeps AA contrast, no opacity) and listed after the others under "Not available yet". */
+.choice__why { display: flex; align-items: center; gap: var(--space-1); font-weight: 700; font-size: 0.9375rem; }
+.choice__why .icon { width: 1rem; height: 1rem; flex: none; }
+.choice--locked { border-style: dashed; background: transparent; }
+.choice--locked label { cursor: not-allowed; color: var(--color-muted); }
+.choice--locked strong { font-weight: 600; }
+.choice-locked-head { margin: var(--space-4) 0 var(--space-1); font-size: 1rem; }
+/* A long description: its start in the label, the whole text behind Read all (below the label, lined up with it). */
+.choice--long { flex-wrap: wrap; }
+.choice__more { flex: 1 0 100%; margin: 0 0 0 calc(1.25rem + var(--space-2)); }
+.choice__more summary { cursor: pointer; width: fit-content; min-height: 2rem; display: flex; align-items: center; font-weight: 700; font-size: 0.9375rem; }
+.choice__more summary:focus-visible { outline: 0.1875rem solid var(--color-focus); outline-offset: 0.125rem; border-radius: var(--radius); }
+.choice__more p { margin: var(--space-1) 0 0; }
+.choice--long:has(.choice__more[open]) .choice__short { display: none; }
 
 .callout {
   /* block, not flex: flex would split a sentence with <strong> in it into separate boxes */

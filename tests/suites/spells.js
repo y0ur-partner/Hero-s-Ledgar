@@ -35,7 +35,7 @@ async function levelUp() {
   const seen = {};
   await click('#level-up-btn'); await click('#hp-method-average');
   for (let guard = 0; guard < 8 && $('#wizard-dialog').open; guard++) {
-    const title = heading().replace(/^Step \d+ of \d+: /, '');
+    const title = heading().replace(/^Step \d+ of \d+(?: to \d+)?: /, '');
     if (title === 'Ability Score Improvement') { await click('#asi-plus2'); const a = $('#asiA'); a.value = a.options[1].value; a.dispatchEvent(new Event('change', { bubbles: true })); await tick(); }
     if (title === 'Class choices') await fillChoices();
     seen[title] = body();

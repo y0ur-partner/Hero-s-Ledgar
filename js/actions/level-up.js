@@ -229,7 +229,9 @@
       const o = g.options && g.options.find((x) => x.id === v);
       return o ? o.name : v;
     }).join(', ')}`).join('; ');
-    const spellSteps = P.steps(spellRules).map((stp, i) => ({ ...stp, when: (st) => stp.when(st) && !!spellGains(st)[['cantrips', 'spells', 'prepared'][i]] }));
+    // Until the class that gains the level is chosen (or a feat picked for an Ability Score Improvement), more steps may come.
+    const classOpen = (f) => (several || !!f.chooseClass) && !f.levelClass;
+    const spellSteps = P.steps(spellRules).map((stp, i) => ({ ...stp, when: (st) => stp.when(st) && !!spellGains(st)[['cantrips', 'spells', 'prepared'][i]], maybe: (st) => classOpen(st.fields) }));
     const gainsSpells = (st) => Object.values(spellGains(st)).some(Boolean);
     /** Spells picked on the spell steps that the character didn't have before. */
     const newSpellNames = (f) => {
@@ -314,6 +316,7 @@
       {
         title: 'Subclass',
         when: ({ fields: f }) => !!f.levelClass && plan(f).picksSub,
+        maybe: ({ fields: f }) => classOpen(f),
         rerenderOnChange: true,
         render: ({ fields: f }) => `${otherClass(f)}
             <p>At ${WASD.esc(plan(f).cls)} level ${plan(f).classLevel} you choose a subclass.</p>
@@ -379,6 +382,7 @@
       {
         title: 'Ability Score Improvement',
         when: ({ fields: f }) => plan(f).asiHere,
+        maybe: ({ fields: f }) => classOpen(f),
         rerenderOnChange: true,
         render({ fields: f }) {
           // Only abilities that can take the increase without going above 20 are offered.
@@ -471,7 +475,7 @@
               `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${noteLines}${profLine}${asiLine}`;
         },
       },
-      choiceStep,
+      { ...choiceStep, maybe: ({ fields: f }) => classOpen(f) || (plan(f).asiHere && (!f.asiMode || (f.asiMode === 'feat' && !featOf(f)))) },
       ...spellSteps,
       {
         title: 'Review',

@@ -127,10 +127,10 @@ async function spellForm() {
 
 async function levelUp() {
   await go('#/'); await click('#level-up-btn');
-  ok(/^Step 1 of \d+: Subclass/.test(heading()) && !!$('#other-class'), 'Bard 2 to 3 starts with the subclass, with a way to another class');
+  ok(/^Step 1 of \d+(?: to \d+)?: Subclass/.test(heading()) && !!$('#other-class'), 'Bard 2 to 3 starts with the subclass, with a way to another class');
   await next(); ok(/Choose a subclass/.test(error()) && focusId() === 'subclassPick-college-of-lore', 'nothing is chosen for you');
   ok(/From the free rules/.test(body()) && /From your pack My pack. Bards who check things/.test(body()), 'each says where it comes from');
-  await click('#other-class'); ok(/Step 1 of \d+: Class/.test(heading()) && /Bard College \(your choice\)/.test(body()), 'Choose another class opens the Class step: ' + heading());
+  await click('#other-class'); ok(/Step 1 of \d+(?: to \d+)?: Class/.test(heading()) && /Bard College \(your choice\)/.test(body()), 'Choose another class opens the Class step: ' + heading());
   await click('#level-class-bard'); await next();
   await click('#subclassPick-college-of-tests'); await next();
   ok(/Hit points/.test(heading()) && !$('#other-class'), heading());
@@ -796,7 +796,11 @@ async function packsInFiles() {
   setPacks([]); await tick(100); await go('#/characters');
   const input = $('#characters-import');
   const dt = new DataTransfer(); dt.items.add(new File([text], 'fia.json', { type: 'application/json' }));
-  input.files = dt.files; WASD.inputs['import-characters'](input); // what choosing a file in the field runs
+  input.files = dt.files;
+  // What choosing a file in the field runs, with a file reader that answers at once (the real one can be slow here).
+  const RealReader = window.FileReader;
+  window.FileReader = function () { this.readAsText = () => { this.result = text; this.onload(); }; };
+  try { WASD.inputs['import-characters'](input); } finally { window.FileReader = RealReader; }
   for (let i = 0; i < 30 && !said.some((x) => /Imported|file/.test(x) && !/Exported/.test(x)); i++) await tick(100);
   const msg = said.find((x) => /Imported Fia/.test(x)) || '';
   ok(/Content packs added: File Pack/.test(msg) && WASD.character.features.some((x) => x.name === 'Checked'), 'importing the file adds the pack, and Fia has her subclass: ' + said.join('|'));
@@ -814,6 +818,24 @@ async function longLists() {
   box.querySelector('summary').click(); await tick();
   const list = box.querySelector('.pack-options__list');
   ok(box.open && /Test Option 10/.test(page()) && list.tabIndex === 0 && /All 10 options of Long List/.test(list.getAttribute('aria-label')), 'Show all opens every name in a box that can take focus');
+  // In the choice dialog: a long option text shows its start, and Read all shows all of it (opening it doesn't tick the box).
+  const longText = `${'A made-up sentence that goes on. '.repeat(12)}The very end.`;
+  setPacks([{ id: 'long', name: 'Long', lists: [{ name: 'Long Texts', options: [{ name: 'Wordy', summary: longText }, { name: 'Brief', summary: 'Short.' }] }],
+    feats: [{ name: 'Long Feat', summary: 'Made up.', listPicks: [{ list: 'Long Texts', count: 1 }] }] }]); await tick(100);
+  const r = mk('Fighter', 1); WASD.addFeat(r, 'Long Feat', 'Feat'); WASD.addCharacter(r);
+  await go('#/card/features');
+  const chooseBtn = [...document.querySelectorAll('[data-action="choice-open"]')].find((b) => /Long Texts/.test(b.textContent));
+  if (!chooseBtn) log('INFO choose buttons:', [...document.querySelectorAll('[data-action="choice-open"]')].map((b) => b.id).join());
+  if (chooseBtn) { chooseBtn.click(); await tick(); }
+  const box2 = [...document.querySelectorAll('#wizard-body input')].find((x) => x.dataset.name === 'Wordy' || /wordy/i.test(x.id));
+  const brief = [...document.querySelectorAll('#wizard-body input')].find((x) => x.dataset.name === 'Brief' || /brief/i.test(x.id));
+  const card = box2 && box2.closest('.choice');
+  const more = card && card.querySelector('.choice__more');
+  ok(more && !more.open && !/The very end/.test(body()) && /…/.test(card.textContent) && brief && !brief.closest('.choice').querySelector('.choice__more')
+    && /Read all of Wordy/.test(more.querySelector('summary').textContent), 'a long text is shortened, with Read all; a short one isn’t');
+  more.querySelector('summary').click(); await tick();
+  ok(more.open && /The very end/.test(body()) && !box2.checked, 'Read all shows the whole text and doesn’t tick the box');
+  await click('#wizard-cancel');
   setPacks([]); await tick(100);
 }
 

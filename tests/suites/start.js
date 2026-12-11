@@ -24,7 +24,7 @@ const phase = sessionStorage.getItem('phase') || 'one';
       await click('#wizard-back');
       ok(heading() === 'Step 5 of 6: The bottom bar' && document.activeElement.id === 'wizard-heading', 'Back works, focus on the step heading');
       await click('#wizard-next'); await click('#wizard-next'); await tick(150);
-      ok($('#wizard-dialog').open && $('#wizard-kicker').textContent === 'New character' && heading() === 'Step 1 of 6: Name', 'finishing the tutorial starts New character');
+      ok($('#wizard-dialog').open && $('#wizard-kicker').textContent === 'New character' && heading() === 'Step 1 of 6 to 9: Name', 'finishing the tutorial starts New character (a class that casts adds up to 3 steps)');
       await click('#wizard-cancel'); await tick(150);
       ok(!$('#wizard-dialog').open && document.activeElement.id === 'start-new', 'cancel: focus on "Create a character"');
 

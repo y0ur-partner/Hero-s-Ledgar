@@ -64,7 +64,7 @@ const status = () => $('#status').textContent;
     // 5 Guided build
     await click('#new-character'); type('#char-name-input', 'Mira');
     $('#wizard-form').requestSubmit(); await tick();
-    ok($('#wizard-heading').textContent === 'Step 2 of 6: Class', 'Enter -> class step');
+    ok($('#wizard-heading').textContent === 'Step 2 of 6 to 9: Class', 'Enter -> class step');
     await click('#className-Wizard'); await click('#wizard-next'); await click('#race-Elf'); await click('#wizard-next');
     ok($('#wizard-heading').textContent === 'Step 4 of 9: Skills' && $('#classSkills-Arcana').checked && $('#classSkills-Investigation').checked, 'Skills step: Arcana and Investigation checked');
     await click('#wizard-next');

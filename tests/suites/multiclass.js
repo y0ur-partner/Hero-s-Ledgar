@@ -248,7 +248,7 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
 
     // The next level: the player says which class.
     await click('#level-up-btn');
-    ok(/^Step 1 of \d: Class$/.test(heading()) && !$('#wizard-body input:checked'), 'several classes: the Class step comes first, nothing chosen for you');
+    ok(/^Step 1 of \d+(?: to \d+)?: Class$/.test(heading()) && !$('#wizard-body input:checked'), 'several classes: the Class step comes first, nothing chosen for you');
     await next();
     ok(/Choose which class/.test($('#wizard-error').textContent) && document.activeElement.id === 'level-class-fighter', 'a class is needed');
     await click('#level-class-wizard'); await next(); await click('#hp-method-roll'); await forceSeq([5], () => click('#hp-roll'));

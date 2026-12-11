@@ -10,7 +10,7 @@ const $ = (s) => document.querySelector(s);
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 80));
 const click = async (sel) => { const el = $(sel); if (!el) { log('FAIL missing', sel); return; } el.click(); await tick(); };
 const status = () => $('#status').textContent;
-const heading = () => $('#wizard-heading').textContent.replace(/^Step \d+ of \d+: /, '');
+const heading = () => $('#wizard-heading').textContent.replace(/^Step \d+ of \d+(?: to \d+)?: /, '');
 const body = () => $('#wizard-body').textContent.replace(/\s+/g, ' ');
 const pickSel = async (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); await tick(); };
 const forceSeq = async (seq, fn) => {
@@ -58,9 +58,16 @@ async function levelUp(onChoices) {
     await click('#level-up-btn'); await click('#hp-method-average');
     for (let i = 0; i < 4 && heading() !== 'Class choices'; i++) await click('#wizard-next');
     ok(heading() === 'Class choices' && /Eldritch Invocations: choose 2/.test(body()), 'Level 2: a Class choices step for 2 invocations');
-    ok($('#choice-invocations-thirsting-blade').disabled && /Needs warlock level 5/.test($('label[for="choice-invocations-thirsting-blade"]').textContent)
-      && $('#choice-invocations-book-of-ancient-secrets').disabled && /Needs Pact of the Tome/.test(body()) && !$('#choice-invocations-agonizing-blast').disabled,
+    ok($('#choice-invocations-thirsting-blade').disabled && /Locked: needs warlock level 5/.test($('label[for="choice-invocations-thirsting-blade"]').textContent)
+      && $('#choice-invocations-book-of-ancient-secrets').disabled && /Locked: needs Pact of the Tome/.test(body()) && !$('#choice-invocations-agonizing-blast').disabled,
       'prerequisites: Thirsting Blade needs level 5, Book of Ancient Secrets needs the Tome; Agonizing Blast open (knows eldritch blast)');
+    // Locked options come last, under "Not available yet", dimmed and with the reason read with the box.
+    const head = [...document.querySelectorAll('.choice-locked-head')].find((h) => /Not available yet/.test(h.textContent));
+    const tb = $('#choice-invocations-thirsting-blade').closest('.choice');
+    const ab = $('#choice-invocations-agonizing-blast').closest('.choice');
+    ok(head && tb.classList.contains('choice--locked') && !ab.classList.contains('choice--locked')
+      && (ab.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING) && (head.compareDocumentPosition(tb) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && /choice-invocations-thirsting-blade-why/.test($('#choice-invocations-thirsting-blade').getAttribute('aria-describedby')), 'locked ones come after the others, labelled and described: ' + (head && head.textContent));
     await click('#wizard-next');
     ok(/Choose 2 for Eldritch Invocations \(0 chosen\)/.test($('#wizard-error').textContent) && document.activeElement && document.activeElement.dataset.group === 'invocations', 'must choose both: ' + $('#wizard-error').textContent);
     $('#choice-invocations-agonizing-blast').focus(); await click('#choice-invocations-agonizing-blast');
