@@ -291,5 +291,205 @@
   /** In words: "2 choices from Metamagic", "3 choices from Maneuvers from level 3". */
   const listPickText = (list, lo) => (list || []).map((x) => `${x.count} ${x.count === 1 ? 'choice' : 'choices'} from ${x.list}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
 
-  WASD.formParts = { parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText };
+  // ---------- Attack rows a subclass or optional class feature adds (ATTACK in js/packs.js) ----------
+
+  const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+  const DICE = /^([1-9]\d?)d(4|6|8|10|12|20)$/;
+  const addAttacks = (f, list) => (list || []).forEach((a) => addRow(f, 'atk', {
+    name: a.name, level: String(a.level), ability: a.ability[0], ability2: a.ability[1] || '', hit: a.spell ? 'spell' : 'weapon',
+    dice: a.dice || '', die: a.die || '', count: String(a.count || 1), type: a.type, range: a.range || '', noMod: !!a.noMod,
+    extraDice: a.extra ? a.extra.dice : '', extraType: a.extra ? a.extra.type : 'force', note: a.note || '',
+  }));
+  /** The attack groups. from: the first class level, with unit ('Monk level'). */
+  const attackRows = (f, { from, unit }) => `
+      <h3>Attacks</h3>
+      <p class="hint">An attack it gives, shown on the Combat card with its attack bonus and damage worked out (proficient, with the ability you choose).</p>
+      ${rows(f, 'atk', 'Attack', 'name', { level: String(from), ability: 'str', hit: 'weapon', count: '1', type: 'force', extraType: 'force' }, (p) => input(f, `${p}name`, 'Name', { max: 60 })
+        + select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true })
+        + select(f, `${p}ability`, 'Ability', ABILITIES.map((a) => [a.key, a.name]), { narrow: true })
+        + select(f, `${p}ability2`, 'Or the better of it and', [['', 'None'], ...ABILITIES.filter((a) => a.key !== f[`${p}ability`]).map((a) => [a.key, a.name])], { narrow: true })
+        + select(f, `${p}hit`, 'Attack bonus', [['weapon', 'Like a weapon'], ['spell', 'Like a spell attack']], { narrow: true })
+        + select(f, `${p}die`, 'Damage die', [['', 'Dice I type'], ...dieColumns(f), ['Martial Arts', 'The Monk’s Martial Arts die']])
+        + (f[`${p}die`] ? select(f, `${p}count`, 'How many of that die', COUNT10, { narrow: true }) : input(f, `${p}dice`, 'Damage dice', { max: 6, hint: 'For example: 1d6.' }))
+        + select(f, `${p}type`, 'Damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true })
+        + tick(f, `${p}noMod`, 'No ability modifier on the damage')
+        + input(f, `${p}range`, 'Range (optional)', { max: 40, hint: 'For example: 30/120 feet. Leave empty for a melee attack.' })
+        + input(f, `${p}extraDice`, 'Extra damage dice (optional)', { max: 6, hint: 'Rolled with it, for example: 1d4.' })
+        + (val(f, `${p}extraDice`) ? select(f, `${p}extraType`, 'Extra damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true }) : '')
+        + input(f, `${p}note`, 'Note (optional)', { max: 200, hint: 'For example: bonus action, once per turn.' }))}`;
+  const attacksFrom = (f) => filled(f, 'atk', 'name').map((n) => {
+    const p = `atk${n}-`;
+    return {
+      name: val(f, `${p}name`), level: Number(f[`${p}level`]), ability: [f[`${p}ability`], ...(f[`${p}ability2`] && f[`${p}ability2`] !== f[`${p}ability`] ? [f[`${p}ability2`]] : [])],
+      ...(f[`${p}hit`] === 'spell' ? { spell: true } : {}),
+      ...(f[`${p}die`] ? { die: f[`${p}die`], count: Number(f[`${p}count`]) || 1 } : { dice: val(f, `${p}dice`).toLowerCase() }),
+      type: f[`${p}type`], ...(val(f, `${p}range`) ? { range: val(f, `${p}range`) } : {}), ...(f[`${p}noMod`] ? { noMod: true } : {}),
+      ...(val(f, `${p}extraDice`) ? { extra: { dice: val(f, `${p}extraDice`).toLowerCase(), type: f[`${p}extraType`] || 'force' } } : {}),
+      ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
+    };
+  });
+  function attackError(f) {
+    for (const n of rowIds(f, 'atk')) {
+      const p = `atk${n}-`;
+      if (!val(f, `${p}name`)) { if (val(f, `${p}dice`) || val(f, `${p}note`)) return { message: 'Give this attack a name.', field: `${p}name` }; continue; }
+      if (!f[`${p}die`] && !DICE.test(val(f, `${p}dice`).toLowerCase())) return { message: `Enter the damage dice of ${val(f, `${p}name`)}, like 1d6.`, field: `${p}dice` };
+      if (val(f, `${p}extraDice`) && !DICE.test(val(f, `${p}extraDice`).toLowerCase())) return { message: 'Enter the extra damage dice like 1d4, or leave them empty.', field: `${p}extraDice` };
+      const bad = badText(f, [`${p}name`, `${p}range`, `${p}note`]);
+      if (bad) return bad;
+    }
+    return null;
+  }
+  /** In words: "Spark Bolt (an attack on the Combat card from level 3)". */
+  const attackText = (list, lo) => (list || []).map((a) => `${a.name} (an attack on the Combat card${a.level > (lo || 1) ? ` from level ${a.level}` : ''})`);
+
+  // ---------- Powers switched on and off (POWER in js/packs.js) ----------
+
+  const POWER_STATS = () => Object.keys(WASD.rules.STAT_LABELS).filter((k) => !ABILITIES.some((a) => a.key === k)).map((k) => [k, WASD.rules.STAT_LABELS[k]]);
+  const POWER_BONUS = [1, 2];
+  const addPowers = (f, list) => (list || []).forEach((q) => addRow(f, 'pow', {
+    name: q.name, level: String(q.level), text: q.text, spends: q.spends || '', armor: q.armor || '', noShield: !!q.noShield,
+    ...Object.fromEntries((q.modifiers || []).slice(0, 2).flatMap((m, i) => [[`b${i + 1}stat`, m.stat], [`b${i + 1}by`, m.ability || String(m.value)]])),
+  }));
+  /** The amount of a power's bonus: a number, or an ability modifier. */
+  const BONUS_BY = [...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ...[1, 2, 3, 4, 5, 10, 15].map((n) => [String(n), `+${n}`])];
+  const powerRows = (f, { from, unit }) => `
+      <h3>Powers switched on</h3>
+      <p class="hint">A power the player starts and ends, like a rage. While it is on, its bonuses are added for you. It can spend a use of one of the limited uses above.</p>
+      ${rows(f, 'pow', 'Power', 'name', { level: String(from), armor: '', b1stat: '', b2stat: '' }, (p) => input(f, `${p}name`, 'Name', { max: 60 })
+        + select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true })
+        + input(f, `${p}text`, 'What it does', { max: 300, hint: 'Shown while it is on. For example: bonus action, lasts 1 minute.' })
+        + input(f, `${p}spends`, 'Spends a use of (optional)', { max: 60, hint: 'The name of a limited use, for example the power’s own uses.' })
+        + select(f, `${p}armor`, 'Works only', [['', 'In any armor'], ['light', 'In light armor or none'], ['none', 'Without armor']], { narrow: true })
+        + tick(f, `${p}noShield`, 'Not with a shield')
+        + POWER_BONUS.map((i) => select(f, `${p}b${i}stat`, `Bonus ${i} (optional)`, [['', 'None'], ...POWER_STATS()], { narrow: true })
+          + (f[`${p}b${i}stat`] ? select(f, `${p}b${i}by`, `Bonus ${i} amount`, BONUS_BY, { narrow: true }) : '')).join(''))}`;
+  const powersFrom = (f) => filled(f, 'pow', 'name').map((n) => {
+    const p = `pow${n}-`;
+    const by = (i) => f[`${p}b${i}by`] || 'int';
+    return {
+      name: val(f, `${p}name`), level: Number(f[`${p}level`]), text: val(f, `${p}text`), ...(val(f, `${p}spends`) ? { spends: val(f, `${p}spends`) } : {}),
+      ...(f[`${p}armor`] ? { armor: f[`${p}armor`] } : {}), ...(f[`${p}noShield`] ? { noShield: true } : {}),
+      modifiers: POWER_BONUS.filter((i) => f[`${p}b${i}stat`]).map((i) => ({ stat: f[`${p}b${i}stat`], ...(/^\d+$/.test(by(i)) ? { value: Number(by(i)) } : { ability: by(i) }) })),
+    };
+  });
+  function powerError(f) {
+    for (const n of rowIds(f, 'pow')) {
+      const p = `pow${n}-`;
+      if (!val(f, `${p}name`)) { if (val(f, `${p}text`)) return { message: 'Give this power a name.', field: `${p}name` }; continue; }
+      if (!val(f, `${p}text`)) return { message: `Write what ${val(f, `${p}name`)} does.`, field: `${p}text` };
+      const bad = badText(f, [`${p}name`, `${p}text`, `${p}spends`]);
+      if (bad) return bad;
+    }
+    return null;
+  }
+  const powerText = (list, lo) => (list || []).map((q) => `${q.name} (a power to switch on, on the Combat card${q.level > (lo || 1) ? ` from level ${q.level}` : ''})`);
+
+  // ---------- Companions: a creature that fights beside you (COMPANION in js/packs.js) ----------
+
+  const COMP_TRAITS = 4;
+  const COMP_ATTACKS = 2;
+  const SKILL_NAMES = () => WASD.rules.SKILLS.map((x) => x.name);
+  const addCompanions = (f, list) => (list || []).forEach((c) => {
+    const hp = c.hp || {};
+    addRow(f, 'cmp', {
+      name: c.name, level: String(c.level), kind: c.kind || '', feature: c.feature || '', ac: String(c.ac), acProf: !!c.acProf,
+      hpBase: String(hp.base || 0), hpPer: String(hp.perLevel || 0), hpAbility: hp.ability || '', hpHigher: !!hp.higher, speed: c.speed || '',
+      ...Object.fromEntries(ABILITIES.map((a) => [`score-${a.key}`, c.scores && c.scores[a.key] !== undefined ? String(c.scores[a.key]) : ''])),
+      ...Object.fromEntries((c.saves || []).map((k) => [`save-${k}`, true])), skills: (c.skills || []).join(', '),
+      ...Object.fromEntries((c.traits || []).slice(0, COMP_TRAITS).flatMap((t, i) => [[`t${i + 1}name`, t.name], [`t${i + 1}text`, t.text]])),
+      ...Object.fromEntries((c.attacks || []).slice(0, COMP_ATTACKS).flatMap((a, i) => {
+        const q = `a${i + 1}`;
+        return [[`${q}name`, a.name], [`${q}hit`, typeof a.hit === 'number' ? 'number' : a.hit], [`${q}hitNum`, typeof a.hit === 'number' ? String(a.hit) : ''], [`${q}hitProf`, !!a.hitProf],
+          [`${q}dice`, a.dice], [`${q}bonus`, String(a.bonus || 0)], [`${q}damageProf`, !!a.damageProf], [`${q}type`, a.type], [`${q}range`, a.range || ''], [`${q}note`, a.note || '']];
+      })),
+    });
+  });
+  const HIT_FROM = [['spell', 'Your spell attack'], ...ABILITIES.map((a) => [a.key, `Its ${a.name} modifier + your proficiency bonus`]), ['number', 'A number']];
+  /** The companion groups. from: the first class level, with unit ('Ranger level'). */
+  const companionRows = (f, { from, unit }) => `
+      <h3>Companions</h3>
+      <p class="hint">A creature that fights beside the character, shown on the Combat card with its own hit points. Its numbers can grow with the character. With two or more, the player chooses one.</p>
+      ${rows(f, 'cmp', 'Companion', 'name', { level: String(from), ac: '10', hpBase: '0', hpPer: '0', a1hit: 'spell', a2hit: 'spell', a1type: 'piercing', a2type: 'piercing', a1bonus: '0', a2bonus: '0' }, (p) => input(f, `${p}name`, 'Name', { max: 60 })
+        + select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true })
+        + input(f, `${p}kind`, 'Size and type (optional)', { max: 60, hint: 'For example: Medium beast.' })
+        + input(f, `${p}feature`, 'Feature that gives it (optional)', { max: 60, hint: 'An optional class feature that replaces this feature takes the companion away too.' })
+        + number(f, `${p}ac`, 'Armor Class', { min: 1, max: 30 }) + tick(f, `${p}acProf`, 'Add your proficiency bonus to its Armor Class')
+        + number(f, `${p}hpBase`, 'Hit points', { min: 0, max: 999 })
+        + number(f, `${p}hpPer`, `Hit points for each ${unit.toLowerCase()}`, { min: 0, max: 20 })
+        + select(f, `${p}hpAbility`, 'Plus your ability modifier', [['', 'None'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })
+        + tick(f, `${p}hpHigher`, 'Use the higher of the hit points and the hit points for each level, instead of adding them')
+        + input(f, `${p}speed`, 'Speed', { max: 80, hint: 'For example: 40 ft., climb 40 ft.' })
+        + group('Ability scores (optional)', ABILITIES.map((a) => number(f, `${p}score-${a.key}`, a.name, { min: 1, max: 30 })).join(''))
+        + group('Saving throws it adds your proficiency bonus to', ABILITIES.map((a) => tick(f, `${p}save-${a.key}`, a.name)).join(''))
+        + input(f, `${p}skills`, 'Skills it adds your proficiency bonus to (optional)', { max: 200, hint: 'Separate with commas, for example: Perception, Stealth.' })
+        + group('Traits (optional)', Array.from({ length: COMP_TRAITS }, (_, i) => input(f, `${p}t${i + 1}name`, `Trait ${i + 1} name`, { max: 60 })
+          + area(f, `${p}t${i + 1}text`, `Trait ${i + 1}: what it does`, { rows: 2, max: 800 })).join(''))
+        + Array.from({ length: COMP_ATTACKS }, (_, i) => {
+          const q = `${p}a${i + 1}`;
+          return group(`Attack ${i + 1} (optional)`, input(f, `${q}name`, 'Name', { max: 60 })
+            + select(f, `${q}hit`, 'To hit', HIT_FROM)
+            + (f[`${q}hit`] === 'number' ? number(f, `${q}hitNum`, 'To hit bonus', { min: -5, max: 20 }) + tick(f, `${q}hitProf`, 'Add your proficiency bonus to hit') : '')
+            + input(f, `${q}dice`, 'Damage dice', { max: 6, hint: 'For example: 1d8.' })
+            + number(f, `${q}bonus`, 'Damage bonus', { min: -5, max: 20 }) + tick(f, `${q}damageProf`, 'Add your proficiency bonus to the damage')
+            + select(f, `${q}type`, 'Damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true })
+            + input(f, `${q}range`, 'Range (optional)', { max: 40, hint: 'For example: 5 ft.' })
+            + input(f, `${q}note`, 'Note (optional)', { max: 200 }));
+        }).join(''))}`;
+  const companionsFrom = (f) => filled(f, 'cmp', 'name').map((n) => {
+    const p = `cmp${n}-`;
+    const scores = Object.fromEntries(ABILITIES.filter((a) => whole(f, `${p}score-${a.key}`) !== null).map((a) => [a.key, whole(f, `${p}score-${a.key}`)]));
+    return {
+      name: val(f, `${p}name`), level: Number(f[`${p}level`]), ...(val(f, `${p}kind`) ? { kind: val(f, `${p}kind`) } : {}), ...(val(f, `${p}feature`) ? { feature: val(f, `${p}feature`) } : {}),
+      ac: whole(f, `${p}ac`), ...(f[`${p}acProf`] ? { acProf: true } : {}),
+      hp: { base: whole(f, `${p}hpBase`) || 0, perLevel: whole(f, `${p}hpPer`) || 0, ...(f[`${p}hpAbility`] ? { ability: f[`${p}hpAbility`] } : {}), ...(f[`${p}hpHigher`] ? { higher: true } : {}) },
+      speed: val(f, `${p}speed`), ...(Object.keys(scores).length ? { scores } : {}),
+      saves: ABILITIES.filter((a) => f[`${p}save-${a.key}`]).map((a) => a.key), skills: names(f[`${p}skills`]).map((x) => SKILL_NAMES().find((k) => k.toLowerCase() === x.toLowerCase()) || x),
+      traits: Array.from({ length: COMP_TRAITS }, (_, i) => i + 1).filter((i) => val(f, `${p}t${i}name`)).map((i) => ({ name: val(f, `${p}t${i}name`), text: val(f, `${p}t${i}text`) })),
+      attacks: Array.from({ length: COMP_ATTACKS }, (_, i) => `${p}a${i + 1}`).filter((q) => val(f, `${q}name`)).map((q) => ({
+        name: val(f, `${q}name`), hit: f[`${q}hit`] === 'number' ? whole(f, `${q}hitNum`) || 0 : f[`${q}hit`] || 'spell', ...(f[`${q}hit`] === 'number' && f[`${q}hitProf`] ? { hitProf: true } : {}),
+        dice: val(f, `${q}dice`).toLowerCase(), bonus: whole(f, `${q}bonus`) || 0, ...(f[`${q}damageProf`] ? { damageProf: true } : {}), type: f[`${q}type`] || 'piercing',
+        ...(val(f, `${q}range`) ? { range: val(f, `${q}range`) } : {}), ...(val(f, `${q}note`) ? { note: val(f, `${q}note`) } : {}),
+      })),
+    };
+  });
+  function companionError(f) {
+    const seen = [];
+    for (const n of rowIds(f, 'cmp')) {
+      const p = `cmp${n}-`;
+      const name = val(f, `${p}name`);
+      if (!name) { if (val(f, `${p}speed`) || val(f, `${p}kind`)) return { message: 'Give this companion a name.', field: `${p}name` }; continue; }
+      if (seen.includes(name.toLowerCase())) return { message: `Two companions are called ${name}.`, field: `${p}name` };
+      seen.push(name.toLowerCase());
+      const ac = whole(f, `${p}ac`);
+      if (ac === null || ac < 1 || ac > 30) return { message: `Enter the Armor Class of ${name}, from 1 to 30.`, field: `${p}ac` };
+      const base = whole(f, `${p}hpBase`);
+      const per = whole(f, `${p}hpPer`);
+      if (base === null || base < 0 || base > 999) return { message: `Enter the hit points of ${name}, from 0 to 999.`, field: `${p}hpBase` };
+      if (per === null || per < 0 || per > 20) return { message: `Enter the hit points for each level, from 0 to 20.`, field: `${p}hpPer` };
+      if (!base && !per) return { message: `Give ${name} hit points.`, field: `${p}hpBase` };
+      if (!val(f, `${p}speed`)) return { message: `Enter the speed of ${name}.`, field: `${p}speed` };
+      for (const a of ABILITIES) {
+        const v = whole(f, `${p}score-${a.key}`);
+        if (val(f, `${p}score-${a.key}`) && (v === null || v < 1 || v > 30)) return { message: `${name}: a score is a whole number from 1 to 30.`, field: `${p}score-${a.key}` };
+      }
+      const unknown = names(f[`${p}skills`]).find((x) => !SKILL_NAMES().some((k) => k.toLowerCase() === x.toLowerCase()));
+      if (unknown) return { message: `${unknown} isn’t a skill. Check the spelling.`, field: `${p}skills` };
+      for (let i = 1; i <= COMP_TRAITS; i++) if (val(f, `${p}t${i}name`) && !val(f, `${p}t${i}text`)) return { message: `Write what ${val(f, `${p}t${i}name`)} does.`, field: `${p}t${i}text` };
+      for (let i = 1; i <= COMP_ATTACKS; i++) {
+        const q = `${p}a${i}`;
+        if (!val(f, `${q}name`)) continue;
+        const hit = f[`${q}hit`] || 'spell';
+        if (ABILITIES.some((a) => a.key === hit) && whole(f, `${p}score-${hit}`) === null) return { message: `${val(f, `${q}name`)} uses its ${ABILITIES.find((a) => a.key === hit).name}: enter that score above.`, field: `${p}score-${hit}` };
+        if (!DICE.test(val(f, `${q}dice`).toLowerCase())) return { message: `Enter the damage dice of ${val(f, `${q}name`)}, like 1d6.`, field: `${q}dice` };
+      }
+      const bad = badText(f, [`${p}name`, `${p}kind`, `${p}feature`, `${p}speed`, `${p}skills`, ...Array.from({ length: COMP_TRAITS }, (_, i) => [`${p}t${i + 1}name`, `${p}t${i + 1}text`]).flat(),
+        ...Array.from({ length: COMP_ATTACKS }, (_, i) => [`${p}a${i + 1}name`, `${p}a${i + 1}range`, `${p}a${i + 1}note`]).flat()]);
+      if (bad) return bad;
+    }
+    return null;
+  }
+  /** In words: "Test Hound (a companion on the Combat card from level 3)". */
+  const companionText = (list, lo) => (list || []).map((c) => `${c.name} (a companion on the Combat card${c.level > (lo || 1) ? ` from level ${c.level}` : ''}${(list || []).length > 1 ? '; the player chooses one' : ''})`);
+
+  WASD.formParts = { companionRows, addCompanions, companionsFrom, companionError, companionText, powerRows, addPowers, powersFrom, powerError, powerText, attackRows, addAttacks, attacksFrom, attackError, attackText, parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText };
 })(window.WASD);

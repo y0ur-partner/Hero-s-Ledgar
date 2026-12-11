@@ -11,7 +11,7 @@
  *   needs(x) -> why it can't be used now ('' = it can), run(x, p, el), atZero: usable at 0 hit points }
  * x is the character as the power sees it: for a class power, x.level is the level in that class and
  * x.spellDC is that class's save DC (they differ from the character's only with several classes).
- * Powers that stay on (rage, frenzy, reckless, sacred) are saved in raw.combat.active; their effect
+ * Powers that stay on (rage, frenzy, reckless, sacred, and a content pack's) are saved in raw.combat.active; their effect
  * on the numbers is in js/rules.js.
  */
 (function (WASD) {
@@ -516,11 +516,38 @@
     return l.toLowerCase().includes(p.name.toLowerCase()) ? l : `${l} ${p.name}`;
   }
   const textOf = (p, x) => p.text(at(p, x));
-  const ownPower = (id, x) => POWERS.find((p) => p.own && p.res === id && has(p, x));
+  /**
+   * Powers from content packs (js/rules.js: ch.packPowers), switched on and off like Rage. One that spends a counter is
+   * that counter's Use button; one that spends nothing is listed under Class powers as a toggle.
+   */
+  function packPowers(x) {
+    return (x.ch.packPowers || []).map((q) => {
+      const r = q.spends && x.ch.combat.resources.find((y) => y.name.toLowerCase() === q.spends.toLowerCase());
+      return {
+        id: q.id, name: q.name, cls: q.cls, from: q.level, ...(r ? { res: r.id, own: true } : { toggle: true }),
+        isOn: (y) => !!y.active[q.id], onLabel: `End ${q.name}`, offLabel: `Start ${q.name}`,
+        text: () => [q.text, q.blocked.length ? `No benefits while you have ${WASD.listNames(q.blocked, 'or')}.` : ''].filter(Boolean).join(' '),
+        run: (y, p) => togglePack(y, p, q),
+      };
+    });
+  }
+  function togglePack(x, p, q) {
+    const on = !x.active[q.id];
+    WASD.updateCharacter((raw) => {
+      if (on) pay(raw, p);
+      const a = { ...(raw.combat.active || {}) };
+      if (on) a[q.id] = true; else delete a[q.id];
+      raw.combat.active = a;
+    });
+    const now = WASD.character.combat.active.find((a) => a.id === q.id);
+    WASD.announce(on ? `${q.name} on: ${now ? now.text : ''}${leftText(p)}` : `${q.name} ended.`);
+  }
+  const allPowers = (x) => [...POWERS, ...packPowers(x)];
+  const ownPower = (id, x) => allPowers(x).find((p) => p.own && p.res === id && has(p, x));
 
   WASD.actions.power = (el) => {
     const x = context();
-    const p = POWERS.find((y) => y.id === el.dataset.power && has(y, x));
+    const p = allPowers(x).find((y) => y.id === el.dataset.power && has(y, x));
     if (p) run(p, x, el);
   };
 
@@ -614,7 +641,7 @@
     /** "Class powers" on the Combat card: the powers that aren't a resource's own Use button. */
     listHTML(h) {
       const x = context();
-      const list = POWERS.filter((p) => !p.own && has(p, x));
+      const list = allPowers(x).filter((p) => !p.own && has(p, x));
       if (!list.length) return '';
       const row = (p) => {
         const no = whyNot(p, x);

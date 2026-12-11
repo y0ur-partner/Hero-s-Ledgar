@@ -74,16 +74,17 @@
    * Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode.
    *   effects: { adv: [names], dis: [names] } from the rules (conditions, load...); "Ignore" skips these
    *   always:  a name that always gives disadvantage on this roll (e.g. 'Chain mail' on Stealth)
+   *   opts:    { noLuck: true } for a roll that isn't yours (a companion's), so Halfling Lucky doesn't apply
    * 2014 rules: any advantage and any disadvantage together, however many, make a normal roll.
    * Halfling Lucky: a 1 is rerolled once and the new roll counts. With two dice, only one of them is rerolled.
    */
-  function luckyReroll(rolls) {
-    const i = WASD.character && WASD.character.combat.lucky ? rolls.indexOf(1) : -1;
+  function luckyReroll(rolls, opts) {
+    const i = WASD.character && WASD.character.combat.lucky && !(opts && opts.noLuck) ? rolls.indexOf(1) : -1;
     if (i < 0) return '';
     rolls[i] = WASD.dice.roll(1, 20)[0];
     return `, Lucky rerolled a 1 into ${rolls[i]}`;
   }
-  WASD.d20 = function (effects, always) {
+  WASD.d20 = function (effects, always, opts) {
     const chosen = WASD.rollMode;
     const now = WASD.rollSkip || !effects ? { adv: [], dis: [] } : effects;
     WASD.rollMode = 'normal';
@@ -94,7 +95,7 @@
     const dis = chosen === 'disadvantage' || disFrom.length > 0;
     if (adv === dis) {
       const one = [WASD.dice.roll(1, 20)[0]];
-      const luck = luckyReroll(one);
+      const luck = luckyReroll(one, opts);
       const r = one[0];
       const why = adv ? `, advantage${advFrom.length ? ` from ${list(advFrom)}` : ''} cancelled by ${disFrom.length ? list(disFrom) : 'disadvantage'}` : '';
       return { roll: r, rolls: [r], mode: 'normal', text: `${r}${luck}${why}` };
@@ -102,7 +103,7 @@
     const mode = adv ? 'advantage' : 'disadvantage';
     const from = adv ? advFrom : disFrom;
     const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
-    const luck = luckyReroll(rolls);
+    const luck = luckyReroll(rolls, opts);
     const kept = adv ? Math.max(...rolls) : Math.min(...rolls);
     return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${luck}${from.length ? `, from ${list(from)}` : ''}` };
   };

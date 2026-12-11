@@ -193,11 +193,13 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
       await click('#pack-new-subclass'); await click('#wizard-next'); await audit(S('pack-subclass-1-error'));
       await put('#className', 'Cleric'); await put('#entryName', 'Domain of Audits'); await click('#wizard-next'); await audit(S('pack-subclass-features'));
-      await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#col-add'); await put('#col1-label', 'Scan dice'); await put('#col1-values', '1: 2, 6: 3'); await click('#col-add'); await put('#col2-label', 'Scan die'); await put('#col2-values', '1: d6, 6: d8'); await audit(S('pack-subclass-table')); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-count', 'column:Scan dice'); await put('#uses1-die', 'Scan die'); await put('#uses1-name', 'Scan'); await put('#crit', '19'); await audit(S('pack-subclass-rules'));
-      await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
+      await put('#feature1-name', 'Scan'); await put('#feature1-text', 'You scan.'); await click('#wizard-next'); await click('#col-add'); await put('#col1-label', 'Scan dice'); await put('#col1-values', '1: 2, 6: 3'); await click('#col-add'); await put('#col2-label', 'Scan die'); await put('#col2-values', '1: d6, 6: d8'); await audit(S('pack-subclass-table')); await click('#wizard-next'); await click('#uses-add'); await put('#uses1-count', 'column:Scan dice'); await put('#uses1-die', 'Scan die'); await put('#uses1-name', 'Scan'); await put('#crit', '19');
+      await click('#cmp-add'); await put('#cmp1-name', 'Audit Hound'); await put('#cmp1-ac', '12'); await put('#cmp1-hpBase', '5'); await put('#cmp1-speed', '30 ft.'); await put('#cmp1-a1name', 'Bite'); await put('#cmp1-a1dice', '1d6'); await put('#cmp1-t1name', 'Keen'); await put('#cmp1-t1text', 'It notices.');
+      await audit(S('pack-subclass-rules'));
+      await click('#wizard-next'); await audit(S('pack-subclass-kinds')); await click('#wizard-next'); await audit(S('pack-subclass-spells')); await click('#wizard-next'); await audit(S('pack-subclass-review')); await click('#wizard-next');
       // A subclass that brings spellcasting to a class that doesn't cast.
       await click('#pack-new-subclass'); await put('#className', 'Rogue'); await put('#entryName', 'Audit Trickster'); await click('#wizard-next');
-      await put('#feature1-name', 'Trick'); await put('#feature1-text', 'You trick.'); await click('#wizard-next'); await click('#wizard-next'); await click('#wizard-next');
+      await put('#feature1-name', 'Trick'); await put('#feature1-text', 'You trick.'); await click('#wizard-next'); await click('#wizard-next'); await click('#wizard-next'); await click('#wizard-next');
       await put('#castType', 'third'); await click('#castList-wizard'); await audit(S('pack-subclass-casting')); await put('#castAbility', 'int'); await click('#wizard-next'); await click('#wizard-next');
       await audit(S('pack-subclass-casting-review')); await click('#wizard-cancel');
       await click('#pack-new-spell'); await audit(S('pack-spell-1')); await put('#entryName', 'Audit Ray'); await click('#for-cleric'); await click('#wizard-next'); await put('#range', 'Self'); await put('#spellText', 'A ray.'); await audit(S('pack-spell-2'));
@@ -235,11 +237,12 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#wizard-next'); await audit(S('pack-class-features-error')); await click('#feature-add'); await put('#feature1-name', 'Ledger'); await put('#feature1-text', 'You count.'); await put('#subTitle', 'Audit Order'); await click('#wizard-next');
       await click('#col-add'); await put('#col1-label', 'Checks'); await put('#col1-values', '1 2'); await click('#wizard-next'); await audit(S('pack-class-table-error')); await put('#col1-values', '1: 2, 5: 3'); await click('#wizard-next');
       await put('#fsFrom', '2'); await click('#fs-defense'); await click('#uses-add'); await put('#uses1-name', 'Recount'); await put('#uses1-count', 'column:Checks'); await click('#lp-add'); await audit(S('pack-class-rules')); await click('#wizard-next');
-      // Spellcasting: a full caster's slot table, an error, a pact caster's fields, then the spell list with a list checked.
+      // Spellcasting: a full caster's slot table, an error, a pact caster's fields, then the spell list with a list checked
+      // (focus in the filter, as for a player typing there: the filter hides the spell ticked before it).
       await audit(S('pack-class-casting-none')); await put('#castType', 'full'); await audit(S('pack-class-casting-full')); await click('#wizard-next'); await audit(S('pack-class-casting-error'));
       await put('#castAbility', 'wis'); await put('#castType', 'pact'); await put('#castPrepare', 'known'); await put('#castKnown', '1: 2'); await put('#castPactSlots', '1: 1'); await put('#castPactLevel', '1: 1, 3: 2'); await click('#castRitual');
       await audit(S('pack-class-casting-pact')); await click('#wizard-next');
-      await click('#castList-cleric'); await click('#castSpells-magic-missile'); await put('#castSpellsFilter', 'fire'); await audit(S('pack-class-spell-list')); await click('#wizard-next');
+      await click('#castList-cleric'); await click('#castSpells-magic-missile'); await put('#castSpellsFilter', 'fire'); $('#castSpellsFilter').focus(); await audit(S('pack-class-spell-list')); await click('#wizard-next');
       await put('#mcNeed1', 'wis'); await put('#mcNeed2', 'int'); await click('#mc-armor-light'); await audit(S('pack-class-multiclass')); await click('#wizard-next');
       await audit(S('pack-class-review')); await click('#wizard-next');
       location.hash = '#/'; await tick(150); await click('#new-character'); await put('#char-name-input', 'Aud'); await click('#wizard-next'); await click('#className-Fighter'); await click('#wizard-next');
@@ -255,6 +258,10 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#feat-add'); await put('#featName', 'Auditor'); await click('#wizard-next'); await audit(S('add-feat-error')); await put('#featAbility', 'str'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('add-feat-choices')); await click('#wizard-cancel');
       WASD.updateCharacter((r) => { WASD.addFeat(r, 'Auditor', 'Feat', 'str'); WASD.setBackground(r, 'Inspector'); }); await tick(); await audit(S('feats-tab')); await click('#feat-remove-0'); await audit(S('feat-remove')); await click('#confirm-no');
       location.hash = '#/card/equipment'; await tick(150); await click('#item-new'); await click('#itemKind-pack'); await put('#packItem', 'Sharp Pen'); await audit(S('add-item-from-pack')); await click('#wizard-cancel');
+      // The companion from Domain of Audits on the Combat card, with an amount that isn't a number.
+      location.hash = '#/card/combat'; await tick(150); await audit(S('combat-companion'));
+      const compAmount = document.querySelector('[id^="comp-amount-"]'); if (compAmount) { compAmount.value = 'x'; compAmount.dispatchEvent(new Event('input', { bubbles: true })); }
+      await click('[id^="comp-damage-"]'); await audit(S('combat-companion-error'));
       location.hash = '#/card/identity'; await tick(150);
       WASD.packs.change((p) => { p.length = 0; }); await tick(); await audit(S('identity-missing-pack'));
       location.hash = '#/card/features'; await tick(150); await audit(S('features-missing-pack'));

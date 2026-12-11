@@ -186,6 +186,9 @@
     const lost = p.on && ['classes', 'subclasses', 'classOptions', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
     // A subclass's own spellcasting counts only when its class doesn't cast (a pack class can gain spellcasting later).
     const castsTwice = p.on && kind === 'subclasses' && s.casting && !noClass && !K.clashOf(s) && !!(WASD.classData[s.class] || {}).casting;
+    // A feat's spells from a class list (or a subclass's whole class lists) that no class in use has.
+    const noLists = p.on ? [...(kind === 'feats' && s.spellClass ? [s.spellClass] : []), ...(kind === 'subclasses' ? s.spellLists || [] : [])]
+      .filter((n) => !Object.prototype.hasOwnProperty.call(WASD.classData, n)) : [];
     const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : p.on && kind === 'lists' ? [...(K.addsToMissing(s) ? [K.addsToMissing(s)] : []), ...K.missingLists(s)] : [];
     return `
       <li class="item-row pack-entry">
@@ -195,6 +198,7 @@
           ${noClass ? `<br>${WASD.icon('warning')} Not used: ${Object.prototype.hasOwnProperty.call(WASD.classData, noClass) ? `${esc(noClass)} has no subclasses. Edit the class and choose its subclass level.` : `there is no class called ${esc(noClass)} in the free rules or a pack that is on.`}` : ''}
           ${castsTwice ? `<br>${WASD.icon('warning')} Its spellcasting isn’t used: ${esc(s.class)} already casts spells. Its spell lists are.` : ''}
           ${lost.length ? `<br>${WASD.icon('warning')} ${lost.length === 1 ? 'Spell' : 'Spells'} not found: ${esc(lost.join(', '))}. Add ${lost.length === 1 ? 'it' : 'them'} to a pack.` : ''}
+          ${noLists.length ? `<br>${WASD.icon('warning')} No spells from ${esc(WASD.listNames(noLists, 'or'))}: there is no class called that in the free rules or a pack that is on.` : ''}
           ${noList.length ? `<br>${WASD.icon('warning')} ${noList.length === 1 ? 'List' : 'Lists'} not found: ${esc(noList.join(', '))}. Add ${noList.length === 1 ? 'it' : 'them'} to a pack that is on.` : ''}</span>
         <span class="item-row__buttons">
           <button type="button" class="btn btn--small" id="edit-${id}" data-action="pack-edit" ${data} aria-label="Edit ${esc(s.name)}" aria-haspopup="dialog">Edit</button>

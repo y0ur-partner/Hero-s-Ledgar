@@ -62,6 +62,13 @@
 .attack__buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .attack__ammo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); } /* which consumable a bow fires */
 
+/* A companion's stat block (from a content pack), on the Combat card. */
+.companion { margin: 0 0 var(--space-3); padding-top: var(--space-2); border-top: 0.0625rem solid var(--color-border); }
+.companion > :first-child { margin-top: 0; }
+.companion__line { margin: 0 0 var(--space-2); }
+.companion__speed { font-size: 1rem; overflow-wrap: anywhere; }
+.companion__traits { margin: 0 0 var(--space-2); }
+.companion__traits li + li { margin-top: var(--space-1); }
 .roll-result {
   padding: var(--space-3);
   border: 0.125rem solid var(--color-accent);

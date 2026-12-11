@@ -445,12 +445,12 @@ async function addingMore() {
 // Options that teach more (cantrips, a pick from a list) and counters of the proficiency bonus or joining another (all made up).
 const GRANTPACK = {
   id: 'gp', name: 'Grant Pack',
-  races: [{ name: 'Juggler', speed: 30, resources: [{ name: 'Trick Dice', uses: 2, recharge: 'short' }] }],
+  races: [{ name: 'Juggler', speed: 30, resources: [{ name: 'Trick Dice', uses: 2, recharge: 'short', die: 'd8' }] }],
   lists: [
     { name: 'Tricks', options: [{ name: 'Spin' }, { name: 'Hop' }] },
     { name: 'Grant Styles', addsTo: 'Fighting Style', options: [
       { name: 'Chant Fighting', summary: 'Chants.', classes: ['Paladin'], cantrips: { count: 2, from: 'Wizard' } },
-      { name: 'Trick Fighting', summary: 'Tricks.', classes: ['Fighter'], listPicks: [{ list: 'Tricks', count: 1 }], uses: 1, recharge: 'short', joins: 'Trick Dice' },
+      { name: 'Trick Fighting', summary: 'Tricks.', classes: ['Fighter'], listPicks: [{ list: 'Tricks', count: 1 }], uses: 1, recharge: 'short', joins: 'Trick Dice', die: 'd6' },
       { name: 'Lost Fighting', summary: 'Lost.', classes: ['Fighter'], listPicks: [{ list: 'Nowhere Tricks', count: 1 }] },
     ] },
     { name: 'Owl Pacts', addsTo: 'Pact Boon', options: [{ name: 'Pact of the Owl', summary: 'An owl.', prof: true, recharge: 'long' }] },
@@ -461,7 +461,7 @@ async function optionGrants() {
   const own = K.check(fileOf({ lists: [{ name: 'L', options: [{ name: 'A', cantrips: { count: 1, from: 'Wizard' }, listPicks: [{ list: 'X', count: 1 }], prof: 2, recharge: 'long' }] }] })).pack.lists[0].options[0];
   ok(!own.cantrips && !own.listPicks && own.prof === 2, 'a list of its own keeps a counter but teaches nothing');
   ok(/how many cantrips/.test(opt({ cantrips: { count: 9, from: 'Wizard' } })) && /class list the cantrips/.test(opt({ cantrips: { count: 1 } })) && /not both/.test(opt({ uses: 1, prof: true, recharge: 'long' }))
-    && /needs uses/.test(opt({ joins: 'X' })) && /proficiency bonus/.test(opt({ prof: 3, recharge: 'long' })) && !opt({ listPicks: [{ list: 'Tricks', count: 1 }] }, 'Metamagic'),
+    && /needs uses/.test(opt({ joins: 'X' })) && /die needs uses/.test(opt({ die: 'd6' })) && /the die/.test(opt({ uses: 1, recharge: 'short', die: 'd7' })) && /proficiency bonus/.test(opt({ prof: 3, recharge: 'long' })) && !opt({ listPicks: [{ list: 'Tricks', count: 1 }] }, 'Metamagic'),
   'what an option teaches and its counter are checked');
   setPacks([K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...GRANTPACK })).pack]); await tick(100);
   // Chant Fighting: two wizard cantrips for a Paladin, as Paladin spells.
@@ -476,10 +476,10 @@ async function optionGrants() {
   ch = fig('Human');
   g = ch.choices.find((x) => x.id === 'list-tricks');
   const own1 = ch.combat.resources.find((x) => x.name === 'Trick Fighting');
-  ok(g && g.allowed === 1 && g.cls === 'Fighter' && own1 && own1.max === 1 && own1.recharge === 'short', 'Trick Fighting: 1 trick, and a counter of its own');
+  ok(g && g.allowed === 1 && g.cls === 'Fighter' && own1 && own1.max === 1 && own1.recharge === 'short' && own1.note === 'Your die: d6.', 'Trick Fighting: 1 trick, and a counter of its own (a d6): ' + JSON.stringify(own1));
   ch = fig('Juggler');
   const dice = ch.combat.resources.find((x) => x.name === 'Trick Dice');
-  ok(dice && dice.max === 3 && /Includes 1 from Trick Fighting/.test(dice.note) && !ch.combat.resources.some((x) => x.name === 'Trick Fighting'), 'a Juggler: it joins Trick Dice: ' + JSON.stringify(dice));
+  ok(dice && dice.max === 3 && dice.note === 'Your die: d8. Includes 1 from Trick Fighting (a d6).' && !ch.combat.resources.some((x) => x.name === 'Trick Fighting'), 'a Juggler: it joins Trick Dice: ' + JSON.stringify(dice));
   // Pact of the Owl: proficiency bonus uses.
   const wl = raise(mk('Warlock', 'Human'), 'Warlock', 5); wl.choices = { ...(wl.choices || {}), pactBoon: ['pact-of-the-owl'] };
   const owl = WASD.rules.derive(wl).combat.resources.find((x) => x.name === 'Pact of the Owl');

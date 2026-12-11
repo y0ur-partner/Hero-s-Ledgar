@@ -231,7 +231,7 @@ async function classForm() {
   ok([...$('#className').options].some((o) => o.value === 'Ashcaller' && /Ash Circle, level 2/.test(o.textContent)), 'Add a subclass offers the pack class');
   await put('#className', 'Ashcaller'); await put('#entryName', 'Circle of Soot'); await next();
   ok(/Add a feature for each Ashcaller level/.test(body()) && $('#feature1-level').value === '2', 'one feature group, at level 2: ' + body());
-  await put('#feature1-name', 'Soot'); await put('#feature1-text', 'Dark.'); await next(); await next(); await next();
+  await put('#feature1-name', 'Soot'); await put('#feature1-text', 'Dark.'); await next(); await next(); await next(); await next();
   ok(/Spellcasting \(optional\)/.test(heading()) && /Ashcallers don’t cast spells/.test(body()), 'Ashcallers don’t cast, so the subclass can bring spellcasting: ' + heading());
   await next();
   ok(/Review/.test(heading()) && /Circle of Soot \(Ashcaller\)/.test(body()), heading());
@@ -495,27 +495,32 @@ async function optionalFeatures() {
   ok(/Add an optional class feature/.test($('#wizard-kicker').textContent), 'the dialog opens');
   await put('#className', 'Ranger'); await put('#entryName', 'Quick Feet'); await put('#optLevel', '2'); await next();
   ok(/Write what it does/.test(error()) && focusId() === 'optText', error());
-  await put('#optText', 'Made up: you are quick.'); await put('#replaces', 'Primeval Awareness'); await next();
+  await put('#optText', 'Made up: you are quick.'); await put('#replaces', 'Primeval Awareness');
+  ok($('#forSubclass') && [...$('#forSubclass').options].some((o) => o.value === 'Hunter') && $('#forSubclass').value === '', 'it can be only for a subclass (Hunter offered; any by default)');
+  await put('#forSubclass', 'Hunter'); await next();
   ok(/Later parts/.test(heading()), heading());
   await click('#part-add'); ok($('#part1-level').value === '3' && $('#part1-level').options[0].value === '2', 'parts start after its level');
   await put('#part1-level', '5'); await put('#part1-name', 'Quicker'); await put('#part1-text', 'Made up: even quicker.'); await next();
   await click('#bonus-add'); await put('#bonus1-stat', 'speed'); await put('#bonus1-value', '10'); await put('#bonusLevel', '5');
   await click('#pick-add'); await put('#pick1-kind', 'skills'); await tick(); await put('#skillsFrom', 'class');
   await click('#uses-add'); await put('#uses1-name', 'Dash Burst'); await put('#uses1-count', 'prof');
+  await click('#cmp-add'); await put('#cmp1-name', 'Quick Fox'); await put('#cmp1-ac', '12'); await put('#cmp1-hpBase', '3'); await put('#cmp1-hpPer', '4'); await put('#cmp1-speed', '40 ft.');
+  ok($('#cmp1-level').value === '2', 'a companion starts at the feature’s level');
   await next();
   for (let i = 0; i < 3 && !/Review/.test(heading()); i++) await next();
   ok(/Review/.test(heading()) && /Ranger, from level 2/.test(body()) && /Replaces Primeval Awareness/.test(body()) && /Quicker \(level 5\)/.test(body())
-    && /Dash Burst/.test(body()) && /\+10 Speed/.test(body()) && /from ranger level 5/.test(body()) && /1 skill of the player’s choice from the ranger list at ranger level 2/.test(body()), 'review: ' + body());
+    && /Dash Burst/.test(body()) && /Quick Fox \(a companion on the Combat card\)/.test(body()) && /\+10 Speed/.test(body()) && /from ranger level 5/.test(body()) && /1 skill of the player’s choice from the ranger list at ranger level 2/.test(body()), 'review: ' + body());
   await next(); await tick(150);
   const saved = K.list()[0].classOptions.find((x) => x.name === 'Quick Feet');
-  ok(saved && saved.level === 2 && saved.replaces[0] === 'Primeval Awareness' && saved.features[5][0].name === 'Quicker' && saved.modifiers[0].level === 5 && saved.classSkills && saved.resources[0].prof, 'saved: ' + JSON.stringify(saved));
+  ok(saved && saved.level === 2 && saved.replaces[0] === 'Primeval Awareness' && saved.features[5][0].name === 'Quicker' && saved.modifiers[0].level === 5 && saved.classSkills && saved.resources[0].prof && saved.subclass === 'Hunter' && saved.companions[0].hp.perLevel === 4, 'saved: ' + JSON.stringify(saved));
   // Rename it: a character that turned it on keeps it.
   const r = turnOn(raiseAll(mk('Ranger'), 'Ranger', 3), 'Ranger', 'quick-feet');
   r.choices['opt-ranger--quick-feet-skills'] = ['Stealth'];
   WASD.addCharacter(r); await go('#/content');
   await click('#edit-opts-classOptions-ranger-quick-feet');
   ok($('#entryName').value === 'Quick Feet' && $('#optLevel').value === '2' && $('#replaces').value === 'Primeval Awareness', 'Edit fills the form');
-  await put('#entryName', 'Fast Feet');
+  ok($('#forSubclass').value === 'Hunter', 'Edit keeps the subclass');
+  await put('#entryName', 'Fast Feet'); await put('#forSubclass', ''); // for any subclass again (the test Ranger has none yet)
   for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
   await next(); await tick(150);
   ok(WASD.raw.choices['optional-ranger'].includes('fast-feet') && WASD.raw.choices['opt-ranger--fast-feet-skills'][0] === 'Stealth' && WASD.character.features.some((x) => x.name === 'Fast Feet'), 'the character keeps it on, and its pick: ' + JSON.stringify(WASD.raw.choices));

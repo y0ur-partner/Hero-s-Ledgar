@@ -38,25 +38,46 @@
  *       down, or up for halfUp) or a third (rounded down). Pact slots are its own and come back on a short rest.
  *     subclasses: [{ class: 'Bard', name, blurb,                       the class can be a pack class
  *       features: { 3: [{ name, summary }] },                          by class level
- *       armorProf: ['medium'], weaponProf: ['martial'],
+ *       armorProf: ['medium'], weaponProf: ['martial', 'scimitar'],   categories or weapon ids
+ *       save: { ability: 'wis', level: 3, instead: ['int', 'cha'] },  a saving throw; one of instead (the player chooses) if they have it
  *       critOn: { level: 3, roll: 19 },
  *       columns: [{ label: 'Superiority dice', values: { 3: 4, 7: 5 } }],   its own table, by class level, like a class's
  *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true | prof: 2 (twice it) | column, die, recharge: 'short' | 'long',
- *                     again: { slot: 2 } | { counter: 'Psionic Energy' } }],  again: once spent, used again by spending a spell slot of
- *                     that level or higher (1: any) or one use of another counter
+ *                     again: { slot: 2 } | { counter: 'Psionic Energy' }, shortRegain: 1 }],  again: once spent, used again by spending
+ *                     a spell slot of that level or higher (1: any) or one use of another counter. die: a column, or a fixed 'd6'.
+ *                     shortRegain: with recharge 'long', a short rest gives back this many
+ *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
+ *       spellLists: ['Cleric'],                                        whole class lists to choose from too (a class that casts)
  *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
  *       skills: ['Arcana'], tools: ['Disguise kit'], languages: ['Draconic'],   given at the level the subclass comes
  *       pick: { skills: 2, languages: 2, tools: 1, cantrips: 1 },     chosen at that level, each in a choice group of its own
  *       skillsFrom: ['Arcana', 'History'], skillExpertise: true,       only these skills (none: any); they get expertise too
  *       toolKind: 'artisan',                                           a key of WASD.TOOLS (none: any tool)
  *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
+ *       cantripsFrom: ['Light', 'Sacred Flame'],                       or only these cantrips
+ *       kinds: { title: 'Patron’s element', level: 1, options: [        a kind the player picks (2 to 8), each adding its own
+ *         { name, summary, features: { 1: [...] }, alwaysPrepared: { 1: [...] }, spellList: [...] }] },   features and spells
  *       casting: CASTING,                                              only for a class that doesn't cast (a Fighter who learns spells)
  *       ARTIFICE (as a class's, from the subclass's level) }],
+ *     ATTACK, a row on the Combat card: { name, level, ability: 'dex' | ['str', 'dex'] (the better), spell: true (a spell attack),
+ *       dice: '1d6' | die: 'Martial Arts' or a column of its table, count: 1, type: 'fire', range, noMod: true (no ability
+ *       modifier on the damage), extra: { dice: '1d4', type: 'cold' }, note }
+ *     POWER, switched on and off on the Combat card: { name, level, text, spends: 'a counter's name', armor: 'none' | 'light',
+ *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }] }   counted while it is on
+ *     COMPANION, a creature beside you with its own hit points on the Combat card (two or more: the player picks one):
+ *       { name, level, kind: 'Medium beast', feature: 'the feature that gives it' (replaced with it), ac: 13, acProf: true (+ your
+ *         proficiency bonus), hp: { base: 5, perLevel: 5 (x your level in the class), ability: 'wis' (+ your modifier),
+ *         higher: true (the higher of base and the rest, not both) }, speed: '40 ft.', scores: { str: 14, ... },
+ *         saves: ['dex'], skills: ['Perception'] (+ your proficiency bonus), traits: [{ name, text }] (4 at most),
+ *         attacks: [{ name, hit: 'spell' (your spell attack) | 'str' (its modifier + your proficiency bonus) | 3, hitProf: true
+ *           (a number + your proficiency bonus), dice: '1d8', bonus: 2, damageProf: true, type, range, note }] (2 at most) }
  *     classOptions: [{ class: 'Ranger', name, level: 1, summary,        OPTION: an optional class feature, which a player turns on
  *       replaces: ['Favored Enemy'],                                   features it replaces: hidden, with their picks (WASD.FEATURE_GROUPS),
- *                                                                        counters and extra damage (js/rules.js isReplaced)
+ *                                                                        counters, extra damage and companions (js/rules.js isReplaced)
+ *       subclass: 'Hunter',                                            only for characters with that subclass
+ *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION],
  *       features: { 6: [{ name, summary }] },                          later parts, by class level
  *       columns: [{ label: 'Uses', values: { 2: 1, 6: 2 } }],          its own table, by class level, like a subclass's
  *       resources: [{ name, from, uses | ability | prof | column, recharge, again }],
@@ -68,6 +89,7 @@
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
+ *       prerequisiteRace: ['Elf', 'Half-Elf'],                         one of these races or subraces
  *       prerequisiteAny: true,                                         one of the scores is enough (Int or Wis 13), not all
  *       prerequisiteCasts: true, prerequisiteArmor: 'medium',          can cast a spell; is proficient with that armor
  *       repeatable: true,                                              can be taken more than once
@@ -79,7 +101,7 @@
  *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
- *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from
+ *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from (any class name)
  *       cantripsAttack: true,                                          the picked cantrips must need an attack roll (roll.attack)
  *       mediumArmor: { maxDex: 3, stealth: true },                     in medium armor: Dexterity added to AC up to 3, no Stealth disadvantage
  *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
@@ -111,7 +133,7 @@
  *         cantrips: { count: 2, from: 'Cleric' },          cantrips to pick from that class's list, as spells of the class
  *                                                            that chose the option; with the free rules' lists only (ADDABLE_LISTS),
  *         listPicks: [{ list: 'Maneuvers', count: 1 }],    like this one: choices from an option list
- *         uses: 1 | prof: true (2: twice it), recharge: 'short' | 'long',   a counter (any option)
+ *         uses: 1 | prof: true (2: twice it), recharge: 'short' | 'long', die: 'd6',   a counter (any option), with its die
  *         joins: 'Superiority Dice'                        its uses join that counter when the character has it
  * The free rules' lists that listPicks can name too: Metamagic and Fighting Style (SRD_LISTS).
  * The stats in modifiers are STAT_LABELS in js/rules.js.
@@ -135,7 +157,8 @@
  * An option list in use is a choice group (WASD.CHOICE_GROUPS and CHOICE_ORDER, id list-<slug of its name>).
  * So is a feat's pick of cantrips or 1st-level spells (ids feat-<slug>-cantrips and feat-<slug>-spells): each feat has
  * its own, with its class list and ability. And a subclass's picks (ids sub-<class>--<subclass>-skills, -languages,
- * -tools, -cantrips), placed before Expertise.
+ * -tools, -cantrips, -save, -kind, -companion), placed before Expertise; an optional feature's companion is
+ * opt-<class>--<feature>-companion.
  */
 (function (WASD) {
   'use strict';
@@ -165,6 +188,8 @@
   const ARMOR = ['light', 'medium', 'heavy', 'shield'];
   const WEAPONS = ['simple', 'martial'];
   const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  const ABILITY_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const DIE_SIZES = ['d4', 'd6', 'd8', 'd10', 'd12'];
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const STATS = Object.keys(WASD.rules.STAT_LABELS);
   const ITEM_KINDS = ['weapon', 'armor', 'shield', 'accessory', 'gear'];
@@ -224,6 +249,107 @@
     if (!/^([1-9]\d?)d(4|6|8|10|12|20)$/.test(d)) fail(`${what} should look like 2d6.`);
     return d;
   };
+  /**
+   * Attack rows a subclass or optional class feature adds to the Combat card (ATTACK in the comment at the top).
+   * lo: the first class level; columns: its own table, for a die that grows.
+   */
+  function attacksOf(v, name, lo, columns) {
+    return listOf(v, `${name}: attacks`, 6).map((a) => {
+      if (!isObject(a)) fail(`${name}: an attack can’t be read.`);
+      const n = nameOf(a.name, `${name}: the name of an attack`);
+      const ability = known(Array.isArray(a.ability) ? a.ability : a.ability ? [a.ability] : [], ABILITIES, `${n}: the ability`);
+      if (!ability.length) fail(`${n}: choose the ability it uses.`);
+      let dice;
+      if (a.die !== undefined && a.die !== null && a.die !== '') {
+        // A column of its table (a die that grows), or the Monk's Martial Arts die.
+        const col = (columns || []).find((c) => same(c.label, a.die));
+        if (!col && !same(a.die, 'Martial Arts')) fail(`${n}: the table has no column called “${String(a.die).slice(0, 40)}” for the damage die.`);
+        dice = { die: col ? col.label : 'Martial Arts', count: int(a.count === undefined ? 1 : a.count, 1, 10, `${n}: the number of dice`) };
+      } else dice = { dice: diceOf(a.dice, `${n}: the damage dice`) };
+      const extra = a.extra ? { dice: diceOf(a.extra.dice, `${n}: the extra damage`), type: oneOf(a.extra.type, DAMAGE, `${n}: the extra damage type`) } : null;
+      return filled({
+        name: n, level: int(a.level === undefined ? lo : a.level, lo, 20, `${n}: the level`), ability, spell: !!a.spell, ...dice,
+        type: oneOf(a.type, DAMAGE, `${n}: the damage type`), range: text(a.range, `${n}: the range`, 40, true),
+        noMod: !!a.noMod, extra, note: text(a.note, `${n}: the note`, 200, true),
+      });
+    });
+  }
+  /**
+   * Powers a player switches on (POWER in the comment at the top), like a song of blades: from a level, spending a use
+   * of a counter; while on, and while the armor it needs is worn, its bonuses count. A bonus can be an ability modifier
+   * (at least 1). Not to ability scores.
+   */
+  function powersOf(v, name, lo) {
+    return listOf(v, `${name}: powers`, 4).map((p) => {
+      if (!isObject(p)) fail(`${name}: a power can’t be read.`);
+      const n = nameOf(p.name, `${name}: the name of a power`);
+      const modifiers = listOf(p.modifiers, `${n}: bonuses`, 6).map((m) => {
+        if (!isObject(m)) fail(`${n}: a bonus can’t be read.`);
+        const stat = oneOf(m.stat, STATS.filter((k) => !ABILITIES.includes(k)), `${n}: a bonus`);
+        if ((m.ability === undefined) === (m.value === undefined)) fail(`${n}: give a bonus a number or an ability, not both.`);
+        return m.ability !== undefined ? { stat, ability: oneOf(m.ability, ABILITIES, `${n}: the ability for a bonus`) } : { stat, value: int(m.value, -10, 30, `${n}: a bonus`) };
+      });
+      return filled({
+        name: n, level: int(p.level === undefined ? lo : p.level, lo, 20, `${n}: the level`), text: text(p.text, `${n}: what it does`, MAX.line),
+        spends: p.spends ? nameOf(p.spends, `${n}: the counter it spends`) : '',
+        armor: p.armor ? oneOf(p.armor, ['none', 'light'], `${n}: the armor it allows`) : '', noShield: !!p.noShield, modifiers,
+      });
+    });
+  }
+  /**
+   * Creatures that fight beside you (COMPANION in the comment at the top), like a beast or a construct: a small stat
+   * block whose numbers can grow with you (your proficiency bonus, your class level, an ability modifier of yours,
+   * your spell attack). Two or more: the player picks one.
+   */
+  function companionsOf(v, name, lo) {
+    const list = listOf(v, `${name}: companions`, 6).map((c) => {
+      if (!isObject(c)) fail(`${name}: a companion can’t be read.`);
+      const n = nameOf(c.name, `${name}: the name of a companion`);
+      const scores = {};
+      if (c.scores !== undefined && c.scores !== null) {
+        if (!isObject(c.scores)) fail(`${n}: the ability scores can’t be read.`);
+        Object.keys(c.scores).forEach((k) => { if (!ABILITIES.includes(k)) fail(`${n}: “${String(k).slice(0, 20)}” isn’t an ability (str, dex, con, int, wis or cha).`); scores[k] = int(c.scores[k], 1, 30, `${n}: its ${ABILITY_NAMES[k]}`); });
+      }
+      const traits = listOf(c.traits, `${n}: traits`, 4).map((t) => {
+        if (!isObject(t)) fail(`${n}: a trait can’t be read.`);
+        const tn = nameOf(t.name, `${n}: the name of a trait`);
+        return { name: tn, text: text(t.text, `${n}: ${tn}`, MAX.line * 4) };
+      });
+      const attacks = listOf(c.attacks, `${n}: attacks`, 2).map((a) => {
+        if (!isObject(a)) fail(`${n}: an attack can’t be read.`);
+        const an = nameOf(a.name, `${n}: the name of an attack`);
+        // To hit: your spell attack, its ability modifier plus your proficiency bonus, or a number (plus your bonus if hitProf).
+        let hit;
+        if (a.hit === 'spell' || ABILITIES.includes(a.hit)) hit = a.hit;
+        else if (typeof a.hit === 'number') hit = int(a.hit, -5, 20, `${an}: to hit`);
+        else fail(`${an}: to hit is 'spell', one of its abilities (like 'str') or a number.`);
+        if (ABILITIES.includes(hit) && !(hit in scores)) fail(`${an}: to hit uses its ${ABILITY_NAMES[hit]}, so give it that score.`);
+        return filled({
+          name: an, hit, hitProf: typeof hit === 'number' && !!a.hitProf, dice: diceOf(a.dice, `${an}: the damage dice`),
+          bonus: a.bonus === undefined ? 0 : int(a.bonus, -5, 20, `${an}: the damage bonus`), damageProf: !!a.damageProf,
+          type: oneOf(a.type, DAMAGE, `${an}: the damage type`), range: text(a.range, `${an}: the range`, 40, true), note: text(a.note, `${an}: the note`, 200, true),
+        });
+      });
+      const hp = isObject(c.hp) ? c.hp : { base: c.hp };
+      return filled({
+        name: n, level: int(c.level === undefined ? lo : c.level, lo, 20, `${n}: the level`), kind: text(c.kind, `${n}: its size and type`, 60, true),
+        // The feature that gives it: an optional feature that replaces that feature takes the companion away too.
+        feature: c.feature ? nameOf(c.feature, `${n}: the feature that gives it`) : '',
+        ac: int(c.ac, 1, 30, `${n}: its Armor Class`), acProf: !!c.acProf,
+        hp: filled({
+          base: int(hp.base === undefined ? 0 : hp.base, 0, 999, `${n}: its hit points`), perLevel: int(hp.perLevel === undefined ? 0 : hp.perLevel, 0, 20, `${n}: hit points for each class level`),
+          ability: hp.ability ? oneOf(hp.ability, ABILITIES, `${n}: the ability for its hit points`) : '', higher: !!hp.higher,
+        }),
+        speed: text(c.speed, `${n}: its speed`, 80), scores,
+        saves: known(c.saves, ABILITIES, `${n}: its saving throws`), skills: known(c.skills, SKILLS, `${n}: its skills`),
+        traits, attacks,
+      });
+    });
+    list.forEach((c) => { if (!c.hp.base && !c.hp.perLevel) fail(`${c.name}: give it hit points.`); });
+    const twice = list.find((c, i) => list.findIndex((x) => same(x.name, c.name)) !== i);
+    if (twice) fail(`${name}: two companions are called ${twice.name}.`);
+    return list;
+  }
   /** { 3: value } with class levels (or, for a race, character levels) as keys. */
   function byLevel(v, lo, what, each, unit) {
     const out = {};
@@ -284,7 +410,9 @@
         const col = columns.find((c) => same(c.label, r.die));
         if (!col) fail(`${n}: the table has no column called “${String(r.die).slice(0, 40)}” to show the die from.`);
         count.die = col.label;
-      }
+      } else if (!columns && r.die) count.die = oneOf(r.die, DIE_SIZES, `${n}: the die`); // a fixed die (a feat's superiority die is a d6)
+      // shortRegain: this many uses come back on a short rest (all of them on a long rest), like Sorcerous Restoration.
+      if (r.shortRegain) count.shortRegain = int(r.shortRegain, 1, 20, `${n}: the uses a short rest gives back`);
       return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`), ...againOf(r, n) };
     });
     if (list.some((r, i) => list.findIndex((x) => same(x.name, r.name)) !== i)) fail(`${name}: two limited uses have the same name.`);
@@ -404,15 +532,52 @@
       }),
     };
     const armor = known(s.armorProf, ARMOR, `${name}: armor`);
-    const weapons = known(s.weaponProf, WEAPONS, `${name}: weapons`);
+    const weapons = known(s.weaponProf, [...WEAPONS, ...WASD.WEAPONS.map((w) => w.id)], `${name}: weapons`); // categories or weapon ids
     if (armor.length) out.armorProf = armor;
     if (weapons.length) out.weaponProf = weapons;
+    // A saving throw it gives from a level; with `instead`, a character that already has it chooses one of those.
+    if (s.save !== undefined && s.save !== null) {
+      if (!isObject(s.save)) fail(`${name}: the saving throw can’t be read.`);
+      const ability = oneOf(s.save.ability, ABILITIES, `${name}: the saving throw`);
+      const instead = known(s.save.instead, ABILITIES, `${name}: a saving throw to choose instead`).filter((k) => k !== ability);
+      out.save = { ability, level: int(s.save.level === undefined ? from : s.save.level, from, 20, `${name}: the level for the saving throw`), ...(instead.length ? { instead } : {}) };
+    }
     if (s.critOn) out.critOn = { level: int(s.critOn.level, from, 20, `${name}: the critical hit level`), roll: int(s.critOn.roll, 18, 19, `${name}: the critical hit roll`) };
     Object.assign(out, artificeOf(s, name, from));
     const columns = columnsOf(s.columns, name, 'subclass table');
     if (columns.length) out.columns = columns;
     const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from, from, 20, `${n}: the level`) }), columns);
     if (resources.length) out.resources = resources;
+    const attacks = attacksOf(s.attacks, name, from, columns);
+    if (attacks.length) out.attacks = attacks;
+    const powers = powersOf(s.powers, name, from);
+    if (powers.length) out.powers = powers;
+    const companions = companionsOf(s.companions, name, from);
+    if (companions.length) out.companions = companions;
+    // A kind the player picks (a patron's element, a storm's place): each brings its own features and spells.
+    if (s.kinds !== undefined && s.kinds !== null) {
+      if (!isObject(s.kinds)) fail(`${name}: the kinds can’t be read.`);
+      const title = nameOf(s.kinds.title, `${name}: what the kinds are called`);
+      const kLevel = int(s.kinds.level === undefined ? from : s.kinds.level, from, 20, `${name}: the level the kind is chosen at`);
+      const options = listOf(s.kinds.options, `${name}: the kinds`, 8).map((k) => {
+        if (!isObject(k)) fail(`${name}: a kind can’t be read.`);
+        const kn = nameOf(k.name, `${name}: the name of a kind`);
+        return filled({
+          name: kn, summary: text(k.summary, `${kn}: what it is`, MAX.line, true),
+          features: byLevel(k.features, kLevel, `${kn}: features`, (x, where) => {
+            if (!isObject(x)) fail(`${where}: a feature can’t be read.`);
+            const fn = nameOf(x.name, `${where}: a feature name`);
+            return { name: fn, summary: text(x.summary, `${kn}: the text of ${fn}`, MAX.text) };
+          }),
+          alwaysPrepared: byLevel(k.alwaysPrepared, kLevel, `${kn}: always prepared spells`, (x, where) => nameOf(x, `${where}: a spell name`)),
+          spellList: namesOf(k.spellList, `${kn}: a spell`, 40),
+        });
+      });
+      if (options.length < 2) fail(`${name}: add at least two kinds to choose from.`);
+      if (options.some((k, i) => options.findIndex((x) => same(x.name, k.name)) !== i)) fail(`${name}: two kinds have the same name.`);
+      if (options.some((k) => k.alwaysPrepared || k.spellList) && cls && !cls.casting && !s.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the kinds’ spells.`);
+      out.kinds = { title, level: kLevel, options };
+    }
     // Spellcasting of its own, for a class that doesn't cast (a pack class is checked when packs are read: rebuild).
     if (s.casting) {
       if (cls && cls.casting) fail(`${name}: ${className}s already cast spells. Leave out the spellcasting, and add spells to the class’s list instead.`);
@@ -420,9 +585,12 @@
     }
     const always = byLevel(s.alwaysPrepared, from, `${name}: always prepared spells`, (x, where) => nameOf(x, `${where}: a spell name`));
     const extra = listOf(s.spellList, `${name}: extra spells`, 100).map((x) => nameOf(x, `${name}: a spell name`));
-    if ((Object.keys(always).length || extra.length) && cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spell lists, or give the subclass spellcasting.`);
+    // Whole class spell lists added to the class's (any class name: a pack class's list works once its pack is on).
+    const classLists = namesOf(s.spellLists, `${name}: a class spell list`, 6).filter((n) => !same(n, className));
+    if ((Object.keys(always).length || extra.length || classLists.length) && cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spell lists, or give the subclass spellcasting.`);
     if (Object.keys(always).length) out.alwaysPrepared = always;
     if (extra.length) out.spellList = extra;
+    if (classLists.length) out.spellLists = classLists;
     const lists = listPicksOf(s.listPicks, name, from);
     if (lists.length) out.listPicks = lists;
     // Skills, tools and languages it gives, and those the player picks, at the level the subclass comes.
@@ -445,6 +613,10 @@
       if (cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the cantrips, or give the subclass spellcasting.`);
       // Any class name: a pack class's list works once its pack is on.
       if (s.cantripClass) out.cantripClass = nameOf(s.cantripClass, `${name}: the class list for cantrips`);
+      // Or only these cantrips (from any list).
+      const only = namesOf(s.cantripsFrom, `${name}: a cantrip to choose from`, 20);
+      if (only.length && only.length < pick.cantrips) fail(`${name}: there are only ${only.length} cantrips to choose ${pick.cantrips} from.`);
+      if (only.length) out.cantripsFrom = only;
     }
     return out;
   }
@@ -462,6 +634,8 @@
     const out = { class: className, name, level, summary: text(s.summary, `${name}: what it does`, MAX.text) };
     const replaces = namesOf(s.replaces, `${name}: a feature it replaces`, 5);
     if (replaces.length) out.replaces = replaces;
+    // Only for characters with this subclass (an option for a subclass's feature).
+    if (s.subclass) out.subclass = nameOf(s.subclass, `${name}: the subclass`);
     const features = byLevel(s.features, level, `${name}: later parts`, (x, where) => {
       if (!isObject(x)) fail(`${where}: a part can’t be read.`);
       const n = nameOf(x.name, `${where}: the name of a part`);
@@ -473,6 +647,12 @@
     if (columns.length) out.columns = columns;
     const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from === undefined ? level : r.from, level, 20, `${n}: the level`) }), columns);
     if (resources.length) out.resources = resources;
+    const attacks = attacksOf(s.attacks, name, level, columns);
+    if (attacks.length) out.attacks = attacks;
+    const powers = powersOf(s.powers, name, level);
+    if (powers.length) out.powers = powers;
+    const companions = companionsOf(s.companions, name, level);
+    if (companions.length) out.companions = companions;
     const extra = namesOf(s.spellList, `${name}: a spell for the class’s list`, 100);
     const spellsAt = byLevel(s.spellsAt, level, `${name}: spells it gives`, (x, where) => nameOf(x, `${where}: a spell name`));
     if ((extra.length || Object.keys(spellsAt).length) && cls && !cls.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spells.`);
@@ -660,6 +840,7 @@
     return filled({
       name, summary: text(s.summary, `${name}: the text`, MAX.text), prerequisite: needs, prerequisiteAny: !!s.prerequisiteAny && Object.keys(needs).length > 1,
       prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
+      prerequisiteRace: namesOf(s.prerequisiteRace, `${name}: a race it needs`, 6),             // a race or subrace name, any one
       prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
       raise, modifiers: modifiersOf(s.modifiers, name), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
@@ -670,7 +851,8 @@
       unarmedDie: s.unarmedDie ? oneOf(s.unarmedDie, ['d4', 'd6', 'd8', 'd10'], `${name}: the unarmed strike die`) : '',
       powerAttack: s.powerAttack ? powerAttackOf(s.powerAttack, name) : null,
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
-      spellClass: (pick.cantrips || pick.spells) && s.spellClass ? oneOf(s.spellClass, Object.keys(WASD.classData), `${name}: the class list for the spells`) : '',
+      // Any class name: a pack class's list works once its pack is on (the Content packs page says when it isn't).
+      spellClass: (pick.cantrips || pick.spells) && s.spellClass ? nameOf(s.spellClass, `${name}: the class list for the spells`) : '',
       cantripsAttack: !!pick.cantrips && !!s.cantripsAttack,
       listPicks: listPicksOf(s.listPicks, name, null),
     });
@@ -839,7 +1021,8 @@
         else out.prof = o.prof === 2 ? 2 : oneOf(o.prof, [true], `${n}: the uses (true: the proficiency bonus, 2: twice it)`);
         out.recharge = oneOf(o.recharge, ['short', 'long'], `${n}: when the uses come back`);
         if (o.joins) out.joins = nameOf(o.joins, `${n}: the counter its uses join`);
-      } else if (o.joins) fail(`${n}: a counter to join needs uses.`);
+        if (o.die) out.die = oneOf(o.die, DIE_SIZES, `${n}: the die`);
+      } else if (o.joins || o.die) fail(`${n}: a ${o.joins ? 'counter to join' : 'die'} needs uses.`);
       return out;
     });
     if (!options.length) fail(`${name}: add at least one option.`);
@@ -950,7 +1133,7 @@
       ...(o.needsAny ? { needsAny: o.needsAny.slice() } : {}),
       // A spell that isn't in use gives nothing. 'free': once per long rest without a slot (like a feat's spells).
       ...(o.spell && names([o.spell]).length ? { spell: names([o.spell])[0], atWill: o.cast === 'atWill', once: o.cast === 'once', innate: o.cast === 'free' } : {}),
-      ...(o.uses || o.prof ? { ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { joins: o.joins } : {}) } : {}),
+      ...(o.uses || o.prof ? { ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { joins: o.joins } : {}), ...(o.die ? { die: o.die } : {}) } : {}),
     });
     const listFrom = new Map(); // list slug -> where its name is taken
     const adding = []; // lists that add to another: after every list of its own is in
@@ -1153,12 +1336,25 @@
         const kind = s.toolKind && WASD.TOOLS[s.toolKind] ? s.toolKind : '';
         mine.tools = { name: `${kind ? TOOL_WORDS[kind] || 'Tools' : 'Tools'} (${s.name})`, type: 'tool', pool: () => (kind ? WASD.TOOLS[kind] : Object.values(WASD.TOOLS).flat()), summary: `Tools of your choice, from ${s.name}.` };
       }
-      if (pick.cantrips) mine.cantrips = { name: `Cantrips (${s.name})`, type: 'spell', className: s.cantripClass || s.class, maxLevel: 0, source: s.name };
+      if (pick.cantrips) mine.cantrips = { name: `Cantrips (${s.name})`, type: 'spell', maxLevel: 0, source: s.name, ...(s.cantripsFrom ? { only: names(s.cantripsFrom) } : { className: s.cantripClass || s.class }) };
+      // The saving throw to choose instead, only for a character that already has the subclass's (js/rules.js reads it).
+      const saveInstead = s.save && (s.save.instead || []).length ? s.save : null;
+      if (saveInstead) {
+        mine.save = { name: `Saving throw (${s.name})`, type: 'option', whenProficient: saveInstead.ability, options: saveInstead.instead.map((k) => ({ id: k, name: ABILITY_NAMES[k], summary: '' })),
+          summary: `You already have ${ABILITY_NAMES[saveInstead.ability]} saving throws, so ${s.name} gives you one of these instead.` };
+      }
+      // The kind to pick (js/rules.js reads it and adds that kind's features and spells).
+      if (s.kinds) {
+        mine.kind = { name: `${s.kinds.title} (${s.name})`, type: 'option', options: s.kinds.options.map((k) => ({ id: slug(k.name), name: k.name, summary: k.summary || '' })),
+          summary: `Choose one. Its features and spells are added to ${s.name}.` };
+      }
+      // The companion to pick, when it has two or more (js/rules.js reads it).
+      if ((s.companions || []).length > 1) mine.companion = companionGroup(s.name, s.companions);
       Object.keys(mine).forEach((k) => { subGroups[`${key}-${k}`] = { ...mine[k], pack: p.name }; });
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
         alwaysPrepared: always, spellList: names(s.spellList),
-        choices: [...Object.keys(mine).map((k) => ({ group: `${key}-${k}`, level: srd.level, count: pick[k] })), ...listChoices(s)],
+        choices: [...Object.keys(mine).map((k) => ({ group: `${key}-${k}`, level: k === 'save' ? s.save.level || srd.level : k === 'kind' ? s.kinds.level || srd.level : k === 'companion' ? companionLevel(s.companions, srd.level) : srd.level, count: ['save', 'kind', 'companion'].includes(k) ? 1 : pick[k] })), ...listChoices(s)],
         // Its own spellcasting counts only for a class that doesn't cast (WASD.castingOf).
         casting: cd.casting ? null : castingData(s.casting),
         track: subTrack,
@@ -1189,6 +1385,10 @@
         };
         Object.keys(s.pick[k]).forEach((l) => choices.push({ group: id, level: Number(l), count: s.pick[k][l] }));
       });
+      if ((s.companions || []).length > 1) {
+        optGroups[`${key}-companion`] = { ...companionGroup(s.name, s.companions), pack: p.name };
+        choices.push({ group: `${key}-companion`, level: companionLevel(s.companions, s.level), count: 1 });
+      }
       const track = Object.fromEntries((s.columns || []).map((c) => [c.label, tableOf(c.values)]));
       list.push({
         ...s, pack: p.name, id: slug(s.name), replaces: s.replaces || [], features: s.features || {}, track,
@@ -1199,7 +1399,7 @@
       const g = `optional-${slug(s.class)}`;
       optIn[g] = optIn[g] || { name: `Optional class features (${s.class})`, type: 'option', optional: true, cls: s.class, options: [],
         summary: 'From your content packs. Turn on the ones your DM allows; you can turn them off again. One that replaces a feature hides it.' };
-      optIn[g].options.push({ id: slug(s.name), name: s.name, summary: s.summary, ...(s.level > 1 ? { level: s.level } : {}), pack: p.name });
+      optIn[g].options.push({ id: slug(s.name), name: s.name, summary: s.summary, ...(s.level > 1 ? { level: s.level } : {}), ...(s.subclass ? { subclass: s.subclass } : {}), pack: p.name });
     }));
     // Each class's own grants get one pick per feature, at its level (a copy: the SRD data never changes).
     Object.keys(optIn).forEach((g) => {
@@ -1217,6 +1417,11 @@
     // The groups to turn features on come first: what they turn on is read from the save (WASD.classOptionsOf).
     WASD.CHOICE_ORDER = [...Object.keys(optIn), ...WASD.CHOICE_ORDER];
   }
+  /** The choice of one companion of several (js/rules.js shows the chosen one). */
+  const companionGroup = (from, list) => ({ name: `Companion (${from})`, type: 'option', options: list.map((c) => ({ id: slug(c.name), name: c.name, summary: c.kind || '' })),
+    summary: `Choose the creature that fights beside you, from ${from}.` });
+  /** A choice of companion comes with the first one. */
+  const companionLevel = (list, lo) => Math.max(lo || 1, Math.min(...list.map((c) => c.level || lo || 1)));
   /** A Pact Boon an option needs: chain, blade or tome, or the slug of a Pact Boon's name ("Pact of the Chain" is chain). */
   const pactId = (v) => (PACTS.includes(v) ? v : (SRD_GROUPS.pactBoon.options.find((x) => same(x.name, v)) || { id: slug(v) }).id);
   /** The choice group ids of an optional class feature's picks start with this. */

@@ -5,6 +5,18 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Companions, attacks and more for your own subclasses',
+    items: [
+      'A subclass or optional class feature in your content pack can give a companion: a creature that fights beside you. The Combat card shows its Armor Class, hit points, speed, ability scores, traits and attacks, with its own Damage and Heal buttons and Roll to hit and Roll damage buttons. Its numbers grow as you level up, and a long rest brings it back to full.',
+      'If there are several companions to choose from, you choose one on the Features card or in Level Up. An optional class feature can be only for one subclass, and can replace a subclass feature and its companion.',
+      'A subclass can also give a saving throw (or a choice of another if you already have it), weapons by name, whole spell lists of other classes, cantrips from a short list, and a choice of kinds (such as an element), each with its own features and spells.',
+      'Subclasses and optional features can add attacks to the Combat card, and powers you switch on and off there. While a power is on, its bonuses (such as to Armor Class or speed) are added for you, and armor that stops it is named.',
+      'A counter can show its die (such as d6) and give back some uses after a short rest. When counters join (such as Superiority Dice from two places), the Combat card says when their dice differ.',
+      'A feat can need a race, such as Elf or Half-Elf, and its spells can come from a class in your content pack.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Options that teach more',
     items: [
       'An option your content pack adds to Fighting Style, Eldritch Invocations, Metamagic or Pact Boons can teach cantrips from a class’s spell list. They count as spells of the class that chose the option, with its spellcasting ability.',

@@ -188,6 +188,97 @@
   WASD.actions['hp-plus'] = () => changeHp('heal', '1');
   WASD.inputs['hp-amount'] = (el) => { ui.amount = el.value; };
 
+  // ---------- Companions (from a pack): their own hit points, damage and healing ----------
+  // ui.comp[id]: { amount, error } for each companion's form. The damage taken is saved: raw.combat.companions[id].lost.
+  ui.comp = {};
+  const compUi = (id) => (ui.comp[id] = ui.comp[id] || { amount: '1', error: '' });
+  const companionOf = (id) => (WASD.character.companions || []).find((m) => m.id === id);
+  function changeCompanion(kind, id) {
+    const m = companionOf(id);
+    if (!m) return;
+    const u = compUi(id);
+    const el = document.getElementById(`comp-amount-${id}`);
+    if (el) u.amount = el.value;
+    const n = whole(u.amount);
+    if (n === null || n < 1 || n > 999) {
+      u.error = 'Enter a whole number from 1 to 999.';
+      WASD.refresh();
+      const input = document.getElementById(`comp-amount-${id}`);
+      if (input) input.focus();
+      WASD.announce(`${m.name}: ${u.error}`);
+      return;
+    }
+    u.error = '';
+    const { current, max } = m.hp;
+    if (kind === 'heal' && current >= max) { WASD.refresh(); WASD.announce(`${m.name} is already at full HP, ${max} of ${max}.`); return; }
+    const now = kind === 'damage' ? Math.max(0, current - n) : Math.min(max, current + n);
+    WASD.updateCharacter((raw) => {
+      const all = raw.combat.companions = raw.combat.companions || {};
+      if (now === max) delete all[id]; else all[id] = { lost: max - now };
+    });
+    WASD.announce(kind === 'damage'
+      ? `${m.name} takes ${n} damage: ${now} of ${max} HP.${now === 0 ? ` ${m.name} drops to 0 hit points.` : ''}`
+      : `${m.name} heals ${now - current}: ${now} of ${max} HP.`);
+  }
+  WASD.actions['comp-damage'] = (el) => changeCompanion('damage', el.dataset.comp);
+  WASD.actions['comp-heal'] = (el) => changeCompanion('heal', el.dataset.comp);
+  WASD.inputs['comp-amount'] = (el) => { compUi(el.dataset.comp).amount = el.value; };
+
+  /** Each companion: a small stat block with its own hit points, and its attacks rolled like yours. */
+  function companionsHTML(ch, h) {
+    const list = ch.companions || [];
+    if (!list.length) return '';
+    const { esc, signed } = WASD;
+    const h2 = h === 'h2' ? 'h3' : 'h4';
+    const words = { str: 'Str', dex: 'Dex', con: 'Con', int: 'Int', wis: 'Wis', cha: 'Cha' };
+    const one = (m) => {
+      const u = compUi(m.id);
+      const attacks = m.attacks.map((a) => `
+          <li class="attack">
+            <div class="attack__info">
+              <strong>${esc(a.name)}</strong>${a.range || a.note ? ` <span class="muted">(${esc([a.range, a.note].filter(Boolean).join(' · '))})</span>` : ''}
+              <div class="attack__stats">${a.toHit === null ? '' : `<span class="attack__stat">To hit <strong>${signed(a.toHit)}</strong></span>`}
+                <span class="attack__stat">Damage <strong>${esc(WASD.rules.formatDamage(a.damage))}</strong></span></div>
+            </div>
+            <div class="attack__buttons">${a.toHit === null ? '' : `
+              <button type="button" class="btn btn--small" id="roll-hit-${a.id}" data-action="roll-hit" data-attack="${a.id}" aria-label="Roll to hit with ${esc(a.name)}">Roll to hit</button>`}
+              <button type="button" class="btn btn--small" id="roll-dmg-${a.id}" data-action="roll-damage" data-attack="${a.id}" aria-label="Roll damage for ${esc(a.name)}">Roll damage</button>
+            </div>
+          </li>`).join('');
+      const line = (label, items) => (items.length ? `<p class="companion__line"><strong>${label}:</strong> ${esc(items.join(', '))}</p>` : '');
+      const down = m.hp.current === 0;
+      return `
+        <section class="companion" aria-labelledby="comp-name-${m.id}">
+          <${h2} id="comp-name-${m.id}">${esc(m.name)}</${h2}>
+          <p class="muted">${esc([m.kind, m.source].filter(Boolean).join(' · '))}</p>
+          <dl class="stat-list stat-list--three">
+            <div class="stat"><dt>Armor Class</dt><dd>${m.ac}</dd></div>
+            <div class="stat"><dt>Hit Points</dt><dd>${m.hp.current}<span aria-hidden="true"> / </span><span class="visually-hidden"> of </span>${m.hp.max}</dd></div>
+            <div class="stat"><dt>Speed</dt><dd class="companion__speed">${esc(m.speed || '—')}</dd></div>
+          </dl>
+          ${down ? `<p class="hp-state hp-state--down">${WASD.icon('warning')}<span><strong>0 hit points.</strong> ${esc(m.name)} is down.</span></p>` : ''}
+          <div class="hp-form">
+            <label for="comp-amount-${m.id}">Amount<span class="visually-hidden"> for ${esc(m.name)}</span></label>
+            <input id="comp-amount-${m.id}" class="input" type="number" inputmode="numeric" min="1" max="999" step="1" value="${esc(u.amount)}"
+                   data-input="comp-amount" data-comp="${m.id}"${u.error ? ` aria-invalid="true" aria-describedby="comp-error-${m.id}"` : ''}>
+            <div class="hp-form__buttons">
+              <button type="button" class="btn" id="comp-damage-${m.id}" data-action="comp-damage" data-comp="${m.id}" aria-label="Damage ${esc(m.name)}">Damage</button>
+              <button type="button" class="btn" id="comp-heal-${m.id}" data-action="comp-heal" data-comp="${m.id}" aria-label="Heal ${esc(m.name)}">Heal</button>
+            </div>
+          </div>
+          ${u.error ? `<p class="field-error" id="comp-error-${m.id}">${WASD.icon('warning')} ${esc(u.error)}</p>` : ''}
+          ${line('Abilities', m.scores.map((x) => `${words[x.key]} ${x.score} (${signed(x.mod)})`))}
+          ${line('Saving throws', m.saves.map((x) => `${words[x.key]} ${signed(x.mod)}`))}
+          ${line('Skills', m.skills.map((x) => `${x.name} ${signed(x.mod)}`))}
+          ${attacks ? `<ul class="attack-list" aria-label="Attacks of ${esc(m.name)}">${attacks}</ul>` : ''}
+          ${m.traits.length ? `<ul class="plain-list companion__traits">${m.traits.map((t) => `<li><strong>${esc(t.name)}.</strong> ${esc(t.text)}</li>`).join('')}</ul>` : ''}
+        </section>`;
+    };
+    return `<${h}>${list.length === 1 ? 'Companion' : 'Companions'}</${h}>
+      <p class="hint">Its hit points are kept for you; a long rest brings it back to full. Its attack rolls use the roll mode above, not your conditions.</p>
+      ${list.map(one).join('')}`;
+  }
+
   WASD.inputs['temp-hp'] = (el) => { ui.temp = el.value; };
   WASD.actions['temp-set'] = () => {
     const el = document.getElementById('temp-hp');
@@ -444,7 +535,7 @@
     const ok = await WASD.confirm({
       opener: el,
       title: 'Take a long rest?',
-      message: `At least 8 hours of rest. ${name} regains all hit points and up to ${regain} spent ${regain === 1 ? 'hit die' : 'hit dice'}, ${((ch.spellcasting || {}).slots || []).length ? 'all spell slots come back, ' : ''}temporary HP and death saves are cleared, and exhaustion drops by 1 (with food and drink). HP undo history is cleared.`,
+      message: `At least 8 hours of rest. ${name} regains all hit points and up to ${regain} spent ${regain === 1 ? 'hit die' : 'hit dice'}, ${((ch.spellcasting || {}).slots || []).length ? 'all spell slots come back, ' : ''}temporary HP and death saves are cleared, ${(ch.companions || []).length ? 'companions are back to full HP, ' : ''}and exhaustion drops by 1 (with food and drink). HP undo history is cleared.`,
       confirmLabel: 'Long rest',
     });
     if (!ok) return;
@@ -465,6 +556,7 @@
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
       delete c.initiativeRoll;
       refillResources(raw, 'long');
+      delete c.companions; // companions are back to full hit points
       if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; delete s.extra; });
       if (raw.spellcasting && raw.spellcasting.pact) raw.spellcasting.pact.used = 0;
     });
@@ -520,7 +612,7 @@
   // ---------- Attack rolls: to-hit and damage are SEPARATE rolls ----------
 
   function findAttack(id) {
-    return WASD.character.combat.attacks.find((a) => a.id === id);
+    return WASD.character.combat.attacks.find((a) => a.id === id) || (WASD.character.companions || []).flatMap((m) => m.attacks).find((a) => a.id === id);
   }
 
   WASD.actions['roll-hit'] = (el) => {
@@ -532,13 +624,13 @@
       WASD.announce(`No ${ammo.name} left: ${a.name} needs ammunition to attack. Add more with Add one on the Equipment card, or choose other ammunition.`);
       return;
     }
-    const dr = WASD.d20(a.effects, a.disadvantage); // Advantage / Disadvantage, conditions, load
+    const dr = WASD.d20(a.effects, a.disadvantage, a.companion ? { noLuck: true } : null); // Advantage / Disadvantage, conditions, load (not a companion's)
     const r = dr.roll;
     const total = r + a.toHit;
     let note = '';
     // Each roll to hit sets the Critical hit toggle: on for a natural 20 (or 19 with the
     // Champion's Improved Critical), off otherwise.
-    const critOn = WASD.character.combat.critOn || 20;
+    const critOn = (!a.companion && WASD.character.combat.critOn) || 20;
     ui.crit = r >= critOn;
     if (r === 20) note = 'Natural 20: critical hit. Critical hit is now on, so Roll damage rolls the damage dice twice.';
     else if (r >= critOn) note = `Natural ${r}: critical hit (your weapon attacks score a critical hit on ${critOn} or higher). Critical hit is now on, so Roll damage rolls the damage dice twice.`;
@@ -922,6 +1014,7 @@
         <ul class="attack-list">${attacks || '<li>No weapons equipped. Equip a weapon on the Equipment card.</li>'}</ul>
         ${lastRoll}
         ${powersHtml}
+        ${companionsHTML(ch, h)}
         </div>
         <div class="combat-conditions">${conditions}</div>
         </div>

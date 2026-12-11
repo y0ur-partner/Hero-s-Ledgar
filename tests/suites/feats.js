@@ -238,7 +238,7 @@ const RULES_PACK = {
 };
 async function featRules() {
   // Checking files.
-  ok(/class list for the spells/.test(feat({ pick: { cantrips: 1 }, spellAbility: 'int', spellClass: 'Juggler' })) && !K.check(fileOf({ feats: [{ ...FEAT, spellClass: 'Wizard' }] })).pack.feats[0].spellClass, 'a spell list has to be a class, and is only kept with picks');
+  ok(!feat({ pick: { cantrips: 1 }, spellAbility: 'int', spellClass: 'Juggler' }) && !K.check(fileOf({ feats: [{ ...FEAT, spellClass: 'Wizard' }] })).pack.feats[0].spellClass, 'a spell list can name a pack class (the Content page warns if none is on), and is only kept with picks');
   ok(/armor it needs/.test(feat({ prerequisiteArmor: 'shield' })) && !K.check(fileOf({ feats: [{ ...FEAT, prerequisite: { str: 13 }, prerequisiteAny: true }] })).pack.feats[0].prerequisiteAny, 'armor is light, medium or heavy, and “one of” needs two scores');
   setPacks([RULES_PACK]); await tick(100);
   ok(WASD.featData('Either Test').prerequisiteText === 'Intelligence or Wisdom 13 or higher; The ability to cast at least one spell; Proficiency with light armor; A test badge', 'the prerequisites in words: ' + WASD.featData('Either Test').prerequisiteText);

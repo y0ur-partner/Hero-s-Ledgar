@@ -17,22 +17,27 @@
   const { open, pair } = F.entryForm;
   const { val, names, input, area, select, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, onSelect,
     USES, usesValue, usesError, againValue, againFrom, againField, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText,
-    parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
+    parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText } = WASD.formParts;
 
   const PICKS = [['skills', 'Skills'], ['expertise', 'Expertise (double proficiency in a skill)'], ['languages', 'Languages'], ['tools', 'Tools']];
   const PICK_WORDS = { skills: ['skill', 'skills'], expertise: ['skill with expertise', 'skills with expertise'], languages: ['language', 'languages'], tools: ['tool', 'tools'] };
   const classInfo = (cls) => (Object.prototype.hasOwnProperty.call(WASD.classData, cls) ? WASD.classData[cls] : {});
   const casts = (f) => !!classInfo(f.className).casting || !classInfo(f.className).hitDie; // unknown (a pack that is off): let it be checked when on
   const lo = (f) => Number(f.optLevel) || 1;
+  /** The class's subclasses (the free rules' and packs'), and the saved one even if its pack is off. */
+  const subclassNames = (f) => [...new Set([...(WASD.subclassesFor ? WASD.subclassesFor(f.className) : []).map((x) => x.name), ...(f.forSubclass ? [f.forSubclass] : [])])].map((n) => [n, n]);
 
   function optionFields(s) {
-    const f = { className: s.class, entryName: s.name, optLevel: String(s.level), optText: s.summary, replaces: (s.replaces || []).join(', '),
+    const f = { className: s.class, entryName: s.name, optLevel: String(s.level), optText: s.summary, replaces: (s.replaces || []).join(', '), forSubclass: s.subclass || '',
       spellList: (s.spellList || []).join(', '), skillsFrom: s.classSkills ? 'class' : (s.skillsFrom || []).length ? 'list' : '', keptSkills: (s.skillsFrom || []).slice(),
       bonusLevel: String(((s.modifiers || [])[0] || { level: s.level }).level) };
     Object.keys(s.features || {}).forEach((l) => s.features[l].forEach((x) => addRow(f, 'part', { level: l, name: x.name, text: x.summary })));
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r) }));
     addBonuses(f, s.modifiers);
+    addAttacks(f, s.attacks);
+    addPowers(f, s.powers);
+    addCompanions(f, s.companions);
     Object.keys(s.pick || {}).forEach((k) => Object.keys(s.pick[k]).forEach((l) => addRow(f, 'pick', { kind: k, count: String(s.pick[k][l]), level: l })));
     Object.keys(s.spellsAt || {}).forEach((l) => addRow(f, 'known', { level: l, names: s.spellsAt[l].join(', ') }));
     return f;
@@ -50,10 +55,13 @@
     const spellsAt = {};
     if (casts(f)) filled(f, 'known', 'names').forEach((n) => { const l = f[`known${n}-level`]; spellsAt[l] = [...(spellsAt[l] || []), ...E.realNames(f[`known${n}-names`])]; });
     return {
-      class: f.className, name: val(f, 'entryName'), level: lo(f), summary: val(f, 'optText'), replaces: names(f.replaces), features,
+      class: f.className, name: val(f, 'entryName'), level: lo(f), summary: val(f, 'optText'), replaces: names(f.replaces), features, ...(f.forSubclass ? { subclass: f.forSubclass } : {}),
       columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) })),
       modifiers: bonusesFrom(f).map((m) => ({ ...m, level: Math.max(lo(f), Number(f.bonusLevel) || lo(f)) })),
+      attacks: attacksFrom(f),
+      powers: powersFrom(f),
+      companions: companionsFrom(f),
       pick, ...(pick.skills && f.skillsFrom === 'class' ? { classSkills: true } : {}), ...(pick.skills && f.skillsFrom === 'list' ? { skillsFrom: f.keptSkills || [] } : {}),
       spellList: casts(f) ? E.realNames(f.spellList) : [], spellsAt,
     };
@@ -61,7 +69,7 @@
   /** Raise the levels in the later steps to the feature's level, when it changes. */
   function keepLevels(f) {
     const l = lo(f);
-    [['part', 'level'], ['uses', 'from'], ['pick', 'level'], ['known', 'level']].forEach(([key, part]) => rowIds(f, key).forEach((n) => {
+    [['part', 'level'], ['uses', 'from'], ['pick', 'level'], ['known', 'level'], ['atk', 'level'], ['pow', 'level'], ['cmp', 'level']].forEach(([key, part]) => rowIds(f, key).forEach((n) => {
       if (Number(f[`${key}${n}-${part}`]) < l) f[`${key}${n}-${part}`] = String(l);
     }));
     if (Number(f.bonusLevel) < l) f.bonusLevel = String(l);
@@ -73,6 +81,9 @@
     return [
       (s.columns || []).length ? `a table with ${WASD.listNames(s.columns.map((c) => c.label))} on the Features card` : '',
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.column ? `, counted from the ${r.column} column` : ''}${r.from > s.level ? `, from ${unit} ${r.from}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
+      ...attackText(s.attacks, s.level),
+      ...powerText(s.powers, s.level),
+      ...companionText(s.companions, s.level),
       ...bonusText(s.modifiers).map((x) => `${x}${s.modifiers[0].level > s.level ? ` from ${unit} ${s.modifiers[0].level}` : ''}`),
       ...Object.keys(s.pick || {}).flatMap((k) => Object.keys(s.pick[k]).map((l) => `${many(s.pick[k][l], PICK_WORDS[k])} of the player’s choice${k === 'skills' && s.classSkills ? ` from the ${s.class.toLowerCase()} list` : ''} at ${unit} ${l}`)),
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} on the ${s.class.toLowerCase()} list` : '',
@@ -94,7 +105,8 @@
           ${input(f, 'entryName', 'Feature name', { max: K.MAX.name })}
           ${select(f, 'optLevel', 'Class level it comes at', levelsFrom(1), { narrow: true })}
           ${area(f, 'optText', 'What it does')}
-          ${input(f, 'replaces', 'Features it replaces (optional)', { max: 300, hint: 'Names with commas between them, as the Features card shows them, for example: Favored Enemy. A character who turns this on doesn’t get them, or their choices and counters.' })}`,
+          ${input(f, 'replaces', 'Features it replaces (optional)', { max: 300, hint: 'Names with commas between them, as the Features card shows them, for example: Favored Enemy. A character who turns this on doesn’t get them, or their choices and counters.' })}
+          ${f.className ? select(f, 'forSubclass', 'Only for the subclass (optional)', [['', 'Any subclass'], ...subclassNames(f)], { hint: 'For an option that changes a subclass’s feature: only characters with that subclass can turn it on.' }) : ''}`,
         validate({ fields: f }) {
           const e = (!entry && E.packError(f)) || (!f.className && { message: 'Choose a class.', field: 'className' }) || E.nameError(f, 'classOptions', f.className, entry);
           if (e) return e;
@@ -138,6 +150,9 @@
           ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
             + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
             + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
+          ${attackRows(f, { from: lo(f), unit: `${f.className} level` })}
+          ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}
+          ${companionRows(f, { from: lo(f), unit: `${f.className} level` })}
           <h3>Bonuses</h3>
           ${bonusRows(f, { scores: false })}
           ${rowIds(f, 'bonus').length ? select(f, 'bonusLevel', 'The bonuses start at', levelsFrom(lo(f)), { narrow: true }) : ''}
@@ -147,7 +162,7 @@
             + select(f, `${p}count`, 'How many', [1, 2, 3, 4].map((x) => [String(x), String(x)]), { narrow: true }) + select(f, `${p}level`, `At ${f.className} level`, levelsFrom(lo(f)), { narrow: true }))}
           ${rowIds(f, 'pick').some((n) => f[`pick${n}-kind`] === 'skills') ? select(f, 'skillsFrom', 'Skills to choose from', [['', 'Any skill'], ['class', `The ${f.className} skill list`],
             ...((f.keptSkills || []).length ? [['list', `Only ${WASD.listNames(f.keptSkills, 'or')}`]] : [])]) : ''}`,
-        validate: ({ fields: f }) => columnsError(f) || usesError(f) || bonusError(f),
+        validate: ({ fields: f }) => columnsError(f) || usesError(f) || attackError(f) || powerError(f) || companionError(f) || bonusError(f),
       },
       {
         title: 'Spells (optional)',

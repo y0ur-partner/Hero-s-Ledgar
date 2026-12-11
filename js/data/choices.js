@@ -206,7 +206,8 @@
   /** Can this spell be picked for a spell group? (maxSpell = highest slot level, for Magical Secrets) */
   function spellFits(def, s, maxSpell) {
     if (!s) return false;
-    if (def.className && !s.classes.includes(def.className)) return false;
+    if (def.only && !def.only.includes(s.name)) return false; // only these spells (a pack subclass's short list of cantrips)
+    if (def.className && !def.only && !s.classes.includes(def.className)) return false;
     if (def.maxLevel != null && s.level > def.maxLevel) return false;
     if (def.exactLevel != null && s.level !== def.exactLevel) return false;
     if (def.upToSlots && s.level > maxSpell) return false;
@@ -220,7 +221,8 @@
    *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots } (for the
    *          shared featCantrips and featSpells groups; a pack feat's own group has its ability and withSlots),
    *          groupDefs: { group id: fields that replace the group's own },
-   *          styleOwners: [{ name, owner }] (each class's own fighting style: a pack style can give picks and a counter) }
+   *          styleOwners: [{ name, owner }] (each class's own fighting style: a pack style can give picks and a counter),
+   *          savesBefore: [ability keys] (the saving throws before a pack subclass's own, for its whenProficient group) }
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
    *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
    *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
@@ -266,7 +268,7 @@
     const optionGives = (o, gid, owner) => {
       (o.grants || []).forEach((g) => grant({ group: g.group, count: g.count }, owner));
       // A pack option's uses (Cloak of Flies style: once per short rest) are a counter on the Combat card.
-      if (o.uses || o.prof) out.resources.push({ id: `choice-${gid}-${o.id}`, name: o.name, ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { addsTo: o.joins } : {}) });
+      if (o.uses || o.prof) out.resources.push({ id: `choice-${gid}-${o.id}`, name: o.name, ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { addsTo: o.joins } : {}), ...(o.die ? { die: o.die } : {}) });
     };
     // A class's own fighting style from a pack (saved with the class, not in a choice group) gives the same.
     (ctx.styleOwners || []).forEach(({ name, owner }) => {
@@ -280,6 +282,8 @@
       const def = WASD.CHOICE_GROUPS[id] && { ...WASD.CHOICE_GROUPS[id], ...((ctx.groupDefs || {})[id] || {}) };
       if (!allowed || !def) return;
       if (def.requires && !(out.picked[def.requires.group] || []).includes(def.requires.pick)) return;
+      // A saving throw to choose instead: only when the character already has the one the subclass gives.
+      if (def.whenProficient && !(ctx.savesBefore || []).includes(def.whenProficient)) return;
       const owner = ownerOf[id] || null;
       const ownLevel = owner ? owner.level : level;
       const known = owner ? knownIn(owner) : anyKnown;
@@ -295,6 +299,7 @@
         options = def.options.map((o) => {
           let why = '';
           if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
+          else if (o.subclass && !(owner && WASD.slug(owner.subclass || '') === WASD.slug(o.subclass))) why = `Needs ${o.subclass}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} ${isCantrip(o.needsSpell) ? 'cantrip' : 'spell'}`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${pactName(o.pact)}`;
           else if (o.needsAny && !hasAny(o)) why = `Needs ${WASD.listNames(o.needsAny, 'or')}`;

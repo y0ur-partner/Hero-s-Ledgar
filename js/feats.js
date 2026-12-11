@@ -46,7 +46,7 @@
       (s.tools || []).length ? `proficiency with ${WASD.listNames(s.tools)}` : '',
       (s.languages || []).length ? `the ${s.languages.length === 1 ? 'language' : 'languages'} ${WASD.listNames(s.languages)}` : '',
       ...pickText(s),
-      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.die ? `, a ${r.die}` : ''}${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
       ...listPickText(s.listPicks),
     ].filter(Boolean);
@@ -163,6 +163,7 @@
   /** Checkboxes whose fields are `${prefix}-${id}`: skills, saving throws. */
   const boxes = (f, prefix, legend, options, hint) => `<fieldset class="choices form-group skill-picks"><legend>${esc(legend)}</legend>${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${options.map(([v, label]) => tick(f, `${prefix}-${slug(v)}`, label)).join('')}</fieldset>`;
   const boxed = (f, prefix, values) => values.filter((v) => f[`${prefix}-${slug(v)}`]);
+  const DIE_SIZES = ['d4', 'd6', 'd8', 'd10', 'd12'];
   const COUNTS = (max) => [['0', 'None'], ...Array.from({ length: max }, (_, i) => [String(i + 1), String(i + 1)])];
   const picksFrom = (f, keys) => Object.fromEntries(keys.filter((k) => Number(f[`pick-${k}`])).map((k) => [k, Number(f[`pick-${k}`])]));
   const pickFields = (s) => Object.fromEntries(Object.keys((s && s.pick) || {}).map((k) => [`pick-${k}`, String(s.pick[k])]));
@@ -189,7 +190,7 @@
 
   function featFields(s) {
     const f = {
-      entryName: s.name, featText: s.summary, needsText: s.prerequisiteText || '', toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '),
+      entryName: s.name, featText: s.summary, needsText: s.prerequisiteText || '', needsRace: (s.prerequisiteRace || []).join(', '), toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '),
       raiseBy: String((s.raise || { by: 0 }).by), raiseSave: !!(s.raise && s.raise.save), ...pickFields(s), featSpells: (s.spells || []).join(', '), spellAbility: s.spellAbility || '', spellSlots: !!s.spellSlots,
     };
     const needs = Object.keys(s.prerequisite || {});
@@ -213,7 +214,7 @@
     (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
     (s.saves || []).forEach((x) => { f[`prof-save-${x}`] = true; });
     addBonuses(f, s.modifiers);
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge, addsTo: r.addsTo || '', again: againValue(r) }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, count: usesValue(r), rest: r.recharge, addsTo: r.addsTo || '', die: r.die || '', again: againValue(r) }));
     addListPicks(f, s.listPicks);
     return f;
   }
@@ -233,7 +234,7 @@
   const featFrom = (f, entry) => {
     return {
       name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteArmor: f.needsArmor || '',
-      prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
+      prerequisiteRace: names(f.needsRace), prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
       raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
       modifiers: bonusesFrom(f),
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
@@ -242,7 +243,7 @@
       pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells']),
       unarmedDie: f.unarmedDie || '',
       powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
-      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...againFrom(f[`uses${n}-again`]) })),
+      resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...(f[`uses${n}-die`] ? { die: f[`uses${n}-die`] } : {}), ...againFrom(f[`uses${n}-again`]) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       cantripsAttack: !!Number(f['pick-cantrips']) && !!f.cantripsAttack,
@@ -268,10 +269,11 @@
               + number(f, 'needsScore', 'At least', { min: 1, max: 30 }) : '')
             + tick(f, 'needsCasts', 'The ability to cast at least one spell')
             + select(f, 'needsArmor', 'Armor proficiency needed', [['', 'None'], ['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor']], { narrow: true })
+            + input(f, 'needsRace', 'Race needed (optional)', { max: 400, hint: 'Races or subraces with commas between them; any one is enough. For example: Elf, Half-Elf.' })
             + input(f, 'needsText', 'Anything else', { hint: 'The app shows this but can’t check it.' }))}
           ${tick(f, 'repeatable', 'Can be taken more than once')}`,
         validate({ fields: f }) {
-          const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText']);
+          const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText', 'needsRace']) || (names(f.needsRace).length > 6 && { message: 'Up to 6 races.', field: 'needsRace' });
           if (e) return e;
           const n = whole(f, 'needsScore');
           return f.needsAbility && !(n >= 1 && n <= 30) ? { message: 'Enter the score, a whole number from 1 to 30.', field: 'needsScore' } : null;
@@ -330,7 +332,8 @@
           <p class="hint">For something you can do a number of times before a rest. It gets a counter on the Combat card.</p>
           ${rows(f, 'uses', 'Limited use', 'name', { count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name }) + select(f, `${p}count`, 'How many uses', USES)
             + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p)
-            + input(f, `${p}addsTo`, 'Adds to this counter, if the character has it (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. The uses join that counter instead of getting their own.' }))}
+            + input(f, `${p}addsTo`, 'Adds to this counter, if the character has it (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. The uses join that counter instead of getting their own.' })
+            + select(f, `${p}die`, 'Its die (optional)', [['', 'No die'], ...DIE_SIZES.map((d) => [d, d])], { narrow: true, hint: 'Shown with the counter, and named when it joins a counter with another die.' }))}
           <h3>Spells</h3>
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
           ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}

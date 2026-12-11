@@ -37,7 +37,7 @@
     s.options.forEach((o) => addRow(f, 'opt', {
       name: o.name, text: o.summary || '', level: o.level ? String(o.level) : '',
       pact: o.pact || '', needsSpell: o.needsSpell || '', needsAny: (o.needsAny || []).join(', '), spell: o.spell || '', cast: o.cast || 'atWill',
-      uses: o.uses ? String(o.uses) : o.prof === 2 ? 'pb2' : o.prof ? 'pb' : '', recharge: o.recharge || 'short', joins: o.joins || '',
+      uses: o.uses ? String(o.uses) : o.prof === 2 ? 'pb2' : o.prof ? 'pb' : '', recharge: o.recharge || 'short', joins: o.joins || '', die: o.die || '',
       cantrips: o.cantrips ? String(o.cantrips.count) : '', cantripClass: o.cantrips ? o.cantrips.from : '',
       pickList: (o.listPicks || [])[0] ? o.listPicks[0].list : '', pickCount: (o.listPicks || [])[0] ? String(o.listPicks[0].count) : '1',
       ...Object.fromEntries((o.classes || []).map((c) => [`cls-${WASD.slug(c)}`, true])),
@@ -59,7 +59,7 @@
         ...(teaches(f) && f[`${p}cantrips`] ? { cantrips: { count: Number(f[`${p}cantrips`]), from: f[`${p}cantripClass`] } } : {}),
         ...(teaches(f) && f[`${p}pickList`] ? { listPicks: [{ list: f[`${p}pickList`], count: Number(f[`${p}pickCount`]) || 1 }] } : {}),
         ...(f[`${p}uses`] ? { ...(f[`${p}uses`] === 'pb' ? { prof: true } : f[`${p}uses`] === 'pb2' ? { prof: 2 } : { uses: Number(f[`${p}uses`]) }),
-          recharge: f[`${p}recharge`] || 'short', ...(val(f, `${p}joins`) ? { joins: val(f, `${p}joins`) } : {}) } : {}),
+          recharge: f[`${p}recharge`] || 'short', ...(val(f, `${p}joins`) ? { joins: val(f, `${p}joins`) } : {}), ...(f[`${p}die`] ? { die: f[`${p}die`] } : {}) } : {}),
       };
     }),
   });
@@ -78,13 +78,14 @@
       + select(f, `${p}pickCount`, 'How many', COUNTS, { narrow: true }) : '')
     + select(f, `${p}uses`, 'Uses (optional)', USES, { narrow: true, hint: 'A counter on the Combat card for an option that works a set number of times.' })
     + select(f, `${p}recharge`, 'The uses come back after', [['short', 'A short or long rest'], ['long', 'A long rest']], { narrow: true })
+    + select(f, `${p}die`, 'Its die (optional)', [['', 'No die'], ...['d4', 'd6', 'd8', 'd10', 'd12'].map((d) => [d, d])], { narrow: true, hint: 'Shown with the counter, and named when it joins a counter with another die.' })
     + input(f, `${p}joins`, 'Its uses join this counter (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. If the character has that counter, the uses are added to it; if not, they are a counter of their own.' });
   /** The classes with a spell list (the one saved is kept even if its pack is off). */
   const spellClasses = (cur) => [...new Set([...Object.keys(WASD.classData).filter((c) => WASD.classData[c].casting), ...(cur ? [cur] : [])])];
   /** What an option teaches and its counter, for the review. */
   const optionGivesText = (o) => [o.cantrips ? `${o.cantrips.count} ${o.cantrips.from} ${o.cantrips.count === 1 ? 'cantrip' : 'cantrips'}` : '',
     ...(o.listPicks || []).map((x) => `${x.count} from ${x.list}`),
-    o.uses || o.prof ? `${o.uses || (o.prof === 2 ? 'twice the proficiency bonus' : 'proficiency bonus')} ${o.uses === 1 ? 'use' : 'uses'}${o.joins ? `, added to ${o.joins}` : ''}` : ''].filter(Boolean).join('; ');
+    o.uses || o.prof ? `${o.uses || (o.prof === 2 ? 'twice the proficiency bonus' : 'proficiency bonus')} ${o.uses === 1 ? 'use' : 'uses'}${o.die ? ` (${o.die})` : ''}${o.joins ? `, added to ${o.joins}` : ''}` : ''].filter(Boolean).join('; ');
   const optionNeeds = (o) => [o.level ? `level ${o.level}` : '', o.pact ? pactNames(o.pact).find(([v]) => v === o.pact)[1] : '', o.needsSpell || '', (o.needsAny || []).length ? `one of ${WASD.listNames(o.needsAny, 'or')}` : ''].filter(Boolean).join(', ');
 
   /** The lists a list can add to: the free rules' class picks, and other packs' lists (and the one it adds to now). */
@@ -121,6 +122,7 @@
             if (val(f, `${p}name`)) seen.push(WASD.slug(val(f, `${p}name`)));
             if (names(f[`${p}needsAny`]).length > 5) return { message: 'Up to 5 things it needs one of.', field: `${p}needsAny` };
             if (teaches(f) && f[`${p}cantrips`] && !f[`${p}cantripClass`]) return { message: 'Choose the class list the cantrips come from.', field: `${p}cantripClass` };
+            if (f[`${p}die`] && !f[`${p}uses`]) return { message: 'Choose its uses, or leave the die empty.', field: `${p}uses` };
             if (val(f, `${p}joins`) && !f[`${p}uses`]) return { message: 'Choose its uses, or leave the counter to join empty.', field: `${p}uses` };
             const bad = badText(f, [`${p}name`, `${p}text`, `${p}needsSpell`, `${p}needsAny`, `${p}spell`, `${p}joins`]);
             if (bad) return bad;

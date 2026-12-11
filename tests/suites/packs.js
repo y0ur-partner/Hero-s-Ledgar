@@ -70,10 +70,10 @@ async function subclassForm() {
   ok(location.hash === '#/content' && focusId() === 'page-view-title', 'it opens the page, with focus on its heading: ' + focusId());
   ok(/No packs yet/.test(page()) && document.title.startsWith('Content packs'), 'the page without packs');
   await click('#pack-new-subclass');
-  ok(heading() === 'Step 1 of 5: Name and class' && $('#packName').value === 'My pack', 'the form: ' + heading());
+  ok(heading() === 'Step 1 of 6: Name and class' && $('#packName').value === 'My pack', 'the form: ' + heading());
   await next(); ok(/Choose a class/.test(error()) && focusId() === 'className', 'a class is needed');
   await put('#className', 'Bard');
-  ok(heading() === 'Step 1 of 6: Name and class', 'Bards cast, so there is a Spells step');
+  ok(heading() === 'Step 1 of 7: Name and class', 'Bards cast, so there is a Spells step');
   await next(); ok(/Enter a name/.test(error()) && focusId() === 'entryName', 'a name is needed');
   await put('#entryName', 'college of LORE'); await next(); ok(/already in the free rules/.test(error()), 'an SRD name is taken');
   await put('#entryName', 'College <x>'); await next(); ok(/leave out/.test(error()), 'no < or >');
@@ -97,11 +97,15 @@ async function subclassForm() {
   await click('#uses-add'); await next(); ok(/Enter a name, or remove/.test(error()), 'a limited use needs a name');
   await put('#uses1-name', 'Loud Song'); await put('#uses1-count', 'cha'); await put('#uses1-rest', 'short');
   await click('#uses-add'); await put('#uses2-name', 'Encore'); await put('#uses2-count', 'prof'); await put('#uses2-from', '6'); await next();
+  ok(/Kinds to choose from \(optional\)/.test(heading()) && $('#kindTitle'), 'the kinds step: ' + heading());
+  await put('#kindTitle', 'Song kind'); await click('#kind-add'); await put('#kind1-name', 'Low'); await next();
+  ok(/at least two kinds/.test(error()), 'two kinds or none: ' + error());
+  await click('#kind1-remove'); await put('#kindTitle', ''); await next();
 
   await click('#always-add'); await put('#always1-names', 'bless, Cure Woundz'); await next();
   ok(/“Cure Woundz” isn’t a spell/.test(error()) && focusId() === 'always1-names', 'a misspelled spell: ' + error());
   await put('#always1-names', 'bless, Shield of Faith'); await put('#spellList', 'fireball'); await next();
-  ok(/Step 6 of 6: Review/.test(heading()) && /medium armor and martial weapons; critical hits on 19 to 20 from level 3/.test(body()) && /2 always prepared spells; 1 more spell/.test(body()), 'review: ' + body());
+  ok(/Step 7 of 7: Review/.test(heading()) && /medium armor and martial weapons; critical hits on 19 to 20 from level 3/.test(body()) && /2 always prepared spells; 1 more spell/.test(body()), 'review: ' + body());
   await next();
   const made = K.list()[0];
   ok(status() === 'College of Tests saved in My pack.' && focusId() === 'pack-new-subclass', 'saved: ' + status());
@@ -170,7 +174,7 @@ async function editing() {
   await click(editSub);
   ok(!$('#className') && $('#entryName').value === 'College of Tests', 'Edit: the class is fixed');
   await put('#entryName', 'College of Exams'); await next(); await put('#feature1-text', 'You sing very loudly.');
-  for (let i = 0; i < 5; i++) await next();
+  for (let i = 0; i < 6; i++) await next();
   ok(WASD.raw.identity.subclass === 'College of Exams' && WASD.character.features.some((x) => x.summary === 'You sing very loudly.' && x.source === 'College of Exams 3')
     && WASD.raw.features.some((x) => x.source === 'College of Exams 3') && !WASD.character.identity.classes[0].missing, 'a new name and text reach the character');
   ok(WASD.character.combat.resources.some((x) => x.name === 'Loud Song') && WASD.character.combat.critOn === 19, 'everything else is kept by the form');
@@ -298,6 +302,240 @@ async function fiend() {
 const LORE = { class: 'Cleric', name: 'Domain of Lore Tests', features: { 1: [{ name: 'Lore Check', summary: 'You know things.' }] }, pick: { skills: 2, languages: 1 }, skillsFrom: ['Arcana', 'History', 'Nature'], skillExpertise: true };
 const GREEN = { class: 'Cleric', name: 'Domain of Green Tests', features: { 1: [{ name: 'Leafy', summary: 'Leaves.' }] }, pick: { skills: 1, cantrips: 1 }, skillsFrom: ['Animal Handling', 'Nature', 'Survival'], cantripClass: 'Druid' };
 const TINKER = { class: 'Fighter', name: 'Test Tinker', features: { 3: [{ name: 'Tinkering', summary: 'Gears.' }] }, skills: ['Insight'], tools: ['Disguise kit'], languages: ['Sylvan'], pick: { tools: 1 }, toolKind: 'artisan' };
+// A subclass's saving throw (or one instead), weapons by name, whole class lists, cantrips from a short list, uses back on
+// a short rest; a feat that needs a race, and one whose spells come from a class that isn't there (all made up).
+const MORE = {
+  id: 'more', name: 'More Rules',
+  subclasses: [
+    { class: 'Cleric', name: 'Domain of Iron', features: { 1: [{ name: 'Iron Will', summary: 'Iron.' }] }, save: { ability: 'wis', instead: ['int', 'cha'] }, weaponProf: ['scimitar'] },
+    { class: 'Fighter', name: 'Night Tester', features: { 3: [{ name: 'Night Will', summary: 'Night.' }] }, save: { ability: 'wis', level: 3, instead: ['int', 'cha'] } },
+    { class: 'Sorcerer', name: 'Holy Tester', features: { 1: [{ name: 'Holy Spark', summary: 'Holy.' }] }, spellLists: ['Cleric'] },
+    { class: 'Warlock', name: 'The Test Spirit', features: { 1: [{ name: 'Spirit Bond', summary: 'A spirit.' }] }, kinds: { title: 'Spirit kind', options: [
+      { name: 'Ember', summary: 'Fire.', features: { 1: [{ name: 'Ember Touch', summary: 'Warm.' }], 6: [{ name: 'Ember Ward', summary: 'Ward.' }] }, alwaysPrepared: { 1: ['Burning Hands'] } },
+      { name: 'Frost', features: { 1: [{ name: 'Frost Touch', summary: 'Cold.' }] }, spellList: ['Cone of Cold'] }] } },
+    { class: 'Monk', name: 'Way of Sparks', features: { 3: [{ name: 'Spark Bolt', summary: 'Sparks.' }] }, attacks: [{ name: 'Spark Bolt', ability: 'dex', die: 'Martial Arts', type: 'radiant', range: '30 feet', note: 'Bonus action' }] },
+    { class: 'Rogue', name: 'Mind Knife', features: { 3: [{ name: 'Mind Knives', summary: 'Knives.' }] }, columns: [{ label: 'Knife die', values: { 3: 'd6', 11: 'd8' } }],
+      attacks: [{ name: 'Mind Knife', ability: ['str', 'dex'], die: 'Knife die', type: 'psychic', range: '60 feet', extra: { dice: '1d4', type: 'fire' } }, { name: 'Mind Spark', ability: 'int', spell: true, dice: '2d4', type: 'force', noMod: true, level: 9 }] },
+    { class: 'Wizard', name: 'School of Tricks', features: { 2: [{ name: 'Trick Shot', summary: 'Tricks.' }] }, pick: { cantrips: 1 }, cantripsFrom: ['Druidcraft', 'Light'],
+      resources: [{ name: 'Surge', from: 2, ability: 'int', recharge: 'long', shortRegain: 1 }, { name: 'Steel Dance', from: 2, uses: 2, recharge: 'short' }],
+      powers: [{ name: 'Steel Dance', text: 'Bonus action, 1 minute.', spends: 'Steel Dance', armor: 'light', noShield: true, modifiers: [{ stat: 'ac', ability: 'int' }, { stat: 'speed', value: 10 }] },
+        { name: 'Quiet Mind', level: 6, text: 'Stay calm.', modifiers: [{ stat: 'save', value: 1 }] }] },
+  ],
+  feats: [
+    { name: 'Elf Tester', summary: 'Elvish.', prerequisiteRace: ['Elf', 'Half-Elf'] },
+    { name: 'Odd Caster', summary: 'Odd.', pick: { cantrips: 1 }, spellAbility: 'int', spellClass: 'Nobody Class' },
+  ],
+};
+async function moreRules() {
+  ok(/saving throw/.test(sub({ save: { ability: 'luck' } })) && /level for the saving throw/.test(sub({ save: { ability: 'wis', level: 0 } })) && !sub({ weaponProf: ['scimitar'] })
+    && /only 1 cantrips to choose 2/.test(sub({ pick: { cantrips: 2 }, cantripsFrom: ['Light'] })) && /don’t cast spells/.test(err({ subclasses: [{ ...TINKER, spellLists: ['Wizard'] }] }))
+    && /uses a short rest gives back/.test(sub({ resources: [{ name: 'X', from: 1, uses: 2, recharge: 'long', shortRegain: 0.5 }] })),
+  'the new subclass fields are checked');
+  const atk = (a) => sub({ attacks: [{ name: 'Zap', ability: 'int', dice: '1d6', type: 'fire', ...a }] });
+  ok(!atk({}) && /ability it uses/.test(atk({ ability: [] })) && /look like 2d6/.test(atk({ dice: '1d7' })) && /no column called “Zap die”/.test(atk({ dice: undefined, die: 'Zap die' })) && /damage type/.test(atk({ type: 'cheese' })) && !atk({ dice: undefined, die: 'martial arts' }),
+    'attacks are checked');
+  ok(!err({ feats: [{ name: 'F', summary: 'F.', pick: { cantrips: 1 }, spellAbility: 'int', spellClass: 'Any Class Name' }] }), 'a feat’s spell list can name any class');
+  setPacks([MORE]); await tick(100);
+  // A character of a class whose subclass comes at level 1 (Cleric, Sorcerer) takes it when made.
+  const mkAt = (cls, level, subclass) => {
+    const f = { charName: 'Tess', className: cls, race: 'Human', subclassPick: subclass };
+    Object.entries(WASD.classData[cls].suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+    const r = WASD.newCharacter.build(f);
+    for (let l = 2; l <= level; l++) WASD.gainLevel(r, cls, subclass);
+    return r;
+  };
+  // The saving throw: Wisdom for a Fighter; a Cleric already has it, so chooses Intelligence or Charisma instead.
+  let d = WASD.rules.derive(mk('Fighter', 3, 'Night Tester'));
+  const save = (ch, k) => ch.abilities.find((a) => a.key === k).saveProficient;
+  ok(save(d, 'wis') && !d.choices.some((g) => /night-tester-save/.test(g.id)), 'Fighter 3: Wisdom saves, nothing to choose');
+  ok(!save(WASD.rules.derive(mk('Fighter', 2, 'Night Tester')), 'wis'), 'not before level 3');
+  const raw = mkAt('Cleric', 1, 'Domain of Iron');
+  const gid = `${K.subGroupKey('Cleric', 'Domain of Iron')}-save`;
+  let g = WASD.rules.derive(raw).choices.find((x) => x.id === gid);
+  ok(g && g.left === 1 && g.options.map((o) => o.name).join() === 'Intelligence,Charisma', 'Cleric: already has Wisdom, chooses Intelligence or Charisma: ' + JSON.stringify(g && g.options));
+  raw.choices = { ...(raw.choices || {}), [gid]: ['int'] };
+  d = WASD.rules.derive(raw);
+  ok(save(d, 'int') && d.choices.find((x) => x.id === gid).left === 0, 'Intelligence saves once chosen');
+  ok(d.equipment.weaponProfs.includes('scimitar'), 'a weapon by name: the scimitar');
+  // Whole class lists, cantrips from a short list, uses back on a short rest.
+  d = WASD.rules.derive(mkAt('Sorcerer', 1, 'Holy Tester'));
+  ok(d.spellcasting.classes[0].lists.join() === 'Sorcerer,Cleric', 'the Cleric list joins the Sorcerer’s: ' + d.spellcasting.classes[0].lists);
+  const wiz = mk('Wizard', 2, 'School of Tricks');
+  const cg = `${K.subGroupKey('Wizard', 'School of Tricks')}-cantrips`;
+  wiz.choices = { ...(wiz.choices || {}), [cg]: ['Fire Bolt'] };
+  ok(WASD.rules.derive(wiz).choices.find((x) => x.id === cg).left === 1, 'Fire Bolt isn’t on the short list');
+  wiz.choices[cg] = ['Druidcraft'];
+  d = WASD.rules.derive(wiz);
+  const surge = d.combat.resources.find((x) => x.name === 'Surge');
+  ok(d.choices.find((x) => x.id === cg).left === 0 && d.spellcasting.spells.some((x) => x.name === 'Druidcraft') && surge && surge.shortRegain === 1, 'Druidcraft (a druid cantrip) is; Surge gives 1 back on a short rest');
+  // Attacks: the Martial Arts die, a column of its own, the better of two abilities, a spell attack, extra dice, a later level.
+  const row = (ch, id) => ch.combat.attacks.find((a) => a.id === id);
+  const monk = (lv) => WASD.rules.derive(mk('Monk', lv, 'Way of Sparks'));
+  let ch = monk(3);
+  const dex = ch.abilities.find((a) => a.key === 'dex').mod;
+  let bolt = row(ch, 'pack-monk-spark-bolt');
+  ok(bolt && bolt.toHit === 2 + dex && bolt.damage[0].dice === '1d4' && bolt.damage[0].bonus === dex && bolt.damage[0].type === 'radiant' && bolt.range === '30 feet' && /Bonus action/.test(bolt.note), 'Spark Bolt at Monk 3: ' + JSON.stringify(bolt));
+  ok(row(monk(5), 'pack-monk-spark-bolt').damage[0].dice === '1d6' && !row(monk(2), 'pack-monk-spark-bolt'), 'the Martial Arts die grows (1d6 at 5); none before level 3');
+  const rogue = (lv) => WASD.rules.derive(mk('Rogue', lv, 'Mind Knife'));
+  ch = rogue(3);
+  const best = Math.max(ch.abilities.find((a) => a.key === 'str').mod, ch.abilities.find((a) => a.key === 'dex').mod);
+  const knife = row(ch, 'pack-rogue-mind-knife');
+  ok(knife && knife.toHit === 2 + best && knife.damage[0].dice === '1d6' && knife.damage[1].dice === '1d4' && knife.damage[1].type === 'fire' && !row(ch, 'pack-rogue-mind-spark'), 'Mind Knife: the better of Str and Dex, a d6 from its column, extra 1d4 fire');
+  ch = rogue(11);
+  const spark = row(ch, 'pack-rogue-mind-spark');
+  const int = ch.abilities.find((a) => a.key === 'int').mod;
+  ok(row(ch, 'pack-rogue-mind-knife').damage[0].dice === '1d8' && spark && spark.toHit === 4 + int && spark.damage[0].bonus === 0 && /spell attack/.test(spark.note), 'level 11: a d8; Mind Spark (from 9): a spell attack, no modifier: ' + JSON.stringify(spark));
+  // Kinds: one to choose, with its features and spells.
+  ok(/at least two kinds/.test(sub({ kinds: { title: 'Kind', options: [{ name: 'A' }] } })) && /same name/.test(sub({ kinds: { title: 'Kind', options: [{ name: 'A' }, { name: 'a' }] } }))
+    && /don’t cast spells, so leave out the kinds’ spells/.test(err({ subclasses: [{ ...TINKER, kinds: { title: 'K', options: [{ name: 'A', spellList: ['Light'] }, { name: 'B' }] } }] })), 'kinds are checked');
+  const spirit = mkAt('Warlock', 1, 'The Test Spirit');
+  const kid = `${K.subGroupKey('Warlock', 'The Test Spirit')}-kind`;
+  let kg = WASD.rules.derive(spirit).choices.find((x) => x.id === kid);
+  ok(kg && kg.left === 1 && kg.name === 'Spirit kind (The Test Spirit)' && kg.options.map((o) => o.name).join() === 'Ember,Frost', 'a kind to choose: ' + JSON.stringify(kg && kg.options));
+  spirit.choices = { ...(spirit.choices || {}), [kid]: ['ember'] };
+  ch = WASD.rules.derive(spirit);
+  ok(ch.features.some((x) => x.name === 'Ember Touch') && !ch.features.some((x) => x.name === 'Ember Ward' || x.name === 'Frost Touch') && ch.spellcasting.spells.some((x) => x.name === 'Burning Hands' && x.always),
+    'Ember: its level 1 feature and Burning Hands always prepared, not its level 6 one');
+  spirit.choices[kid] = ['frost'];
+  ch = WASD.rules.derive(spirit);
+  ok(ch.features.some((x) => x.name === 'Frost Touch') && !ch.spellcasting.spells.some((x) => x.name === 'Burning Hands') && ch.spellcasting.classes[0].extraSpells.includes('Cone of Cold'), 'Frost: its feature, and Cone of Cold on the list');
+  // Powers switched on: Steel Dance spends its counter, adds Intelligence to AC and 10 to speed, not in medium armor.
+  const dancer = mk('Wizard', 2, 'School of Tricks');
+  const ac0 = WASD.rules.derive(dancer).combat.armorClass;
+  const sp0 = WASD.rules.derive(dancer).combat.speed;
+  WASD.addCharacter(dancer); await tick(100);
+  const resId = 'pack-wizard-school-of-tricks-steel-dance';
+  const btn = WASD.powers.forResource(resId);
+  ok(btn && btn.label === 'Start Steel Dance' && WASD.character.packPowers.length === 1, 'its counter’s button starts it; Quiet Mind waits for level 6: ' + JSON.stringify(btn));
+  WASD.powers.runFor(resId); await tick();
+  let on = WASD.character;
+  const intMod = Math.max(1, on.abilities.find((a) => a.key === 'int').mod);
+  ok(WASD.raw.combat.active['pack-wizard-steel-dance'] && on.combat.armorClass === ac0 + intMod && on.combat.speed === sp0 + 10 && on.combat.resources.find((x) => x.id === resId).left === 1
+    && /\+\d+ AC, \+10 Speed \(added for you\)/.test(on.combat.active.find((a) => a.id === 'pack-wizard-steel-dance').text), 'on: AC +Int, speed +10, one use spent: ' + JSON.stringify([ac0, on.combat.armorClass, sp0, on.combat.speed, intMod, on.combat.resources.find((x) => x.id === resId)]));
+  ok(WASD.powers.forResource(resId).label === 'End Steel Dance', 'the button ends it');
+  WASD.updateCharacter((r) => { r.equipment.items.push({ id: 'test-half-plate', name: 'Half plate', kind: 'armor', equipped: true, armor: { base: 15, maxDex: 2 } }); });
+  on = WASD.character;
+  ok(/no benefits while you have medium armor/.test(on.combat.active.find((a) => a.id === 'pack-wizard-steel-dance').text) && on.combat.speed === sp0, 'in medium armor: no benefits');
+  WASD.powers.runFor(resId); await tick();
+  ok(!WASD.raw.combat.active['pack-wizard-steel-dance'] && WASD.character.combat.resources.find((x) => x.id === resId).left === 1, 'ended, nothing spent');
+  // The feats.
+  const elf = mk('Fighter', 1); elf.identity.race = 'Elf'; elf.identity.subrace = 'High Elf';
+  ok(/needs Elf or Half-Elf/.test(WASD.whyNotFeat(WASD.rules.derive(mk('Fighter', 1)), 'Elf Tester')) && WASD.whyNotFeat(WASD.rules.derive(elf), 'Elf Tester') === '' && WASD.featData('Elf Tester').prerequisiteText === 'Elf or Half-Elf',
+    'a feat that needs a race: ' + WASD.featData('Elf Tester').prerequisiteText);
+  ok(/No spells from Nobody Class/.test((await go('#/content'), page())), 'the page says when a feat’s class list isn’t there');
+  // The subclass form: the saving throw and weapons by name.
+  await click('#pack-new-subclass');
+  await put('#className', 'Fighter'); await put('#entryName', 'Form Tester'); await next();
+  await put('#feature1-name', 'Test'); await put('#feature1-text', 'Text.'); await next(); await next();
+  await put('#weaponNames', 'Scimitar, Laser'); await put('#saveAbility', 'wis'); await tick();
+  ok($('#saveLevel') && $('#save-instead-int'), 'a saving throw, its level and the ones instead');
+  await next();
+  ok(/Laser/.test(error()) && focusId() === 'weaponNames', 'an unknown weapon: ' + error());
+  await put('#weaponNames', 'Scimitar'); await click('#save-instead-cha');
+  await click('#atk-add'); await put('#atk1-name', 'Zap'); await put('#atk1-dice', '1d7'); await next();
+  ok(/damage dice of Zap/.test(error()) && focusId() === 'atk1-dice', 'an attack needs its dice: ' + error());
+  await put('#atk1-dice', '1d6'); await put('#atk1-type', 'lightning'); await put('#atk1-ability2', 'str'); await next();
+  while (!/Review/.test(heading())) await next();
+  ok(/Proficiency with scimitar/.test(body()) && /Wisdom saving throws from level 3 \(or, if they already have them, Charisma\)/.test(body()) && /Zap \(an attack on the Combat card\)/.test(body()), 'review: ' + body());
+  await click('#wizard-cancel');
+  setPacks([]); await tick(100);
+}
+
+// Companions: made-up creatures with made-up numbers.
+const HOUND = { name: 'Test Hound', kind: 'Medium beast', feature: 'Hound Bond', ac: 12, acProf: true, hp: { base: 4, perLevel: 3 }, speed: '35 ft.',
+  scores: { str: 12, dex: 16, con: 12, int: 4, wis: 12, cha: 6 }, saves: ['dex'], skills: ['Perception'], traits: [{ name: 'Keen Nose', text: 'Smells tests.' }],
+  attacks: [{ name: 'Nip', hit: 'dex', dice: '1d6', bonus: 1, damageProf: true, type: 'piercing', range: '5 ft.' }] };
+const COMP = {
+  id: 'comp', name: 'Companion Tests',
+  subclasses: [{ class: 'Ranger', name: 'Keeper of Tests', features: { 3: [{ name: 'Hound Bond', summary: 'A friend.' }] }, companions: [HOUND,
+    { name: 'Test Hawk', feature: 'Hound Bond', ac: 13, hp: { base: 20, perLevel: 4, higher: true }, speed: '10 ft., fly 60 ft.', attacks: [{ name: 'Talon', hit: 'spell', dice: '1d4', type: 'slashing' }] }] }],
+  classOptions: [{ class: 'Ranger', name: 'Spirit Bond', level: 3, subclass: 'Keeper of Tests', summary: 'A spirit instead.', replaces: ['Hound Bond'],
+    companions: [{ name: 'Test Spirit', ac: 13, hp: { base: 2, perLevel: 5, ability: 'wis' }, speed: '30 ft.', attacks: [{ name: 'Glow', hit: 'spell', dice: '1d8', damageProf: true, type: 'radiant' }] }] }],
+};
+async function companions() {
+  const comp = (c) => sub({ companions: [{ name: 'Pal', ac: 12, hp: 5, speed: '30 ft.', ...c }] });
+  ok(!comp({}) && /give it hit points/.test(comp({ hp: 0 })) && /to hit is 'spell'/.test(comp({ attacks: [{ name: 'Bite', hit: 'luck', dice: '1d4', type: 'piercing' }] }))
+    && /give it that score/.test(comp({ attacks: [{ name: 'Bite', hit: 'str', dice: '1d4', type: 'piercing' }] })) && /two companions are called pal/i.test(sub({ companions: [{ name: 'Pal', ac: 1, hp: 1, speed: '5 ft.' }, { name: 'pal', ac: 1, hp: 1, speed: '5 ft.' }] }))
+    && /isn’t an ability/.test(comp({ scores: { luck: 10 } })) && /Armor Class/.test(comp({ ac: undefined })), 'companions are checked');
+  setPacks([COMP]); await tick(100);
+  const gid = `${K.subGroupKey('Ranger', 'Keeper of Tests')}-companion`;
+  const raw = mk('Ranger', 3, 'Keeper of Tests');
+  let d = WASD.rules.derive(raw);
+  const g = d.choices.find((x) => x.id === gid);
+  ok(g && g.left === 1 && g.options.map((o) => o.name).join() === 'Test Hound,Test Hawk' && !d.companions.length, 'Ranger 3: choose one of two companions; none until then: ' + JSON.stringify(g && g.options));
+  raw.choices = { ...(raw.choices || {}), [gid]: ['test-hound'] };
+  d = WASD.rules.derive(raw);
+  const m = d.companions[0];
+  const at = m && m.attacks[0];
+  // AC 12 + 2; HP 4 + 3 x 3; Nip: Dex +3 and +2 to hit, 1 + 2 damage; Dex save +3 +2; Perception: Wis +1 +2.
+  ok(d.companions.length === 1 && m.ac === 14 && m.hp.max === 13 && m.hp.current === 13 && at.toHit === 5 && at.damage[0].bonus === 3 && at.damage[0].dice === '1d6'
+    && m.saves[0].mod === 5 && m.skills[0].mod === 3 && m.scores.length === 6 && m.traits[0].name === 'Keen Nose', 'the hound’s numbers grow with you: ' + JSON.stringify(m));
+  raw.choices[gid] = ['test-hawk'];
+  d = WASD.rules.derive(raw);
+  const wis = d.abilities.find((a) => a.key === 'wis').mod;
+  ok(d.companions[0].hp.max === 20 && d.companions[0].attacks[0].toHit === 2 + wis && /spell attack/.test(d.companions[0].attacks[0].note), 'the hawk: the higher of 20 and 12 HP; your spell attack: ' + JSON.stringify(d.companions[0]));
+  const raw6 = mk('Ranger', 6, 'Keeper of Tests'); raw6.choices = { ...(raw6.choices || {}), [gid]: ['test-hawk'] };
+  ok(WASD.rules.derive(raw6).companions[0].hp.max === 24, 'at Ranger 6, 4 x 6 = 24 is higher');
+  // The optional feature: only for a Keeper of Tests; it replaces Hound Bond, so the spirit comes instead.
+  raw.choices['optional-ranger'] = ['spirit-bond'];
+  d = WASD.rules.derive(raw);
+  ok(d.companions.length === 1 && d.companions[0].name === 'Test Spirit' && d.companions[0].hp.max === 2 + 15 + wis && d.companions[0].attacks[0].damage[0].bonus === 2
+    && !d.features.some((x) => x.name === 'Hound Bond'), 'Spirit Bond replaces Hound Bond and its companions: ' + JSON.stringify(d.companions));
+  const hunter = mk('Ranger', 3, 'Hunter'); hunter.choices = { ...(hunter.choices || {}), 'optional-ranger': ['spirit-bond'] };
+  d = WASD.rules.derive(hunter);
+  const og = d.choices.find((x) => x.id === 'optional-ranger');
+  ok(!d.companions.length && og && /Needs Keeper of Tests/.test(og.options.find((o) => o.id === 'spirit-bond').why), 'not for a Hunter: ' + JSON.stringify(og && og.options));
+  // On the Combat card: damage, heal, a roll to hit, back to full after a long rest.
+  raw.choices['optional-ranger'] = [];
+  raw.choices[gid] = ['test-hound'];
+  WASD.addCharacter(raw); await go('#/card/combat');
+  const id = 'comp-ranger-test-hound';
+  ok(/Companion/.test(page()) && /Test Hound/.test(page()) && $(`#comp-amount-${id}`) && $(`label[for="comp-amount-${id}"]`) && $(`#comp-damage-${id}`).getAttribute('aria-label') === 'Damage Test Hound', 'a stat block with its own HP form');
+  await put(`#comp-amount-${id}`, '5'); await click(`#comp-damage-${id}`);
+  ok(WASD.character.companions[0].hp.current === 8 && /Test Hound takes 5 damage: 8 of 13 HP/.test(status()) && WASD.raw.combat.companions[id].lost === 5, 'damage is saved and announced: ' + status());
+  await put(`#comp-amount-${id}`, '20'); await click(`#comp-damage-${id}`);
+  ok(WASD.character.companions[0].hp.current === 0 && /drops to 0 hit points/.test(status()) && /is down/.test(page()), 'at 0: said in words');
+  await put(`#comp-amount-${id}`, 'x'); await click(`#comp-heal-${id}`);
+  ok(/whole number/.test(status()) && $(`#comp-amount-${id}`).getAttribute('aria-invalid') === 'true' && focusId() === `comp-amount-${id}`, 'a bad amount: error, focus back on the field');
+  await put(`#comp-amount-${id}`, '4'); await click(`#comp-heal-${id}`);
+  ok(WASD.character.companions[0].hp.current === 4 && /Test Hound heals 4: 4 of 13 HP/.test(status()), 'heal: ' + status());
+  await forceSeq([1], async () => { await click(`#roll-hit-${id}-nip`); });
+  ok(/Nip \(Test Hound\) to hit: rolled 1/.test(status()), 'its attack rolls like yours (no Halfling luck): ' + status());
+  WASD.updateCharacter((r) => { r.combat.hp.current = r.combat.hp.max; });
+  const real = WASD.confirm; WASD.confirm = async () => true;
+  try { await click('#long-rest'); } finally { WASD.confirm = real; }
+  ok(WASD.character.companions[0].hp.current === 13 && !WASD.raw.combat.companions, 'a long rest brings it back to full');
+  // The subclass form: a companion on the Rules step, checked, in the review, saved; editing keeps it.
+  setPacks([{ id: 'p1', name: 'Form Pack', subclasses: [], spells: [] }]); await go('#/content');
+  await click('#pack-new-subclass');
+  await put('#className', 'Ranger'); await put('#entryName', 'Owl Friends'); await next();
+  await put('#feature1-name', 'Owl Bond'); await put('#feature1-text', 'An owl.'); await next(); await next();
+  await click('#cmp-add');
+  ok($('#cmp1-name') && $('label[for="cmp1-ac"]') && $('#cmp1-a1hit') && $('#cmp1-score-dex'), 'the companion fields have labels');
+  await put('#cmp1-name', 'Test Owl'); await put('#cmp1-ac', '11'); await put('#cmp1-hpPer', '2'); await next();
+  ok(/speed of Test Owl/.test(error()) && focusId() === 'cmp1-speed', 'it needs a speed: ' + error());
+  await put('#cmp1-speed', '5 ft., fly 60 ft.'); await click('#cmp1-acProf'); await put('#cmp1-skills', 'perception, Hooting'); await next();
+  ok(/Hooting isn’t a skill/.test(error()), 'skills are checked: ' + error());
+  await put('#cmp1-skills', 'perception'); await put('#cmp1-a1name', 'Peck'); await put('#cmp1-a1hit', 'dex'); await tick(); await put('#cmp1-a1dice', '1d4'); await next();
+  ok(/Peck uses its Dexterity/.test(error()) && focusId() === 'cmp1-score-dex', 'its ability score is needed for to hit: ' + error());
+  await put('#cmp1-score-dex', '14'); await put('#cmp1-t1name', 'Flyby'); await next();
+  ok(/Write what Flyby does/.test(error()), 'a trait needs its text');
+  await put('#cmp1-t1text', 'It flies by.'); await next();
+  while (!/Review/.test(heading())) await next();
+  ok(/Test Owl \(a companion on the Combat card\)/.test(body()), 'review: ' + body());
+  await next();
+  const saved = K.list()[0].subclasses[0];
+  const owl = saved && saved.companions && saved.companions[0];
+  ok(owl && owl.ac === 11 && owl.acProf && owl.hp.perLevel === 2 && owl.skills.join() === 'Perception' && owl.scores.dex === 14 && owl.attacks[0].hit === 'dex' && owl.traits[0].text === 'It flies by.',
+    'saved: ' + JSON.stringify(owl));
+  const before = JSON.stringify(owl);
+  await click('[data-action="pack-edit"]');
+  while (!/Review/.test(heading())) await next();
+  await next();
+  ok(JSON.stringify(K.list()[0].subclasses[0].companions[0]) === before, 'editing keeps it as it was: ' + JSON.stringify(K.list()[0].subclasses[0].companions));
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so leave out the cantrips/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -378,7 +616,7 @@ async function subclassPicks() {
     for (let i = 0; i < 10 && $('#wizard-dialog').open && !/Rules the app applies/.test(heading()); i++) await next();
     if (n === 0) ok($('#pick-skills').value === '2' && $('#sub-from-arcana').checked && !$('#sub-from-religion').checked && $('#skillExpertise').checked && $('#pick-languages').value === '1', 'the Rules step has them');
     if (n === 2) ok($('#sub-skill-insight').checked && $('#toolNames').value === 'Disguise kit' && $('#languageNames').value === 'Sylvan' && $('#toolKind').value === 'artisan', 'a Fighter’s');
-    await next();
+    await next(); await next();
     if (n === 1) ok(/Spells/.test(heading()) && $('#pick-cantrips').value === '1' && $('#cantripClass').value === 'Druid', 'cantrips from the druid list, on the Spells step');
     if (n === 2) { ok(/Spellcasting/.test(heading()) && !$('#pick-cantrips'), heading()); await next(); ok(/Review/.test(heading()) && !$('#pick-cantrips'), 'a Fighter’s that doesn’t cast has no Spells step: ' + heading()); }
     for (let i = 0; i < 4 && $('#wizard-dialog').open; i++) await next();
@@ -389,7 +627,7 @@ async function subclassPicks() {
   for (let i = 0; i < 10 && !/Rules the app applies/.test(heading()); i++) await next();
   await click('#sub-from-arcana'); await click('#sub-from-history'); await next();
   ok(/Tick at least 2 skills/.test(error()) && focusId() === 'sub-from-acrobatics', 'one skill to choose 2 from: ' + error() + ' ' + focusId());
-  await click('#sub-from-arcana'); await next(); await next();
+  await click('#sub-from-arcana'); await next(); await next(); await next();
   ok(/Review/.test(heading()) && /2 skills of the player’s choice from Nature and Arcana|2 skills of the player’s choice from Arcana and Nature/.test(body()) && /with expertise/.test(body()) && /1 language of the player’s choice/.test(body()), body().slice(-400));
   await click('#wizard-cancel');
   setPacks([]);
@@ -469,7 +707,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

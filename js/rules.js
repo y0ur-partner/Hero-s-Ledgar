@@ -159,6 +159,21 @@
     .every((part) => replaced.some((r) => WASD.slug(r) === WASD.slug(part)));
   WASD.isReplaced = isReplaced;
 
+  /**
+   * A pack subclass with kinds (one the player picks, saved in the choice group <subclass key>-kind): the subclass with
+   * that kind's features, always prepared spells and spells added, from the kind's level.
+   */
+  function withKind(sub, c, raw) {
+    if (!sub || !sub.kinds || !WASD.packs) return sub;
+    const pick = (((raw.choices || {})[`${WASD.packs.subGroupKey(c.name, sub.name)}-kind`]) || [])[0];
+    const k = sub.kinds.options.find((o) => WASD.slug(o.name) === pick);
+    if (!k || c.level < (sub.kinds.level || 1)) return sub;
+    const join = (a, b2) => { const out = { ...(a || {}) }; Object.keys(b2 || {}).forEach((l) => { out[l] = [...(out[l] || []), ...b2[l]]; }); return out; };
+    const named = (list) => list.map((n) => (WASD.spells.find((x) => x.name.toLowerCase() === n.toLowerCase()) || {}).name).filter(Boolean);
+    const always = Object.fromEntries(Object.keys(k.alwaysPrepared || {}).map((l) => [l, named(k.alwaysPrepared[l])]));
+    return { ...sub, kind: k.name, features: join(sub.features, k.features), alwaysPrepared: join(sub.alwaysPrepared, always), spellList: [...(sub.spellList || []), ...named(k.spellList || [])] };
+  }
+
   function derive(raw) {
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
@@ -166,8 +181,9 @@
       // casting: the class's spellcasting, or its subclass's (WASD.castingOf).
       // opts: the optional class features from packs the player turned on (each from its level); replaced: the names they replace.
       const on = cd ? (raw.choices || {})[`optional-${WASD.slug(c.name)}`] : null;
-      const opts = Array.isArray(on) ? optionsFor(c.name).filter((o) => on.includes(o.id) && c.level >= o.level) : [];
-      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null, casting: cd ? WASD.castingOf(c.name, c.subclass) : null,
+      // An option for a subclass's feature counts only with that subclass.
+      const opts = Array.isArray(on) ? optionsFor(c.name).filter((o) => on.includes(o.id) && c.level >= o.level && (!o.subclass || WASD.slug(o.subclass) === WASD.slug(c.subclass || ''))) : [];
+      return { ...c, first: i === 0, cd, sub: cd ? withKind(WASD.subclassOf(c.name, c.subclass), c, raw) : null, casting: cd ? WASD.castingOf(c.name, c.subclass) : null,
         opts, replaced: opts.flatMap((o) => o.replaces || []) };
     });
     const [main] = classes;
@@ -256,6 +272,22 @@
       scores[a.key] = Math.max(bases[a.key] + b(a.key), setTo[a.key] || 0);
       mods[a.key] = abilityMod(scores[a.key]);
     });
+    // Powers from packs that are switched on (raw.combat.active[id], js/powers.js): while what they need is worn (no armor,
+    // or light armor; no shield), their bonuses count, a number or an ability modifier (at least 1). Not ability scores,
+    // so they are added here, once the modifiers are known.
+    const armorWorn = equipped.find((i) => i.armor);
+    const armorKind = !armorWorn ? 'none' : armorWorn.armor.addDex === false ? 'heavy' : armorWorn.armor.maxDex != null ? 'medium' : 'light';
+    const packPowers = classes.flatMap((c) => [c.sub, ...c.opts].filter((src) => src && src.powers).flatMap((src) => src.powers
+      .filter((q) => c.level >= (q.level || 1) && !isReplaced(q.name, c.replaced))
+      .map((q) => {
+        const id = `pack-${WASD.slug(c.name)}-${WASD.slug(q.name)}`;
+        const blocked = [q.armor === 'none' && armorKind !== 'none' ? 'armor' : '', q.armor === 'light' && ['medium', 'heavy'].includes(armorKind) ? `${armorKind} armor` : '',
+          q.noShield && equipped.some((i) => i.kind === 'shield') ? 'a shield' : ''].filter(Boolean);
+        const parts = (q.modifiers || []).map((m) => ({ stat: m.stat, value: m.ability ? Math.max(1, mods[m.ability]) : num(m.value) }));
+        return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts };
+      })));
+    packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
+
     // Hit points: the saved maximum is what the levels gave. Feats and items come on top while they count:
     // flat, for each level, and 1 for each level when they raise the Constitution modifier.
     const hpExtra = (mods.con - abilityMod(withCapstone('con', raw.abilityScores.con))) * level + b('hp') + b('hpPerLevel') * level;
@@ -267,6 +299,16 @@
       (x.all ? ABILITIES.map((a) => a.key) : [x.ability]).forEach((k) => { if (!saveProfs.includes(k)) saveProfs.push(k); });
     });
     feats.filter((x) => x.def).forEach((x) => saveProfs.push(...(x.def.saves || []), ...(x.def.raise && x.def.raise.save && x.raises ? [x.raises] : [])));
+    // A pack subclass's saving throw (save: from its level). A character that already has it chooses one of `instead`
+    // (the choice group <subclass key>-save, read here before the choices are worked out, like the optional features).
+    const savesBefore = saveProfs.slice();
+    classes.forEach((c) => {
+      const sv = c.sub && c.sub.save;
+      if (!sv || c.level < (sv.level || c.sub.level || 1)) return;
+      if (!savesBefore.includes(sv.ability)) { if (!saveProfs.includes(sv.ability)) saveProfs.push(sv.ability); return; }
+      const pick = (((raw.choices || {})[`${WASD.packs.subGroupKey(c.name, c.sub.name)}-save`]) || [])[0];
+      if ((sv.instead || []).includes(pick) && !saveProfs.includes(pick)) saveProfs.push(pick);
+    });
     // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
     const auraRule = (classWith('saveAura') || { cd: {} }).cd.saveAura;
     const aura = auraRule ? Math.max(auraRule.min, mods[auraRule.ability]) : 0;
@@ -328,7 +370,7 @@
     const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
     const choices = WASD.resolveChoices
       ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, fightingStyles: fsChosen.slice(),
-        styleOwners: fsSlots.filter((x) => x.chosen).map((x) => ({ name: x.chosen, owner: classes.find((c) => c.name === x.cls) })) })
+        styleOwners: fsSlots.filter((x) => x.chosen).map((x) => ({ name: x.chosen, owner: classes.find((c) => c.name === x.cls) })), savesBefore })
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], resources: [] };
     // Weapons picked for a feat (ids) count like the others, from here on (attacks are worked out below).
     (choices.weapons || []).forEach((id) => { if (!weaponProfs.includes(id)) weaponProfs.push(id); });
@@ -470,6 +512,9 @@
         ? `+${rageDamage} damage with Strength melee weapon attacks, advantage on Strength checks and saves (both added for you), and resistance to bludgeoning, piercing and slashing damage (halve it yourself)`
         : 'no benefits while you wear heavy armor'}. No spells or concentration.${mindless ? ' You can’t be charmed or frightened.' : ''}${on.frenzy ? ' One melee weapon attack as a bonus action each turn after the first.' : ''}` });
     }
+    packPowers.filter((q) => q.on).forEach((q) => active.push({ id: q.id, name: q.name, text: q.blocked.length
+      ? `no benefits while you have ${WASD.listNames(q.blocked, 'or')}. ${q.text}`
+      : `${q.parts.length ? `${q.parts.map((m) => `${m.value >= 0 ? '+' : ''}${m.value} ${STAT_LABELS[m.stat]}`).join(', ')} (added for you). ` : ''}${q.text}` }));
     if (reckless) active.push({ id: 'reckless', name: 'Reckless Attack', text: 'advantage on your Strength melee weapon attacks this turn; attacks against you have advantage until your next turn.' });
     const sources = rollSources(mindless ? conditions.filter((c) => c !== 'frightened') : conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
       lacks.length ? `Not proficient with ${lacks.join(' or ')}` : '');
@@ -664,6 +709,27 @@
         note: [unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].join('. '),
       });
     }
+    // Attack rows from a pack subclass or optional class feature (an energy bolt, a blade of the mind), from their level:
+    // proficient, the better of its abilities, to hit like a weapon or a spell. Its die can come from a column of its
+    // table or the class's, or be the Monk's Martial Arts die.
+    const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
+    classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && src.attacks).forEach((src) => src.attacks
+      .filter((a) => c.level >= (a.level || 1) && !isReplaced(a.name, c.replaced)).forEach((a) => {
+        const keys = [].concat(a.ability || []).filter((k) => k in mods);
+        if (!keys.length) return;
+        const mod = Math.max(...keys.map((k) => mods[k]));
+        const key = keys.find((k) => mods[k] === mod);
+        const col = a.die && ((src.track || {})[a.die] || ((c.cd && c.cd.track) || {})[a.die]);
+        const face = !a.die ? '' : col ? String(col[c.level - 1] || '') : /^martial arts$/i.test(a.die) ? martialDie(c.level) : '';
+        const dice = a.dice || (face ? (/^\d/.test(face) ? face : `${a.count || 1}${face.startsWith('d') ? face : `d${face}`}`) : '');
+        if (!dice) return;
+        attacks.push({
+          id: `pack-${WASD.slug(c.name)}-${WASD.slug(a.name)}`, name: a.name, toHit: pb + mod + (a.spell ? b('spellAttack') : b('toHit')),
+          effects: attackEffects(key, !a.range), range: a.range,
+          damage: [{ dice, bonus: a.noMod ? 0 : mod + (a.spell ? 0 : b('damage')), type: a.type }, ...(a.extra ? [{ dice: a.extra.dice, bonus: 0, type: a.extra.type }] : [])],
+          note: [a.spell ? 'A spell attack' : '', a.note, src.name].filter(Boolean).join('. '),
+        });
+      })));
     if (sacred && equippedWeapons.length) {
       const held = attacks.find((a) => a.id === sacred);
       if (held) active.push({ id: 'sacred', name: 'Sacred Weapon', text: `${held.name}: +${Math.max(1, mods.cha)} to hit (added for you), counts as magical, sheds bright light.` });
@@ -796,7 +862,8 @@
             ? Math.max(1, mods[t.ability] + (t.prepared === 'halfLevel' ? Math.floor(c.level / 2) : c.level)) : null,
           spellbook: !!t.spellbook,
           ritual: !!t.ritual,                        // a pack class that casts its ritual spells as rituals
-          lists: [c.name, ...(t.lists || [])],       // the classes whose spells it chooses from
+          // The classes whose spells it chooses from; a pack subclass can add whole lists (a Sorcerer that can choose Cleric spells).
+          lists: [...new Set([c.name, ...(t.lists || []), ...((c.sub && c.sub.spellLists) || [])])],
           extraSpells: [...((c.sub && c.sub.spellList) || []), ...c.opts.flatMap((o) => o.spellList || []), ...(t.spells || [])], // more spells on its list (subclass, optional feature, pack class)
         };
       };
@@ -840,9 +907,10 @@
       to.max += x.max;
       to.used = Math.min(to.max, to.savedUsed);
       to.left = to.max - to.used;
-      to.note = `${to.note ? `${to.note} ` : ''}Includes ${x.max} from ${x.name}.`;
+      // A die of another size is named (a d6 from a fighting style joining a Battle Master's d8s).
+      to.note = `${to.note ? `${to.note} ` : ''}Includes ${x.max} from ${x.name}${x.die && x.die !== to.die ? ` (${x.max === 1 ? `a ${x.die}` : `${x.die}s`})` : ''}.`;
       return false;
-    }).map(({ addsTo, savedUsed, ...x }) => x);
+    }).map(({ addsTo, savedUsed, die, ...x }) => x);
     const resources = joinCounters(resDefs.filter((x) => x.lv >= (x.d.from || 1)).map(({ d, lv, cd }) => {
       let max;
       // A null in a table means unlimited (Rage at Barbarian 20, Wild Shape at Druid 20).
@@ -856,14 +924,17 @@
       else if (d.prof) max = d.prof === 2 ? pb * 2 : pb;
       else max = d.uses || 1;
       const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
+      // Its die: from a table column (pack), the class table (SRD), or a fixed one (a pack feat's or option's d6).
+      const die = d.dieTable ? d.dieTable[lv - 1] || '' : d.dieFrom && cd && cd.track[d.dieFrom] ? cd.track[d.dieFrom][lv - 1] : typeof d.die === 'string' && /^d\d+$/.test(d.die) ? d.die : '';
       // 'none' (some items): it doesn't come back with a rest.
       const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item, addsTo: d.addsTo || '', savedUsed: usedMap[d.id] || 0,
-        shortRegain: d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
+        // A short rest gives back this many (a pack's shortRegain is a number, from the counter's own level).
+        shortRegain: typeof d.shortRegain === 'number' ? d.shortRegain : d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
         // Once spent, used again by spending a spell slot ({ slot: lowest level }) or a use of another counter ({ counter: name }).
         ...(d.again ? { again: d.again } : {}),
-        note: d.dieTable ? (d.dieTable[lv - 1] ? `Your die: ${d.dieTable[lv - 1]}.` : '')
-          : d.dieFrom && cd.track[d.dieFrom] ? `Your die: ${cd.track[d.dieFrom][lv - 1]}.` : d.note || '' };
+        die,
+        note: die ? `Your die: ${die}.` : d.note || '' };
     }).filter((x) => x.max > 0 || x.unlimited)
       // Channel Divinity from two classes (Cleric and Paladin) is one pool: the uses don't add up, the higher count is yours.
       .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i)))))
@@ -939,6 +1010,44 @@
       features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
     });
 
+    // Companions from a pack subclass or optional feature: a small stat block whose numbers grow with you (your
+    // proficiency bonus, your level in that class, an ability modifier, your spell attack). Of two or more, the chosen
+    // one. raw.combat.companions keeps the damage each has taken: { id: { lost } }.
+    const companions = [];
+    const compState = raw.combat.companions || {};
+    classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && (src.companions || []).length).forEach((src) => {
+      // A subclass's companion goes with its feature when an optional feature replaces it (not an option's own).
+      let list = src.companions.filter((m) => c.level >= (m.level || 1) && !(src === c.sub && isReplaced(m.feature || m.name, c.replaced)));
+      if (src.companions.length > 1) {
+        const key = src === c.sub ? `${WASD.packs.subGroupKey(c.name, src.name)}-companion` : `${WASD.packs.optionGroupKey(c.name, src.name)}-companion`;
+        const pick = [].concat((raw.choices || {})[key] || [])[0];
+        list = list.filter((m) => WASD.slug(m.name) === pick);
+      }
+      list.forEach((m) => {
+        const id = `comp-${WASD.slug(c.name)}-${WASD.slug(m.name)}`;
+        const own = (k) => Math.floor((((m.scores || {})[k] || 10) - 10) / 2);
+        const hpRule = m.hp || {};
+        const grows = (hpRule.perLevel || 0) * c.level + (hpRule.ability ? mods[hpRule.ability] : 0);
+        const max = Math.max(1, hpRule.higher ? Math.max(hpRule.base || 0, grows) : (hpRule.base || 0) + grows);
+        const lost = Math.max(0, Math.min(max, Math.floor(Number((compState[id] || {}).lost) || 0)));
+        const spellKey = c.casting && c.casting.ability;
+        companions.push({
+          id, name: m.name, kind: m.kind || '', source: `${src.name} (${c.name} ${c.level})`, cls: c.name,
+          ac: (m.ac || 10) + (m.acProf ? pb : 0), hp: { current: max - lost, max }, speed: m.speed || '',
+          scores: ABILITIES.map((a) => a.key).filter((k) => m.scores && k in m.scores).map((k) => ({ key: k, score: m.scores[k], mod: own(k) })),
+          saves: (m.saves || []).map((k) => ({ key: k, mod: own(k) + pb })),
+          skills: (m.skills || []).map((n) => { const sk = SKILLS.find((x) => x.name === n); return { name: n, mod: (sk ? own(sk.ability) : 0) + pb }; }),
+          traits: m.traits || [],
+          attacks: (m.attacks || []).map((a) => ({
+            id: `${id}-${WASD.slug(a.name)}`, name: `${a.name} (${m.name})`, companion: true, effects: null, range: a.range || '',
+            toHit: a.hit === 'spell' ? (spellKey ? pb + mods[spellKey] + b('spellAttack') : null) : typeof a.hit === 'number' ? a.hit + (a.hitProf ? pb : 0) : own(a.hit) + pb,
+            damage: [{ dice: a.dice, bonus: (a.bonus || 0) + (a.damageProf ? pb : 0), type: a.type }],
+            note: [a.hit === 'spell' ? (spellKey ? 'Uses your spell attack' : `Uses your spell attack: you need ${c.name} spellcasting`) : '', a.note].filter(Boolean).join('. '),
+          })),
+        });
+      });
+    }));
+
     return {
       identity: {
         ...raw.identity, race: split.race, subrace: split.subrace, raceLabel: split.subrace || split.race,
@@ -954,6 +1063,8 @@
       },
       proficiencyBonus: pb,
       classTrack, // [{ label, value, cls, sub? }]; value null = not yet; sub: the subclass whose table it is
+      packPowers: packPowers.map(({ parts, ...q }) => q), // [{ id, name, cls, level, spends, text, source, on, blocked }] (js/powers.js)
+      companions, // [{ id, name, kind, source, cls, ac, hp: { current, max }, speed, scores, saves, skills, traits, attacks }] (Combat card)
       supremeHealing: !!subWith('maxHealDice'), // Life Domain 17
       combat: {
         armorClass,

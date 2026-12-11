@@ -252,13 +252,13 @@ async function subclassForm() {
   setPacks([CLEAN()]); await go('#/content');
   await click('#pack-new-subclass');
   await put('#className', 'Wizard'); await put('#entryName', 'Test School'); await next();
-  await put('#feature1-name', 'X'); await put('#feature1-text', 'Y.'); await next(); await next(); await next();
+  await put('#feature1-name', 'X'); await put('#feature1-text', 'Y.'); await next(); await next(); await next(); await next();
   ok(/Spells \(optional\)/.test(heading()), 'a Wizard subclass has no Spellcasting step: ' + heading());
   await $('#wizard-cancel').click(); await tick();
 
   await click('#pack-new-subclass');
   await put('#className', 'Rogue'); await put('#entryName', 'Shadow Scholar'); await next();
-  await put('#feature1-name', 'Shadow Study'); await put('#feature1-text', 'Made up.'); await next(); await next(); await next();
+  await put('#feature1-name', 'Shadow Study'); await put('#feature1-text', 'Made up.'); await next(); await next(); await next(); await next();
   ok(/Spellcasting \(optional\)/.test(heading()) && /Rogues don’t cast spells/.test(body()), 'a Rogue subclass can bring spellcasting: ' + heading());
   await put('#castType', 'third');
   ok($('#castFrom').value === '3' && ![...$('#castFrom').options].some((o) => o.value === '2') && $('#castList-wizard') && /From Rogue level/.test(body()), 'from Rogue level 3 or later, with the class lists');
