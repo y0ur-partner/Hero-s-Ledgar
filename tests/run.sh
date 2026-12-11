@@ -135,7 +135,7 @@ run_suite() {
     powers)     build_app_page powers "suites/powers.js";   check powers powers "" 1280 $((90000*S)) ;;
     multiclass) build_app_page multiclass "suites/multiclass.js"; check multiclass multiclass "" 1280 $((120000*S)) ;;
     spells)     build_app_page spells "suites/spells.js";   check spells spells "" 1280 $((90000*S)) ;;
-    packs)      build_app_page packs "suites/packs.js";     check packs packs "" 1280 $((120000*S)) ;;
+    packs)      build_app_page packs "suites/packs.js";     check packs packs "" 1280 $((180000*S)) ;;
     feats)      build_app_page feats "suites/feats.js";     check feats feats "" 1280 $((180000*S)) ;;
     races)      build_app_page races "suites/races.js";     check races races "" 1280 $((120000*S)) ;;
     pack-classes) build_app_page pack-classes "suites/pack-classes.js"; check pack-classes pack-classes "" 1280 $((120000*S)) ;;

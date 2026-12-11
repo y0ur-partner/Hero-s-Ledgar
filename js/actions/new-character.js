@@ -71,10 +71,10 @@
   /** The race choices from the wizard, in the shape WASD.raceInfo() takes. Fields racePick1.. and raceSkill1.. */
   const numbered = (f, key, n) => Array.from({ length: n }, (_, i) => f[`${key}${i + 1}`]);
   const raceOpts = (f) => {
-    const picks = WASD.racePicks(f.race);
+    const picks = WASD.racePicks(f.race, f.subrace);
     return {
       subrace: f.subrace, ancestry: f.ancestry,
-      abilityPicks: numbered(f, 'racePick', picks.abilities ? picks.abilities.count : 0), skillPicks: numbered(f, 'raceSkill', picks.skills),
+      abilityPicks: numbered(f, 'racePick', pickCount(f)), skillPicks: numbered(f, 'raceSkill', picks.skills), spread: f.raceSpread,
       ...(moving(f) ? { moves: numbered(f, 'raceMove', increases(f).length) } : {}),
     };
   };
@@ -82,6 +82,9 @@
   const increases = (f) => (f.race ? WASD.raceIncreases(f.race, (WASD.splitRace(f.race, f.subrace) || {}).subrace || f.subrace) : []);
   const moving = (f) => f.raceMoveOn === 'move' && WASD.packs.ruleFrom('moveRaceIncreases').length > 0;
   const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+  /** How many scores the race lets the player raise now (a spread: 2 for +2 and +1, 3 for +1 three times). */
+  const pickCount = (f) => { const a = WASD.racePicks(f.race, f.subrace).abilities; return !a ? 0 : a.spread ? (f.raceSpread === '111' ? 3 : 2) : a.count; };
+  const pickValue = (f, i) => { const a = WASD.racePicks(f.race, f.subrace).abilities; return a.spread ? (f.raceSpread === '111' ? 1 : [2, 1][i - 1]) : a.value; };
   /** Safe id from a value with spaces ("High Elf" -> "High-Elf"). */
   const slug = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '-');
 
@@ -371,11 +374,16 @@
         value: a.id, label: `${a.name}: ${a.type}, ${a.area}, ${a.save === 'dex' ? 'Dexterity' : 'Constitution'} save`,
       })), f.ancestry);
     }
-    const picks = WASD.racePicks(f.race);
+    const picks = WASD.racePicks(f.race, f.subrace);
     if (picks.abilities) {
-      const { count, value, exclude } = picks.abilities;
+      const { exclude } = picks.abilities;
+      if (picks.abilities.spread) {
+        html += picker('raceSpread', 'Ability score increases', [{ value: '21', label: '+2 to one score and +1 to another' }, { value: '111', label: '+1 to three scores' }], f.raceSpread || '21');
+        if (!f.raceSpread) f.raceSpread = '21';
+      }
+      const count = pickCount(f);
       const abil = ABILITIES.filter((a) => !exclude.includes(a.key)).map((a) => ({ value: a.key, label: a.name }));
-      for (let i = 1; i <= count; i++) html += picker(`racePick${i}`, `${count > 1 ? `${ORDINAL[i - 1]} ability` : 'Ability'} +${value}`, abil, f[`racePick${i}`]);
+      for (let i = 1; i <= count; i++) html += picker(`racePick${i}`, `${count > 1 ? `${ORDINAL[i - 1]} ability` : 'Ability'} +${pickValue(f, i)}`, abil, f[`racePick${i}`]);
     }
     // An optional rule from a pack: the race's own increases can go to other ability scores.
     const rulePacks = WASD.packs.ruleFrom('moveRaceIncreases');
@@ -392,7 +400,7 @@
     }
     if (picks.skills) {
       // Any skills; the Skills step that follows leaves these out of the class list.
-      const skills = WASD.rules.SKILLS.map((s) => ({ value: s.name, label: s.name }));
+      const skills = WASD.rules.SKILLS.filter((s) => !picks.skillsFrom || picks.skillsFrom.includes(s.name)).map((s) => ({ value: s.name, label: s.name }));
       const what = r.pack ? f.race : 'Skill Versatility';
       for (let i = 1; i <= picks.skills; i++) html += picker(`raceSkill${i}`, `${picks.skills > 1 ? `${ORDINAL[i - 1]} skill` : 'Skill'} (${what})`, skills, f[`raceSkill${i}`]);
     }
@@ -417,7 +425,7 @@
     {
       title: 'Class',
       render: ({ fields: f }) => {
-        const list = choices('className', 'Choose a class', Object.keys(WASD.classData).map((k) => {
+        const list = choices('className', 'Choose a class', offeredClasses().map((k) => {
           const c = WASD.classData[k];
           const subs = WASD.subclassesFor(k).map((s) => s.name).join(', ');
           const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}${subs ? `: ${subs}` : ''}.` : '';
@@ -429,7 +437,7 @@
       },
       rerenderOnChange: true,
       validate: ({ fields: f }) => {
-        if (!f.className) return { message: 'Choose a class.', field: `className-${Object.keys(WASD.classData)[0]}` };
+        if (!f.className || !offeredClasses().includes(f.className)) return { message: 'Choose a class.', field: `className-${slug(offeredClasses()[0] || "")}` };
         if (subOptions(f).length && !subOptions(f).some((s) => s.name === f.subclassPick)) return { message: 'Choose a subclass.', field: WASD.packForms.firstChoice(f.className, 'subclassPick') };
         if (wantsDragon(f) && !f.dragonAncestor) return { message: 'Choose your dragon ancestor.', field: 'dragonAncestor' };
         return null;
@@ -440,7 +448,7 @@
       rerenderOnChange: true,
       actions: WASD.choiceUI.actions, // race choices with several picks
       render: ({ fields: f }) => `
-        ${choices('race', 'Choose a race', Object.keys(WASD.raceData).map((k) => {
+        ${settingNote()}${choices('race', 'Choose a race', offeredRaces().map((k) => {
           const r = WASD.raceData[k];
           const subs = r.subraces.length ? ` ${r.subraces.length > 1 ? 'Subraces' : 'Subrace'}: ${r.subraces.map((s) => s.name).join(', ')}.` : '';
           return { value: k, desc: `${r.blurb ? `${r.blurb} ` : ''}Speed ${r.speed} ft.${r.pack && r.small ? ' Small.' : ''}${subs}${r.pack ? ` From your pack ${r.pack}.` : ''}` };
@@ -448,9 +456,9 @@
         ${raceOptions(f)}`,
       validate({ fields: f }) {
         const r = WASD.raceDef(f.race);
-        if (!r) return { message: 'Choose a race.', field: 'race-Human' };
+        if (!r || !offeredRaces().includes(f.race)) return { message: 'Choose a race.', field: `race-${slug(offeredRaces()[0] || 'Human')}` };
         if (r.ancestry && !f.ancestry) return { message: 'Choose a draconic ancestry.', field: 'ancestry' };
-        const picks = WASD.racePicks(f.race);
+        const picks = WASD.racePicks(f.race, f.subrace);
         /** Every numbered pick chosen, and no two the same. */
         const all = (key, n, what) => {
           const list = numbered(f, key, n);
@@ -464,11 +472,11 @@
         if (moving(f)) {
           // Each increase to a different ability score, the moved ones and the ones picked.
           const n = increases(f).length;
-          const targets = [...numbered(f, 'raceMove', n), ...(picks.abilities ? numbered(f, 'racePick', picks.abilities.count) : [])];
+          const targets = [...numbered(f, 'raceMove', n), ...(picks.abilities ? numbered(f, 'racePick', pickCount(f)) : [])];
           const twice = targets.findIndex((k, i) => k && targets.indexOf(k) < i);
           if (twice >= 0) return { message: 'Two increases can’t go to the same ability score. Choose different ones.', field: twice < n ? `raceMove${twice + 1}` : `racePick${twice - n + 1}` };
         }
-        return (picks.abilities && all('racePick', picks.abilities.count, 'ability to raise'))
+        return (picks.abilities && all('racePick', pickCount(f), 'ability to raise'))
           || (picks.skills && all('raceSkill', picks.skills, 'skill')) || null;
       },
     },
@@ -699,6 +707,11 @@
       },
     },
   ];
+
+  // A campaign setting (a content pack's) can leave some of the free rules' classes and races out.
+  const offeredClasses = () => Object.keys(WASD.classData).filter((c) => WASD.packs.allowsClass(c));
+  const offeredRaces = () => Object.keys(WASD.raceData).filter((r) => WASD.packs.allowsRace(r));
+  const settingNote = () => { const st = WASD.packs.setting(); return st && (st.classes || st.races) ? `<p class="hint">The setting in your pack ${esc(st.pack)} offers some of the free rules’ classes and races only.</p>` : ''; };
 
   /** Can any race give a feat (a content pack's)? Then the Feat step may come until a race is chosen. */
   const raceGivesFeat = () => Object.values(WASD.raceData).some((r) => r.feat);

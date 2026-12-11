@@ -895,6 +895,87 @@ async function customConditions() {
   setPacks([]); await tick(100);
 }
 
+// A campaign setting: made-up content.
+const SETTING_PACK = {
+  id: 'world', name: 'Test World',
+  races: [{ name: 'Seafolk', speed: 30, bonuses: { con: 2 }, abilityPicks: { spread: true }, blurb: 'Made up.' }],
+  subraces: [{ race: 'Seafolk', name: 'Reef Seafolk', pick: { skills: 1 }, skillsFrom: ['Athletics', 'History'], cantrips: ['Light'], spellAbility: ['int', 'wis', 'cha'] }],
+  items: [{ name: 'Test Pistol', kind: 'weapon', stats: { cat: 'martial', kind: 'ranged', dice: '1d6', type: 'piercing', props: ['ammunition'], range: '30/90' } }],
+  setting: { classes: ['Bard', 'Fighter'], races: ['Human'], spellLists: { Bard: ['Vicious Mockery', 'Healing Word', 'Cure Wounds'] }, weaponProfs: { Bard: ['Test Pistol', 'Greatsword'] }, words: true },
+};
+async function campaignSetting() {
+  ok(/a class of the free rules/.test(err({ setting: { classes: ['Space Wizard'] } })) && /a race of the free rules/.test(err({ setting: { races: ['Orcs'] } })) && !err({ ...SETTING_PACK }), 'the setting is checked');
+  setPacks([SETTING_PACK]); await tick(100);
+  // A race whose player picks +2 and +1, or +1 three times.
+  const spread = WASD.raceInfo('Seafolk', { abilityPicks: ['str', 'dex'], spread: '21' }).bonuses;
+  const three = WASD.raceInfo('Seafolk', { abilityPicks: ['str', 'dex', 'wis'], spread: '111' }).bonuses;
+  ok(spread.str === 2 && spread.dex === 1 && spread.con === 2 && three.str === 1 && three.dex === 1 && three.wis === 1 && !three.cha, 'a spread race: +2 and +1, or +1 three times: ' + JSON.stringify([spread, three]));
+  ok(K.setting().pack === 'Test World' && K.allowsClass('Bard') && !K.allowsClass('Wizard') && K.allowsRace('Seafolk') && !K.allowsRace('Elf'), 'only the ticked free-rules classes and races, and the pack’s own');
+  // New character: the class and race lists.
+  WASD.addCharacter(mk('Fighter', 1)); await go('#/');
+  await click('#new-character'); await put('#char-name-input', 'Sia'); await next();
+  const classes = [...document.querySelectorAll('input[name="className"]')].map((x) => x.value);
+  ok(classes.join() === 'Bard,Fighter', 'New character offers Bard and Fighter only: ' + classes.join());
+  await click('#className-Bard'); await next();
+  const races = [...document.querySelectorAll('input[name="race"]')].map((x) => x.value);
+  ok(races.join() === 'Human,Seafolk' && /setting in your pack Test World/.test(body()), 'and Human and the pack’s Seafolk: ' + races.join());
+  await click('#race-Seafolk');
+  ok($('#raceSpread') && $('#racePick1') && $('#racePick2') && !$('#racePick3') && /\+2/.test($('label[for="racePick1"]').textContent), 'Seafolk: +2 and +1 to choose');
+  await put('#raceSpread', '111'); await tick(60);
+  ok($('#racePick3') && /\+1/.test($('label[for="racePick1"]').textContent), 'or +1 three times');
+  const reef = (() => { const f2 = { charName: 'Rea', className: 'Fighter', race: 'Seafolk', subrace: 'Reef Seafolk', raceSpread: '21', racePick1: 'str', racePick2: 'dex', raceSkill1: 'History' };
+    Object.entries(WASD.classData.Fighter.suggested).forEach(([k, v]) => { f2['score-' + k] = String(v); }); return WASD.newCharacter.build(f2); })();
+  const reefLight = () => WASD.rules.derive(reef).spellcasting.spells.find((x) => x.name === 'Light');
+  ok(reefLight() && WASD.rules.derive(reef).choices.some((g) => g.id === 'raceAbility-seafolk-reef-seafolk' && g.left === 1), 'its spell ability is a choice: ' + JSON.stringify(WASD.rules.derive(reef).choices.map((g) => g.id)));
+  reef.choices = { ...(reef.choices || {}), 'raceAbility-seafolk-reef-seafolk': ['wis'] };
+  ok(reefLight().uses === 'wis' || reefLight().abilityKey === 'wis', 'chosen: Wisdom: ' + JSON.stringify(reefLight()));
+  ok($('#raceSkill1') && [...$('#raceSkill1').options].map((o) => o.value).filter(Boolean).join() === 'Athletics,History', 'its subrace picks a skill from its list: ' + ($('#raceSkill1') && [...$('#raceSkill1').options].map((o) => o.value).join()));
+  await click('#wizard-cancel');
+  // A Bard: only the setting's spells; the setting's weapons.
+  const bard = mk('Bard', 1); WASD.addCharacter(bard); await go('#/card/spellcasting');
+  await click('#change-spells');
+  for (let i = 0; i < 3 && !document.querySelector('[data-spell-row]'); i++) await next();
+  const listed = [...document.querySelectorAll('[data-spell-row]')].map((li) => li.dataset.spellFull);
+  ok(listed.length > 0 && listed.every((n) => ['Vicious Mockery', 'Healing Word', 'Cure Wounds'].includes(n)), 'the Bard chooses only from its setting list: ' + listed.join());
+  ok(document.querySelector('.spell-details p') && /\bspell\b/i.test([...document.querySelectorAll('.spell-details p')].map((x) => x.textContent).join(' ')), 'the free rules’ spell text keeps its words');
+  ok(/Creations|Tricks/.test(heading() + body()) && !/\bSpells\b/.test(heading()), 'the setting’s words in the dialog: ' + heading());
+  await click('#wizard-cancel');
+  const ch = WASD.character;
+  ok(ch.equipment.weaponProfs.includes('greatsword') && ch.equipment.weaponProfs.includes('name:test-pistol'), 'the setting’s weapons: ' + ch.equipment.weaponProfs.join());
+  await go('#/card/equipment'); await click('#item-new'); await click('#itemKind-pack'); await put('#packItem', 'Test Pistol'); await next();
+  await click('[id^="equip-test-pistol"]'); await tick();
+  const shot = WASD.character.combat.attacks.find((a) => a.name === 'Test Pistol');
+  ok(shot && !/Not proficient/.test(shot.note || '') && shot.toHit === 2 + WASD.character.abilities.find((a) => a.key === 'dex').mod, 'proficient with the pack’s pistol: ' + JSON.stringify(shot && { toHit: shot.toHit, note: shot.note }));
+  // The words: on the page, in names read aloud and in announcements.
+  await go('#/card/spellcasting');
+  const btn = $('#change-spells');
+  ok(/Creativity/.test(page()) && btn && /creations/i.test(btn.textContent) && !/spells/i.test(btn.textContent + (btn.getAttribute('aria-label') || '')), 'the card and its button: ' + (btn && btn.textContent));
+  WASD.announce('Spells and cantrips.'); await tick(100);
+  ok(/Creations and tricks/.test(status()), 'announcements: ' + status());
+  // The dialog on the Content packs page.
+  await go('#/content');
+  ok(/Classes: Bard and Fighter of the free rules/.test(page()) && /Words: Creations, Tricks, Creativity/.test(page()), 'the pack says what its setting does');
+  await click('#pack-setting-world');
+  ok($('#set-class-bard').checked && !$('#set-class-wizard').checked, 'the dialog shows the ticks');
+  await click('#set-class-wizard'); await next();
+  ok(/Vicious Mockery/.test($('#set-spells-bard').value), 'the Bard’s list in the dialog'); await next(); await next();
+  await click('#setWords'); await next(); await next();
+  ok(K.list()[0].setting.classes.includes('Wizard') && !K.list()[0].setting.words && K.allowsClass('Wizard'), 'saved: Wizard offered, no setting words: ' + JSON.stringify(K.list()[0].setting));
+  ok(!/Creativity/.test(page()), 'the usual words again');
+  setPacks([SETTING_PACK, { ...SETTING_PACK, id: 'world2', name: 'Other World', races: [], items: [] }]); await go('#/content'); await click('#packs-open-all');
+  ok(/Not used: the setting of Test World counts \(only one does\)/.test(page()), 'two settings: the page says which counts');
+  // A limited use with a fixed die in a subclass that has its own table (healing dice that are d6s).
+  const DICE = { class: 'Cleric', name: 'Domain of Dice', features: { 1: [{ name: 'Mender', summary: 'Dice.' }] }, columns: [{ label: 'Mending dice', values: { 1: 1, 2: 2, 3: 3 } }],
+    resources: [{ name: 'Mending dice', from: 1, column: 'Mending dice', die: 'd6', recharge: 'long' }] };
+  ok(!err({ subclasses: [DICE] }), 'a fixed die beside a table: ' + err({ subclasses: [DICE] }));
+  ok(/no column called “d7”/.test(err({ subclasses: [{ ...DICE, resources: [{ ...DICE.resources[0], die: 'd7' }] }] })), 'a die that is neither a column nor a die size is refused');
+  setPacks([{ id: 'dice', name: 'Dice', subclasses: [DICE] }]);
+  const menderRaw = mk('Cleric', 2, 'Domain of Dice'); menderRaw.identity.subclass = 'Domain of Dice';
+  const mender = WASD.rules.derive(menderRaw).combat.resources.find((x) => x.name === 'Mending dice');
+  ok(mender && mender.max === 2 && /d6/.test(mender.note), 'two mending dice, each a d6: ' + JSON.stringify(mender));
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so give the cantrips a spellcasting ability/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -1066,7 +1147,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, longLists, customConditions, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, longLists, customConditions, campaignSetting, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

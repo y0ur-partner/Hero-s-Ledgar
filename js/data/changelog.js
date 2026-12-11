@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Campaign settings',
+    items: [
+      'For a campaign in its own world, a content pack can have a setting: press Add a setting in the pack on the Content packs page.',
+      'It can choose which of the free rules’ classes and races New character and Level Up offer (your packs’ own are always offered), give a class its own spell list, and give a class more weapons by name, including your pack’s own weapons.',
+      'It can also use the setting’s own words: Creations, Tricks and Creativity instead of Spells, Cantrips and Spellcasting. The free rules’ spell descriptions stay as they are.',
+      'In a pack, a limited use can now show a fixed die (like healing dice that are d6s) even when its class or subclass has its own table.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Your own conditions',
     items: [
       'Add your own conditions to a content pack with “Add a condition” on the Content packs page, like Bleeding or a curse from your campaign. They can’t have the name of one in the free rules.',

@@ -232,7 +232,7 @@
         title: `Cast ${sp.name}`,
         render: ({ fields: f }) => `
           <p>${WASD.esc(WASD.spellPicker.facts(sp.data))}</p>
-          ${sp.data.higher ? `<p class="hint"><strong>At Higher Levels.</strong> ${WASD.esc(sp.data.higher)}</p>` : ''}
+          ${sp.data.higher ? `<p class="hint" data-keep-words><strong>At Higher Levels.</strong> ${WASD.esc(sp.data.higher)}</p>` : ''}
           <fieldset class="choices">
             <legend>Cast it with</legend>
             ${opts.map((o) => `<div class="choice"><input type="radio" name="castHow" id="cast-how-${o.value}" value="${o.value}"${f.castHow === o.value ? ' checked' : ''}><label for="cast-how-${o.value}">${WASD.esc(o.label)}</label></div>`).join('')}

@@ -285,7 +285,7 @@
         rerenderOnChange: true, // a Sorcerer also picks a dragon
         render({ fields: f }) {
           const stop = WASD.whyNoNewClass(before);
-          const others = Object.keys(WASD.classData).filter((c) => !mine.some((m) => m.name === c));
+          const others = Object.keys(WASD.classData).filter((c) => !mine.some((m) => m.name === c) && WASD.packs.allowsClass(c)); // a setting can leave some out
           const open = stop ? [] : others.filter((c) => !WASD.whyNotClass(before, c));
           const closed = stop ? [] : others.filter((c) => !open.includes(c));
           const dragon = needsDragon(f) ? F.dragonField(f) : '';

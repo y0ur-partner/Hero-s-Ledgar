@@ -262,7 +262,16 @@
     const profsOf = (c, key) => ((c.first ? c.cd : WASD.MULTICLASS[c.name]) || {})[key] || [];
     const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...fromRace('weaponProf'), ...featDefs.flatMap((d) => d.weaponProf || [])]);
     const armorProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]), ...fromRace('armorProf'), ...featDefs.flatMap((d) => d.armorProf || [])]);
-    const knowsWeapon = (w) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id);
+    // A campaign setting can give a class more weapons by name: a free-rules weapon's id, or a pack weapon's name ('name:<slug>').
+    const setting = WASD.packs && WASD.packs.setting ? WASD.packs.setting() : null;
+    if (setting && setting.weaponProfs) {
+      classes.forEach((c) => Object.keys(setting.weaponProfs).filter((k) => WASD.slug(k) === WASD.slug(c.name)).forEach((k) => setting.weaponProfs[k].forEach((n) => {
+        const w = WASD.WEAPONS.find((x) => WASD.slug(x.name) === WASD.slug(n) || x.id === WASD.slug(n));
+        const id = w ? w.id : `name:${WASD.slug(n)}`;
+        if (!weaponProfs.includes(id)) weaponProfs.push(id);
+      })));
+    }
+    const knowsWeapon = (w, name) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id) || (!!name && weaponProfs.includes(`name:${WASD.slug(name)}`));
     const knowsArmor = (cat) => !main.cd || armorProfs.includes(cat);
     // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
     // and Remarkable Athlete (Champion 7, rounded up, Strength/Dexterity/Constitution only).
@@ -397,7 +406,9 @@
       return Array.from({ length: allowed }, (_, index) => ({ cls: c.name, first: c.first, index, options: def.options, chosen: mine[index] || '' }));
     });
     // Racial spells use the race's ability (High Elf: Intelligence; a pack race says which).
-    const raceAbility = (raceSub && raceSub.spellAbility) || (raceDef && raceDef.spellAbility) || '';
+    // A pack race's ability can be the player's choice (raceAbility-<race key> in the choices; the first until then).
+    const abilityOfPart = (p, key) => (Array.isArray(p.spellAbility) ? ([].concat((raw.choices || {})[`raceAbility-${key}`] || []).find((k) => p.spellAbility.includes(k)) || p.spellAbility[0]) : p.spellAbility);
+    const raceAbility = (raceSub && raceSub.spellAbility && abilityOfPart(raceSub, `${WASD.slug(split.race)}-${WASD.slug(raceSub.name)}`)) || (raceDef && raceDef.spellAbility && abilityOfPart(raceDef, WASD.slug(split.race))) || '';
     const cantripClass = (raceSub && raceSub.cantripClass) || (raceDef && raceDef.cantripClass) || '';
     // Cantrips a pack race or subrace lets you pick: from one class's list, or any.
     const cantripsFrom = raceSub && (raceSub.pick || {}).cantrips ? split.subrace : split.race;
@@ -631,7 +642,7 @@
       const boost = boosts(a.id, usedAbility(ability) === 'str', w.kind === 'melee');
       // Small creatures have disadvantage with heavy weapons, whatever else is going on.
       const always = w.props.includes('heavy') && raceDef && raceDef.small ? 'a heavy weapon (Small creature)' : '';
-      const prof = a.proficient !== false && knowsWeapon(w);
+      const prof = a.proficient !== false && knowsWeapon(w, a.name);
       const melee = w.kind === 'melee';
       const twoHanded = w.props.includes('two-handed');
       const notes = [WASD.weaponPropsText(w, true)];
@@ -755,7 +766,7 @@
     // proficient, the better of its abilities, to hit like a weapon or a spell. Its die can come from a column of its
     // table or the class's, or be the Monk's Martial Arts die.
     const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
-    classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && src.attacks).forEach((src) => src.attacks
+    classes.forEach((c) => [c.cd && c.cd.pack ? c.cd : null, c.sub, ...c.opts].filter((src) => src && src.attacks).forEach((src) => src.attacks
       .filter((a) => c.level >= (a.level || 1) && !isReplaced(a.name, c.replaced)).forEach((a) => {
         const keys = [].concat(a.ability || []).filter((k) => k in mods);
         if (!keys.length) return;

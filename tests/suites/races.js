@@ -62,7 +62,7 @@ async function checkingFiles() {
   ok(/ability score increases, not in the bonuses/.test(race({ modifiers: [{ stat: 'str', value: 1 }] })) && /1 to 6/.test(race({ abilityPicks: { count: 7, by: 1 } })) && /aren’t 6 other/.test(race({ bonuses: { str: 1 }, abilityPicks: { count: 6, by: 1, others: true } })), 'bonuses and picks are checked');
   ok(/spellcasting ability/.test(race({ cantrips: ['Light'] })) && /spellcasting ability/.test(race({ spellsAt: { 3: ['Bless'] } })) && /level from 1 to 20/.test(race({ spellsAt: { 0: ['Bless'] }, spellAbility: 'wis' })) && /one of/.test(race({ pick: { cantrips: 1 }, cantripClass: 'Pirate', spellAbility: 'int' })), 'spells are checked');
   ok(/10 to 20/.test(race({ unarmored: { base: 30 } })) && /one of/.test(race({ weaponProf: ['laser'] })) && /text of/.test(race({ features: [{ name: 'A' }] })), 'natural armor, weapons and traits are checked');
-  ok(/race is missing/.test(sub({ race: '' })) && /belong to the race/.test(sub({ pick: { skills: 1 } })), 'a subrace needs a race, and leaves skill picks to it');
+  ok(/race is missing/.test(sub({ race: '' })) && !sub({ pick: { skills: 1 }, skillsFrom: ['Athletics', 'History'] }) && /skills to choose from/.test(sub({ pick: { skills: 1 }, skillsFrom: ['Juggling'] })), 'a subrace needs a race, and can pick skills from a list');
   const odd = K.check(fileOf({ races: [{ name: 'A', speed: 30, evil: 1, unarmored: { base: 12, evil: 1 } }], subraces: [{ race: 'A', name: 'B', evil: 1 }] })).pack;
   ok(!/evil/.test(JSON.stringify(odd)), 'only known fields are kept');
   ok(['constructor', '__proto__', 'toString'].every((n) => WASD.raceDef(n) === null && WASD.raceInfo(n) === null), 'names like “constructor” are no races');
@@ -178,7 +178,7 @@ async function raceForm() {
   await put('#raceName', 'Elf'); await put('#entryName', 'high elf'); await next(); ok(/already in the free rules/.test(error()), 'High Elf is taken for the Elf');
   await put('#entryName', 'Thicket Elf'); await next();
   ok(!$('#pickAbilities') && /on top of the race’s/.test(body()), 'a subrace adds increases, and has no picks of its own');
-  await put('#inc-wis', '1'); await next(); ok(!$('#pick-skills'), 'nor skill picks');
+  await put('#inc-wis', '1'); await next(); ok($('#pick-skills') && !$('#from-skill-athletics'), 'it can pick skills (from a list once a number is chosen)');
   await next(); await click('#trait-add'); await put('#trait1-name', 'Thicket Sense'); await put('#trait1-text', 'You hear twigs.'); await next(); await next(); await next();
   ok(/Thicket Elf, a subrace of Elf/.test(body()) && /Speed The race’s/.test(body()), 'review: ' + body());
   await next(); ok(/Thicket Elf saved/.test(status()) && WASD.raceData.Elf.subraces.map((s) => s.name).join() === 'High Elf,Thicket Elf', status());

@@ -58,8 +58,15 @@
    * A class's spells from minLevel to maxLevel, leaving out names in `except`. lists: the class's name, or the names of the
    * classes whose spells it chooses from. `extra`: more spells on its list (from its subclass or its content pack).
    */
-  const listFor = (lists, minLevel, maxLevel, except, extra) => {
+  const listFor = (lists, minLevel, maxLevel, except, extra, className) => {
     const from = [].concat(lists);
+    // A campaign setting can give a class its own list (js/packs.js setting.spellLists): then only those.
+    const st = WASD.packs && WASD.packs.setting ? WASD.packs.setting() : null;
+    const key = st && st.spellLists && className ? Object.keys(st.spellLists).find((k) => WASD.slug(k) === WASD.slug(className)) : null;
+    if (key) {
+      const only = st.spellLists[key].map((n) => n.toLowerCase());
+      return WASD.spells.filter((s) => only.includes(s.name.toLowerCase()) && s.level >= minLevel && s.level <= maxLevel && !(except || []).includes(s.name));
+    }
     return WASD.spells.filter((s) => (s.classes.some((c) => from.includes(c)) || (extra || []).includes(s.name))
       && s.level >= minLevel && s.level <= maxLevel && !(except || []).includes(s.name));
   };
@@ -288,7 +295,7 @@
         when: (st) => { const r = getRules(st); return can('cantrips') && !!r && r.cantripMax > 0; },
         render: (st) => {
           const r = getRules(st);
-          return picker(st, { key: 'pickCantrips', legend: `Choose ${r.cantripMax} cantrips`, list: listFor(r.lists, 0, 0, r.always.filter((n) => !(st.fields.pickCantrips || []).includes(n)), r.extra), max: r.cantripMax, hint: 'Cantrips can be cast at will, without a spell slot' });
+          return picker(st, { key: 'pickCantrips', legend: `Choose ${r.cantripMax} cantrips`, list: listFor(r.lists, 0, 0, r.always.filter((n) => !(st.fields.pickCantrips || []).includes(n)), r.extra, r.className), max: r.cantripMax, hint: 'Cantrips can be cast at will, without a spell slot' });
         },
         actions: { pickSpell: toggle },
         validate: (st) => tooMany(st, 'pickCantrips', getRules(st).cantripMax),
@@ -304,7 +311,7 @@
             prepared: `${r.several ? `Up to ${LEVEL_NAME[r.maxSpellLevel]}, the highest your ${r.className.toLowerCase()} level allows. ` : ''}Change them after a long rest. ${alwaysNote(r)}`.trim(),
             spellbook: r.spellMax === Infinity ? 'Add spells you have copied into your book' : 'You prepare some of them on the next step',
           }[r.kind];
-          return picker(st, { key: 'pickSpells', legend: label, list: listFor(r.lists, 1, r.maxSpellLevel, r.always, r.extra), max: r.spellMax, hint });
+          return picker(st, { key: 'pickSpells', legend: label, list: listFor(r.lists, 1, r.maxSpellLevel, r.always, r.extra, r.className), max: r.spellMax, hint });
         },
         actions: { pickSpell: toggle },
         validate: (st) => tooMany(st, 'pickSpells', getRules(st).spellMax),

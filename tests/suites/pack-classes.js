@@ -420,6 +420,43 @@ const HANDS = { class: 'Cleric', name: 'Holy Hands', level: 8, summary: 'Made up
 const OPTPACK = { id: 'opts', name: 'Options Pack', classOptions: [TRAIL, ROAMER, STARS, LORE, HANDS] };
 const OPTCLEAN = () => K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...OPTPACK })).pack;
 /** raise, with the features Level Up would have saved. */
+// The free rules' class rules on a made-up pack class: AC without armor, speed by level, a bonus to saves, an attack row.
+const FISTER = {
+  name: 'Fister', blurb: 'Made up.', hitDie: 8, saves: ['str', 'dex'], primary: ['dex', 'wis'], weaponProf: ['simple'],
+  skills: { count: 2 }, start: { weapon: 'club' }, asi: [4, 8, 12, 16, 19], features: { 1: [{ name: 'Fists', summary: 'Made up.' }] },
+  columns: [{ label: 'Fist die', values: { 1: 'd4', 5: 'd6' } }, { label: 'Fast Feet', values: { 1: '0', 2: '10', 6: '15' } }],
+  unarmored: { base: 10, add: ['dex', 'wis'], noShield: true }, speedBonus: { column: 'Fast Feet', needs: 'noArmor', name: 'Fast Feet' },
+  saveAura: { level: 6, ability: 'wis', min: 1 }, attacks: [{ name: 'Fist strike', level: 1, ability: ['str', 'dex'], die: 'Fist die', count: 1, type: 'bludgeoning' }],
+};
+async function classRules() {
+  const cls = (more) => err({ classes: [{ ...FISTER, ...more }] });
+  ok(/needs a column of the class table/.test(cls({ speedBonus: { column: 'Nope' } })) && /should be feet/.test(cls({ speedBonus: { column: 'Fist die' } })) && !cls({}), 'the class rules are checked: ' + cls({ speedBonus: { column: 'Fist die' } }));
+  setPacks([{ id: 'fist', name: 'Fist Pack', classes: [FISTER] }]); await tick(100);
+  const raw = mk('Fister'); raw.abilityScores.dex = 16; raw.abilityScores.wis = 14;
+  raw.equipment.items.forEach((i) => { i.equipped = false; });
+  let d = WASD.rules.derive(raw);
+  const strike = d.combat.attacks.find((a) => a.name === 'Fist strike');
+  ok(d.combat.armorClass === 10 + 3 + 2 && d.combat.speed === 30 && strike && strike.damage[0].dice === '1d4' && strike.toHit === 2 + 3, 'level 1: AC 10 + Dex + Wis, the attack row with a d4: ' + JSON.stringify([d.combat.armorClass, d.combat.speed, strike]));
+  raise(raw, 'Fister', 6);
+  d = WASD.rules.derive(raw);
+  const wisSave = d.abilities.find((a) => a.key === 'str').save;
+  ok(d.combat.speed === 45 && d.combat.attacks.find((a) => a.name === 'Fist strike').damage[0].dice === '1d6' && wisSave === d.abilities.find((a) => a.key === 'str').mod + 3 + 2, 'level 6: +15 speed, a d6, Wisdom on the saves: ' + JSON.stringify([d.combat.speed, wisSave]));
+  raw.equipment.items.push({ id: 'test-shield', name: 'Shield', kind: 'shield', srd: 'shield', equipped: true, modifiers: [{ stat: 'ac', value: 2 }] });
+  d = WASD.rules.derive(raw);
+  ok(d.combat.speed === 30 && d.combat.armorClass === 10 + 3 + 2, 'with a shield: no speed bonus, and 10 + Dex, +2 for the shield (no Wisdom): ' + JSON.stringify([d.combat.speed, d.combat.armorClass]));
+  // The class form keeps them.
+  await go('#/content'); await click('[data-action="pack-edit"][data-kind="classes"]');
+  for (let i = 0; i < 8 && !/Rules the app applies/.test(heading()); i++) await next();
+  ok($('#unBase').value === '10' && $('#un-add-wis').checked && $('#unNoShield').checked && $('#sbColumn').value === 'column:Fast Feet' && $('#auraLevel').value === '6' && $('#atk1-name').value === 'Fist strike', 'the form shows them');
+  for (let i = 0; i < 8 && !/Review/.test(heading()); i++) await next();
+  ok(/Armor Class 10 \+ Dexterity modifier and Wisdom modifier without armor or a shield/.test(body()) && /Fast Feet from the Fast Feet column/.test(body()) && /Wisdom modifier \(at least \+1\) on your saving throws from level 6/.test(body()), 'review: ' + body());
+  const rulesOf = (c) => JSON.stringify(['unarmored', 'speedBonus', 'saveAura', 'attacks'].map((k) => c[k]));
+  const before = rulesOf(K.list()[0].classes[0]);
+  await next(); await tick(150);
+  ok(rulesOf(K.list()[0].classes[0]) === before, 'editing keeps them: ' + rulesOf(K.list()[0].classes[0]));
+  setPacks([]); await tick(100);
+}
+
 const raiseAll = (raw, cls, to) => { const from = WASD.classesOf(raw).find((c) => c.name === cls).level; raise(raw, cls, to); for (let l = from + 1; l <= to; l++) raw.features.push(...WASD.featuresAt(cls, l, '')); return raw; };
 const turnOn = (raw, cls, ...ids) => { raw.choices = raw.choices || {}; raw.choices[`optional-${WASD.slug(cls)}`] = ids; return raw; };
 
@@ -533,7 +570,7 @@ async function optionalFeatures() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables, magicItems, optionalFeatures]) {
+    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables, magicItems, optionalFeatures, classRules]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

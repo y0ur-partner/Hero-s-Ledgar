@@ -29,7 +29,8 @@
 
   /** "+2 Dexterity", "-1 Strength" */
   const bonusWords = (s) => Object.keys(s.bonuses || {}).map((k) => `${WASD.signed(s.bonuses[k])} ${abilityName(k)}`);
-  const choiceWords = (s) => (s.abilityPicks ? `+${s.abilityPicks.by} to ${many(s.abilityPicks.count, 'ability score')} of your choice${s.abilityPicks.others ? ' (not those above)' : ''}` : '');
+  const choiceWords = (s) => (!s.abilityPicks ? '' : s.abilityPicks.spread ? '+2 to one ability score and +1 to another, or +1 to three, of your choice'
+    : `+${s.abilityPicks.by} to ${many(s.abilityPicks.count, 'ability score')} of your choice${s.abilityPicks.others ? ' (not those above)' : ''}`);
   /** What the app does for a pack race or subrace beyond what is saved with the character, in words. */
   function applied(s) {
     const prof = F.PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());
@@ -65,14 +66,15 @@
   function raceFields(s) {
     const f = {
       entryName: s.name, blurb: s.blurb || '', size: s.size || 'medium', speed: s.speed ? String(s.speed) : '', raceName: s.race || '',
-      pickAbilities: String((s.abilityPicks || { count: 0 }).count), pickBy: String((s.abilityPicks || { by: 1 }).by), pickOthers: !!(s.abilityPicks && s.abilityPicks.others),
+      pickAbilities: s.abilityPicks && s.abilityPicks.spread ? 'spread' : String((s.abilityPicks || { count: 0 }).count), pickBy: String((s.abilityPicks || { by: 1 }).by), pickOthers: !!(s.abilityPicks && s.abilityPicks.others),
       languageNames: (s.languages || []).join(', '), toolNames: (s.tools || []).join(', '), ...pickFields(s), cantripClass: s.cantripClass || '',
       weaponNames: (s.weaponProf || []).filter((x) => !isCategory(x)).map((x) => (weaponNamed(x) || { name: x }).name).join(', '),
       heavyNoSlow: !!s.heavyArmorNoSlow, raceFeat: !!s.feat, armorBase: s.unarmored ? String(s.unarmored.base) : '', armorDex: !!(s.unarmored && s.unarmored.dex),
-      cantripNames: (s.cantrips || []).join(', '), spellAbility: s.spellAbility || '',
+      cantripNames: (s.cantrips || []).join(', '), spellAbility: Array.isArray(s.spellAbility) ? s.spellAbility.join(',') : s.spellAbility || '',
     };
     KEYS.forEach((k) => { f[`inc-${k}`] = String((s.bonuses || {})[k] || 0); });
     (s.skills || []).forEach((x) => { f[`prof-skill-${WASD.slug(x)}`] = true; });
+    (s.skillsFrom || []).forEach((x) => { f[`from-skill-${WASD.slug(x)}`] = true; });
     (s.armorProf || []).forEach((x) => { f[`prof-armor-${x}`] = true; });
     (s.weaponProf || []).filter(isCategory).forEach((x) => { f[`prof-weapon-${x}`] = true; });
     (s.features || []).forEach((x) => addRow(f, 'trait', { name: x.name, text: x.summary }));
@@ -88,19 +90,20 @@
     const spellsAt = {};
     filled(f, 'spellAt', 'names').forEach((n) => { const l = f[`spellAt${n}-level`]; spellsAt[l] = [...(spellsAt[l] || []), ...E.realNames(f[`spellAt${n}-names`])]; });
     return {
-      ...(isSub ? { race: f.raceName } : { size: f.size, abilityPicks: Number(f.pickAbilities) ? { count: Number(f.pickAbilities), by: Number(f.pickBy), others: !!f.pickOthers } : null }),
+      ...(isSub ? { race: f.raceName } : { size: f.size, abilityPicks: f.pickAbilities === 'spread' ? { spread: true } : Number(f.pickAbilities) ? { count: Number(f.pickAbilities), by: Number(f.pickBy), others: !!f.pickOthers } : null }),
       name: val(f, 'entryName'), blurb: val(f, 'blurb'), speed: whole(f, 'speed') || (isSub ? 0 : null),
       bonuses: Object.fromEntries(KEYS.filter((k) => Number(f[`inc-${k}`])).map((k) => [k, Number(f[`inc-${k}`])])),
       skills: boxed(f, 'prof-skill', SKILLS), languages: names(f.languageNames), tools: names(f.toolNames),
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: [...F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v), ...names(f.weaponNames).map((n) => (weaponNamed(n) || { id: n }).id)],
-      pick: picksFrom(f, isSub ? ['languages', 'tools', 'cantrips'] : ['skills', 'languages', 'tools', 'cantrips']), cantripClass: f.cantripClass,
+      pick: picksFrom(f, ['skills', 'languages', 'tools', 'cantrips']), cantripClass: f.cantripClass,
+      skillsFrom: Number(f['pick-skills']) ? boxed(f, 'from-skill', SKILLS) : [],
       heavyArmorNoSlow: !!f.heavyNoSlow, feat: !!f.raceFeat, unarmored: f.armorBase ? { base: Number(f.armorBase), dex: !!f.armorDex } : null,
       features: filled(f, 'trait', 'name').map((n) => ({ name: val(f, `trait${n}-name`), summary: val(f, `trait${n}-text`) })),
       modifiers: bonusesFrom(f),
       speeds: WASD.formParts.speedsFrom(f, { from: 1 }),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) })),
-      cantrips: E.realNames(f.cantripNames), spellsAt, spellAbility: f.spellAbility,
+      cantrips: E.realNames(f.cantripNames), spellsAt, spellAbility: String(f.spellAbility || '').includes(',') ? f.spellAbility.split(',') : f.spellAbility,
       listPicks: listPicksFrom(f, true),
     };
   }
@@ -149,7 +152,7 @@
           render: ({ fields: f }) => `
             ${group('Ability score increases', `<p class="hint">Added to the scores when a character is made.${isSub ? ' They come on top of the race’s.' : ''}</p>`
               + ABILITIES.map((a) => select(f, `inc-${a.key}`, a.name, INCREASES, { narrow: true })).join(''))}
-            ${isSub ? '' : group('Scores the player chooses (optional)', select(f, 'pickAbilities', 'How many', COUNTS(6), { narrow: true })
+            ${isSub ? '' : group('Scores the player chooses (optional)', select(f, 'pickAbilities', 'How many', [...COUNTS(6), ['spread', '+2 and +1, or +1 to three (the player chooses)']], { narrow: true })
               + (Number(f.pickAbilities) ? select(f, 'pickBy', 'Each goes up by', [['1', '1'], ['2', '2']], { narrow: true }) + tick(f, 'pickOthers', 'Only scores without an increase above') : ''))}`,
           validate({ fields: f }) {
             const free = KEYS.filter((k) => !Number(f[`inc-${k}`])).length;
@@ -159,6 +162,7 @@
         },
         {
           title: 'Proficiencies and languages',
+          rerenderOnChange: onSelect,
           actions: rowActions,
           render: ({ fields: f }) => `
             ${boxes(f, 'prof-skill', 'Skills (optional)', SKILLS.map((n) => [n, n]))}
@@ -167,7 +171,8 @@
             ${group('Armor and weapons (optional)', F.PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join('')
               + input(f, 'weaponNames', 'These weapons', { max: 600, hint: 'Weapons from the free rules, with commas between them, for example: Longsword, Shortbow.' })
               + tick(f, 'heavyNoSlow', 'Heavy armor doesn’t lower the speed'))}
-            ${group('The player chooses (optional)', (isSub ? '' : select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true }))
+            ${group('The player chooses (optional)', select(f, 'pick-skills', 'Skills', COUNTS(6), { narrow: true })
+              + (Number(f['pick-skills']) ? boxes(f, 'from-skill', 'Only from these skills (tick none for any)', SKILLS.map((n) => [n, n])) : '')
               + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true })
               + tick(f, 'raceFeat', 'One feat, chosen when the character is made'))}`,
           validate: ({ fields: f }) => weaponError(f) || badText(f, ['languageNames', 'toolNames', 'weaponNames']),
@@ -221,7 +226,7 @@
             <h3>Spells from a character level</h3>
             <p class="hint">Cast once per long rest without a spell slot.</p>
             ${rows(f, 'spellAt', 'Spell group', 'level', { level: '3' }, (p) => select(f, `${p}level`, 'From character level', levelsFrom(1), { narrow: true }) + input(f, `${p}names`, 'Spells', { max: 400 }))}
-            ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}`,
+            ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name]), ['int,wis,cha', 'The player chooses: Intelligence, Wisdom or Charisma']], { narrow: true })}`,
           validate({ fields: f }) {
             const e = ['cantripNames', ...rowIds(f, 'spellAt').map((n) => `spellAt${n}-names`)].reduce((x, id) => x || E.spellError(f, id), null) || cantripError(f);
             if (e) return e;

@@ -229,6 +229,9 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await put('#attack', 'dis'); await click('#saveDis-wis'); await put('#speed', 'half'); await audit(S('pack-condition-rules')); await click('#wizard-next');
       await click('#lvl-add'); await put('#lvl1-text', 'More dazed.'); await audit(S('pack-condition-levels')); await click('#wizard-next');
       await put('#durAmount', '3'); await click('#wizard-next'); await click('#wizard-next');
+      // A campaign setting: its dialog's first two steps.
+      document.querySelector('[data-action="pack-setting"]').click(); await tick(); await audit(S('pack-setting-classes'));
+      await click('#wizard-next'); await audit(S('pack-setting-spells')); await click('#wizard-cancel');
       // Optional class features: every step of the form, with an error.
       await click('#pack-new-optional-class-feature'); await put('#className', 'Ranger'); await put('#entryName', 'Audit Sense'); await click('#wizard-next'); await audit(S('pack-option-1-error'));
       await put('#optText', 'You sense audits.'); await put('#replaces', 'Favored Enemy'); await click('#wizard-next');

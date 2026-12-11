@@ -24,6 +24,9 @@
  *         magicWeapons: { ability: 'int', level: 3 },                  that ability for attacks and damage with magic weapons, if better
  *       multiclass: { needs: [['str', 'dex'], ['wis']], armorProf, weaponProf, tools, skills: 1 } }],
  *                     needs: every group, by any one score in it, at 13
+ *     CLASS RULES (a class's): unarmored: { base: 10, add: ['dex', 'wis'], noShield: true } (AC without armor),
+ *       speedBonus: { column: 'Unarmored Movement', needs: 'noArmor' | 'noHeavyArmor', name } (feet by level, from a column),
+ *       saveAura: { level: 6, ability: 'cha', min: 1 } (that modifier on the character's saves), attacks: [ATTACK]
  *     CASTING, the spellcasting of a class (or of a subclass, for a class that doesn't cast):
  *       { ability: 'int', type: 'full' | 'half' | 'halfUp' | 'third' | 'pact', from: 1,     the class level it starts at
  *         prepare: 'known' | 'level' | 'halfLevel',     a table of spells known, or prepare the ability modifier + level (or half)
@@ -133,20 +136,27 @@
  *       attunement: true, charges: { max: 7, recharge: 'long' | 'short' | 'none' }, consumable }],
  *     races: [{ name, blurb, size: 'small' (or left out: medium), speed: 30,
  *       bonuses: { dex: 2 }, abilityPicks: { count: 2, by: 1, others: true },    others: not those in bonuses
+ *       | abilityPicks: { spread: true },          +2 to one score and +1 to another, or +1 to three (the player chooses)
  *       skills, languages, tools, armorProf, weaponProf: ['martial', 'longsword'] (categories or weapon ids),
  *       pick: { skills: 2, languages: 1, tools: 1, cantrips: 1 }, cantripClass: 'Wizard' (or any class),
  *       heavyArmorNoSlow: true, unarmored: { base: 13, dex: true },             natural armor
  *       feat: true,                                                             one feat of the player's choice at 1st level (New character)
  *       modifiers, features: [{ name, summary }], resources: [{ name, from: 3, uses | ability | prof, recharge }],
  *       cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, spellAbility: 'wis',  by character level, once per long rest
+ *       (spellAbility: ['int', 'wis', 'cha']: the player chooses one, in the choice group raceAbility-<race>)
  *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
- *     subraces: [{ race: 'Elf', name, ...the same as a race but no size, abilityPicks or pick.skills;
+ *       pick.skills with skillsFrom: ['Athletics', 'History'] (none: any skill), for a race or a subrace
+ *     subraces: [{ race: 'Elf', name, ...the same as a race but no size or abilityPicks;
  *       speed, when given, replaces the race's }],
  *     conditions: [{ name, summary, attack: 'adv' | 'dis', check: 'adv' | 'dis', saveAdv / saveDis / saveFail: ['str'],   CONDITION
  *       speed: 'zero' | 'half' | 10 (feet less), modifiers: [{ stat: 'ac', value: -2 }] (not ability scores),
  *       levels: [{ summary, ...the same effects }] (level 2, 3...: each adds to the ones before, like exhaustion),
  *       duration: { amount: 3, unit: 'rounds' | 'minutes' | 'hours' } (counted down on the Combat card),
  *       ends: 'short' | 'long' }],                 the rest that ends it (short: either rest)
+ *     setting: { classes: ['Fighter'], races: ['Human'],    SETTING: the free rules' classes and races offered (none given: all),
+ *       spellLists: { Bard: ['Vicious Mockery'] },        a class (the free rules' or a pack's) chooses only from these spells,
+ *       weaponProfs: { Rogue: ['Pistol', 'Rapier'] },     more weapon proficiencies (the free rules' names or a pack item's),
+ *       words: true },                                    say Creations, Tricks and Creativity instead of Spells, Cantrips, Spellcasting
  *     rules: { moveRaceIncreases: true },        optional rules for every character while the pack is on (PACK_RULES)
  *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary, level }] }] }      option lists; level: the level in the
  *                                                                                      class (character level for a race or feat) it needs
@@ -505,11 +515,13 @@
         if (!Object.values(col.values).some((x) => /^\d+$/.test(x))) fail(`${n}: the ${col.label} column has no numbers to count uses with.`);
         count = { column: col.label };
       } else count = usesOf(r, n);
-      if (columns && r.die !== undefined && r.die !== null && r.die !== '') {
-        const col = columns.find((c) => same(c.label, r.die));
-        if (!col) fail(`${n}: the table has no column called “${String(r.die).slice(0, 40)}” to show the die from.`);
-        count.die = col.label;
-      } else if (!columns && r.die) count.die = oneOf(r.die, DIE_SIZES, `${n}: the die`); // a fixed die (a feat's superiority die is a d6)
+      if (r.die !== undefined && r.die !== null && r.die !== '') {
+        // A column of the table (a die that grows), or a fixed die (a feat's superiority die is a d6, a healer's dice are d6s).
+        const col = columns && columns.find((c) => same(c.label, r.die));
+        if (col) count.die = col.label;
+        else if (columns && !DIE_SIZES.includes(r.die)) fail(`${n}: the table has no column called “${String(r.die).slice(0, 40)}” to show the die from.`);
+        else count.die = oneOf(r.die, DIE_SIZES, `${n}: the die`);
+      }
       // shortRegain: this many uses come back on a short rest (all of them on a long rest), like Sorcerous Restoration.
       if (r.shortRegain) count.shortRegain = int(r.shortRegain, 1, 20, `${n}: the uses a short rest gives back`);
       // shortIfEmpty: only when none are left (Power Surge). longRestTo: a long rest sets it to this many, not to full.
@@ -569,7 +581,7 @@
   const resourceOf = (r, track, id) => {
     const out = { ...r, id };
     if (r.column) { delete out.column; out.table = (track[r.column] || []).map((v) => (typeof v === 'number' ? v : /^unlimited$/i.test(String(v)) ? null : 0)); }
-    if (r.die) { delete out.die; out.dieTable = (track[r.die] || []).map((v) => (v == null ? '' : String(v))); }
+    if (r.die && track[r.die]) { delete out.die; out.dieTable = track[r.die].map((v) => (v == null ? '' : String(v))); } // else a fixed die, kept
     const most = out.table ? Math.max(0, ...out.table.filter((v) => v !== null)) : out.uses || 0;
     return most > 6 ? { ...out, pool: true } : out;
   };
@@ -896,12 +908,41 @@
       listPicks: listPicksOf(s.listPicks, name, 1),
       casting: s.casting ? cleanCasting(s.casting, name, 1) : null,
       ...artificeOf(s, name, 1),
+      ...classRulesOf(s, name, columns),
       multiclass: filled({
         needs, armorProf: known(mc.armorProf, ARMOR, `${name}: multiclassing armor`), weaponProf: known(mc.weaponProf, [...WEAPONS, ...weaponIds], `${name}: multiclassing weapons`),
         tools: namesOf(mc.tools, `${name}: a multiclassing tool`), skills: mc.skills ? int(mc.skills, 1, 4, `${name}: multiclassing skills`) : 0,
       }),
     });
     out.asi = asi; // kept when empty: no Ability Score Improvements (left out of a file, it means the usual levels)
+    return out;
+  }
+
+  /**
+   * The free rules' class rules a pack class can have too (CLASS RULES in the comment at the top), applied the same way
+   * in js/rules.js: an AC without armor (Unarmored Defense), speed by level (Unarmored Movement, from a column), a bonus
+   * to the character's saves from a level (Aura of Protection) and attack rows (a martial art's unarmed strike).
+   */
+  function classRulesOf(s, name, columns) {
+    const out = {};
+    if (s.unarmored !== undefined && s.unarmored !== null) {
+      if (!isObject(s.unarmored)) fail(`${name}: the AC without armor can’t be read.`);
+      out.unarmored = filled({ base: int(s.unarmored.base, 10, 20, `${name}: the AC without armor`), add: known(s.unarmored.add, ABILITIES, `${name}: the abilities added to the AC without armor`), noShield: !!s.unarmored.noShield });
+    }
+    if (s.speedBonus !== undefined && s.speedBonus !== null) {
+      if (!isObject(s.speedBonus)) fail(`${name}: the speed bonus can’t be read.`);
+      const col = (columns || []).find((c) => same(c.label, s.speedBonus.column));
+      if (!col) fail(`${name}: the speed bonus needs a column of the class table with the feet by level.`);
+      if (Object.values(col.values).some((v) => !/^\+?\d+/.test(String(v).replace(/^—$/, '0')))) fail(`${name}: the ${col.label} column should be feet, like 10 or +10 ft.`);
+      out.speedBonus = { column: col.label, needs: oneOf(s.speedBonus.needs || 'noArmor', ['noArmor', 'noHeavyArmor'], `${name}: when the speed bonus counts (noArmor or noHeavyArmor)`),
+        name: nameOf(s.speedBonus.name || col.label, `${name}: the speed bonus’s name`) };
+    }
+    if (s.saveAura !== undefined && s.saveAura !== null) {
+      if (!isObject(s.saveAura)) fail(`${name}: the bonus to saves can’t be read.`);
+      out.saveAura = { level: int(s.saveAura.level, 1, 20, `${name}: the level of the bonus to saves`), ability: oneOf(s.saveAura.ability, ABILITIES, `${name}: the ability of the bonus to saves`), min: int(s.saveAura.min === undefined ? 1 : s.saveAura.min, 0, 5, `${name}: the least bonus to saves`) };
+    }
+    const attacks = attacksOf(s.attacks, name, 1, columns);
+    if (attacks.length) out.attacks = attacks;
     return out;
   }
 
@@ -1099,9 +1140,13 @@
       heavyArmorNoSlow: !!s.heavyArmorNoSlow, feat: !!s.feat,
       unarmored: s.unarmored ? { base: int(s.unarmored.base, 10, 20, `${name}: the natural armor’s Armor Class`), dex: !!s.unarmored.dex } : null,
       features, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {})),
-      cantrips, spellsAt, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '',
+      // One ability, or two or three for the player to choose from (a choice group, raceAbility-<race>).
+      cantrips, spellsAt, spellAbility: !casts ? '' : Array.isArray(s.spellAbility) ? (() => { const l = known(s.spellAbility, ABILITIES, `${name}: a spellcasting ability to choose from`); if (l.length < 2) fail(`${name}: give two or three spellcasting abilities to choose from, or one.`); return l; })()
+        : oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`),
       listPicks: listPicksOf(s.listPicks, name, 1),
       speeds: speedsOf(s.speeds, name, 1),
+      // The skills to pick from (none: any), on the Race step of New character.
+      skillsFrom: pick.skills ? known(s.skillsFrom, SKILLS, `${name}: the skills to choose from`) : [],
     };
   }
   function cleanRace(s, label) {
@@ -1111,8 +1156,10 @@
     let picks = null;
     if (s.abilityPicks) {
       if (!isObject(s.abilityPicks)) fail(`${name}: the ability scores the player chooses can’t be read.`);
-      picks = { count: int(s.abilityPicks.count, 1, 6, `${name}: how many ability scores the player chooses`), by: int(s.abilityPicks.by, 1, 2, `${name}: how much they go up`), ...(s.abilityPicks.others ? { others: true } : {}) };
-      if (picks.others && picks.count > 6 - Object.keys(part.bonuses).length) fail(`${name}: there aren’t ${picks.count} other ability scores to choose.`);
+      // spread: +2 to one score and +1 to another, or +1 to three (the player chooses which way).
+      if (s.abilityPicks.spread) picks = { spread: true };
+      else picks = { count: int(s.abilityPicks.count, 1, 6, `${name}: how many ability scores the player chooses`), by: int(s.abilityPicks.by, 1, 2, `${name}: how much they go up`), ...(s.abilityPicks.others ? { others: true } : {}) };
+      if (picks.others && picks.count && picks.count > 6 - Object.keys(part.bonuses).length) fail(`${name}: there aren’t ${picks.count} other ability scores to choose.`);
     }
     return filled({ name, size: s.size === undefined || s.size === 'medium' ? '' : oneOf(s.size, ['medium', 'small'], `${name}: the size`), speed: int(s.speed, 5, 120, `${name}: the speed`), abilityPicks: picks, ...part });
   }
@@ -1121,7 +1168,6 @@
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
     const race = nameOf(s.race, `${name}: the race`);
     const part = racePart(s, name);
-    if (part.pick.skills) fail(`${name}: skills to choose belong to the race, not the subrace.`);
     return filled({ race, name, speed: s.speed ? int(s.speed, 5, 120, `${name}: the speed`) : undefined, ...part });
   }
 
@@ -1260,6 +1306,35 @@
       const rules = Object.fromEntries(Object.keys(PACK_RULES).filter((k) => p.rules[k] === true).map((k) => [k, true]));
       if (Object.keys(rules).length) out.rules = rules;
     }
+    if (p.setting !== undefined && p.setting !== null) {
+      const setting = cleanSetting(p.setting);
+      if (Object.keys(setting).length) out.setting = setting;
+    }
+    return out;
+  }
+  /**
+   * A campaign setting (SETTING in the comment at the top): which of the free rules' classes and races New character and
+   * Level Up offer (a pack's own always), each class's own spell list, more weapon proficiencies by class (weapon names,
+   * the free rules' or a pack item's) and the setting's words for spellcasting. Only one setting counts: the first pack
+   * that is on with one.
+   */
+  function cleanSetting(v) {
+    if (!isObject(v)) fail('The pack’s setting can’t be read.');
+    const out = {};
+    if (v.classes !== undefined) out.classes = known(v.classes, Object.keys(SRD_CLASSES), 'The setting: a class of the free rules');
+    if (v.races !== undefined) out.races = known(v.races, Object.keys(SRD_RACES), 'The setting: a race of the free rules');
+    const byClass = (x, what, most, each) => {
+      if (x === undefined || x === null) return {};
+      if (!isObject(x)) fail(`The setting: ${what} can’t be read.`);
+      const r = {};
+      Object.keys(x).slice(0, 60).forEach((c) => { const n = nameOf(c, `The setting: a class for ${what}`); const list = namesOf(x[c], `The setting: ${what} for ${n}`, most).map(each || ((y) => y)); if (list.length) r[n] = list; });
+      return r;
+    };
+    const lists = byClass(v.spellLists, 'spell lists', 600);
+    if (Object.keys(lists).length) out.spellLists = lists;
+    const weapons = byClass(v.weaponProfs, 'weapon proficiencies', 30);
+    if (Object.keys(weapons).length) out.weaponProfs = weapons;
+    if (v.words) out.words = true;
     return out;
   }
   /** Optional rules a pack can turn on, with what they let a player do (shown on the Content packs page). */
@@ -1422,6 +1497,7 @@
           armor: a ? { id: a.id, name: a.name, armor: a.cat === 'heavy' ? { base: a.base, addDex: false } : { base: a.base, maxDex: a.maxDex } } : null,
           weapon: { id: w.id, name: w.name, ability: w.kind === 'ranged' ? 'dex' : w.props.includes('finesse') ? 'finesse' : 'str', dice: w.dice, type: w.type, ...(w.kind === 'ranged' ? { range: `${w.range} ft` } : {}) },
           skills: {},
+          ...(s.unarmored ? { unarmored: { base: s.unarmored.base, add: (s.unarmored.add || []).slice() } } : {}),
         },
         asi: (s.asi || DEFAULT_ASI).slice(), features: s.features || {}, track,
         ...(s.fightingStyle ? { fightingStyle: { from: s.fightingStyle.from, options: s.fightingStyle.options.slice() } } : {}),
@@ -1430,6 +1506,11 @@
         ...(castingData(s.casting) ? { casting: castingData(s.casting) } : {}),
         ...(s.attunement ? { attunement: { ...s.attunement } } : {}), ...(s.attunedSaves ? { attunedSaves: s.attunedSaves } : {}),
         ...(s.magicWeapons ? { magicWeapons: { ...s.magicWeapons } } : {}),
+        // The free rules' class rules, in their shape (js/rules.js applies them like the Monk's and the Paladin's).
+        ...(s.unarmored ? { unarmoredDefense: true, ...(s.unarmored.noShield ? { unarmoredNoShield: true } : {}) } : {}),
+        ...(s.speedBonus && track[s.speedBonus.column] ? { speedBonus: { values: track[s.speedBonus.column].map((v) => Number(String(v || '0').replace(/[^\d]/g, '')) || 0), needs: s.speedBonus.needs, name: s.speedBonus.name } } : {}),
+        ...(s.saveAura ? { saveAura: { ...s.saveAura } } : {}),
+        ...(s.attacks ? { attacks: s.attacks.map((a) => ({ ...a })) } : {}),
         // The stand-in until a pack has a subclass for it (WASD.subclassesFor leaves it out).
         ...(s.subclass ? { subclass: { level: s.subclass.level, title: s.subclass.title, name: '', features: {}, none: true } } : {}),
       };
@@ -1497,10 +1578,18 @@
     const raceAt = new Map(Object.keys(SRD_RACES).flatMap((n) => [[slug(n), SRD], ...SRD_RACES[n].subraces.map((x) => [slug(x.name), SRD])]));
     const races = { ...SRD_RACES };
     /** What a race and a subrace share, as the rules read it. `key`: the name its limited uses are kept under. */
+    // A race whose spellcasting ability the player chooses: a choice group of its own (js/rules.js reads it).
+    const raceGroups = {};
+    const abilityGroup = (s, key) => {
+      if (!Array.isArray(s.spellAbility)) return [];
+      const id = `raceAbility-${key}`;
+      raceGroups[id] = { name: `Spellcasting ability (${s.name})`, type: 'option', summary: `The ability for the spells of ${s.name}.`, options: s.spellAbility.map((k) => ({ id: k, name: ABILITY_NAMES[k], summary: '' })) };
+      return [{ group: id, level: 1, count: 1 }];
+    };
     const partOf = (s, key, pack) => ({
       ...s, pack, bonuses: s.bonuses || {}, languages: s.languages || [], tools: s.tools || [], features: s.features || [],
       skills: Object.fromEntries((s.skills || []).map((n) => [n, 'proficient'])),
-      choices: [...Object.keys(s.pick || {}).filter((k) => RACE_PICKS[k]).map((k) => ({ group: RACE_PICKS[k], level: 1, count: s.pick[k] })), ...listChoices(s)],
+      choices: [...Object.keys(s.pick || {}).filter((k) => RACE_PICKS[k]).map((k) => ({ group: RACE_PICKS[k], level: 1, count: s.pick[k] })), ...listChoices(s), ...abilityGroup(s, key)],
       cantrips: names(s.cantrips), spellsAt: Object.fromEntries(Object.keys(s.spellsAt || {}).map((l) => [l, names(s.spellsAt[l])])), spellSource: s.name,
       resources: (s.resources || []).map((r) => ({ ...r, id: `race-${key}-${slug(r.name)}` })),
     });
@@ -1508,8 +1597,8 @@
       if (raceAt.has(slug(s.name))) { clashes.set(s, raceAt.get(slug(s.name))); return; }
       raceAt.set(slug(s.name), `the pack ${p.name}`);
       races[s.name] = {
-        ...partOf(s, slug(s.name), p.name), subraces: [], small: s.size === 'small', skillPicks: (s.pick || {}).skills || 0,
-        abilityPicks: s.abilityPicks ? { count: s.abilityPicks.count, value: s.abilityPicks.by, exclude: s.abilityPicks.others ? Object.keys(s.bonuses || {}) : [] } : null,
+        ...partOf(s, slug(s.name), p.name), subraces: [], small: s.size === 'small', skillPicks: (s.pick || {}).skills || 0, ...((s.skillsFrom || []).length ? { skillsFrom: s.skillsFrom.slice() } : {}),
+        abilityPicks: s.abilityPicks ? (s.abilityPicks.spread ? { spread: true, count: 3, value: 1, exclude: [] } : { count: s.abilityPicks.count, value: s.abilityPicks.by, exclude: s.abilityPicks.others ? Object.keys(s.bonuses || {}) : [] }) : null,
       };
     }));
     on.forEach((p) => p.subraces.forEach((s) => {
@@ -1518,9 +1607,11 @@
       const other = races[key].subraces.find((x) => same(x.name, s.name));
       if (other) { clashes.set(s, other.pack ? `the pack ${other.pack}` : SRD); return; }
       if (races[key] === SRD_RACES[key]) races[key] = { ...SRD_RACES[key], subraces: SRD_RACES[key].subraces.slice() };
-      races[key].subraces.push(partOf({ ...s, race: key }, `${slug(key)}-${slug(s.name)}`, p.name));
+      races[key].subraces.push({ ...partOf({ ...s, race: key }, `${slug(key)}-${slug(s.name)}`, p.name), skillPicks: (s.pick || {}).skills || 0, ...((s.skillsFrom || []).length ? { skillsFrom: s.skillsFrom.slice() } : {}) });
     }));
     WASD.raceData = races;
+    WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...raceGroups };
+    WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER, ...Object.keys(raceGroups).filter((k) => !WASD.CHOICE_ORDER.includes(k))];
 
     // Spell names in a subclass or feat are matched to real spells. One that can't be found is left out (missingSpells).
     inUse = {};
@@ -1834,6 +1925,12 @@
     conditions: () => conditionsInUse, // the pack conditions in use: [{ name, summary, ...effects, levels, duration, ends, pack }]
     conditionData: (name) => conditionsInUse.find((c) => same(c.name, name)) || null,
     ruleFrom, // (rule) -> the names of the packs that are on with that optional rule
+    setting: () => { const p = packs.find((x) => x.on && x.setting); return p ? { ...p.setting, pack: p.name } : null; }, // the campaign setting in use, or null
+    settingPacks: () => packs.filter((x) => x.on && x.setting).map((x) => x.name),
+    cleanSetting: (v) => attempt(() => cleanSetting(v)),
+    /** Does the setting offer this class / race in New character and Level Up? A pack's own always; one in no setting too. */
+    allowsClass: (name) => { const st = packs.find((x) => x.on && x.setting); return !st || !st.setting.classes || !own(SRD_CLASSES, name) || st.setting.classes.includes(name); },
+    allowsRace: (name) => { const st = packs.find((x) => x.on && x.setting); return !st || !st.setting.races || !own(SRD_RACES, name) || st.setting.races.includes(name); },
     PACK_RULES,
     /** The optional class features in use for a class (each with id, the slug of its name), and their picks' group ids. */
     classOptionsFor: (className) => (own(optionsInUse, className) ? optionsInUse[className] : []),

@@ -29,7 +29,7 @@
   const ARMORS = () => WASD.ARMOR.filter((a) => a.cat !== 'shield');
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
 
-  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom } = WASD.formParts;
+  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText } = WASD.formParts;
 
   // ---------- In words ----------
 
@@ -54,6 +54,10 @@
       s.fightingStyle ? `a fighting style from level ${s.fightingStyle.from} (${WASD.listNames(s.fightingStyle.options)})` : '',
       ...(s.columns || []).map((c) => `the ${c.label} column (${valuesText(c.values)})`),
       ...(s.resources || []).map((r) => `${r.name} (${usesWords(r)}, on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
+      s.unarmored ? `Armor Class ${s.unarmored.base} + ${WASD.listNames((s.unarmored.add || []).map((k) => `${abilityName(k)} modifier`))} without armor${s.unarmored.noShield ? ' or a shield' : ''}` : '',
+      s.speedBonus ? `${s.speedBonus.name || 'more speed'} from the ${s.speedBonus.column} column (${s.speedBonus.needs === 'noHeavyArmor' ? 'without heavy armor' : 'without armor or a shield'})` : '',
+      s.saveAura ? `your ${abilityName(s.saveAura.ability)} modifier${s.saveAura.min ? ` (at least +${s.saveAura.min})` : ''} on your saving throws from level ${s.saveAura.level}` : '',
+      ...attackText(s.attacks, 1),
       ...listPickText(s.listPicks),
       ...artificeText(s),
       C.words(s.casting),
@@ -97,6 +101,11 @@
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r) }));
     addListPicks(f, s.listPicks);
     Object.assign(f, artificeValues(s));
+    // The free rules' class rules (js/packs.js classRulesOf).
+    if (s.unarmored) { f.unBase = String(s.unarmored.base); (s.unarmored.add || []).forEach((k) => { f[`un-add-${k}`] = true; }); f.unNoShield = !!s.unarmored.noShield; }
+    if (s.speedBonus) { f.sbColumn = `column:${s.speedBonus.column}`; f.sbNeeds = s.speedBonus.needs; f.sbName = s.speedBonus.name || ''; }
+    if (s.saveAura) { f.auraLevel = String(s.saveAura.level); f.auraAbility = s.saveAura.ability; f.auraMin = String(s.saveAura.min); }
+    addAttacks(f, s.attacks);
     f.needsShown = needsKey(f);
     return f;
   }
@@ -127,6 +136,10 @@
         return { name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) };
       }),
       listPicks: listPicksFrom(f, true),
+      ...(f.unBase ? { unarmored: { base: Number(f.unBase), add: KEYS.filter((k) => f[`un-add-${k}`]), ...(f.unNoShield ? { noShield: true } : {}) } } : {}),
+      ...(f.sbColumn ? { speedBonus: { column: f.sbColumn.replace(/^column:/, ''), needs: f.sbNeeds || 'noArmor', ...(val(f, 'sbName') ? { name: val(f, 'sbName') } : {}) } } : {}),
+      ...(f.auraLevel && f.auraAbility ? { saveAura: { level: Number(f.auraLevel), ability: f.auraAbility, min: Number(f.auraMin || 1) } } : {}),
+      attacks: attacksFrom(f),
       casting: C.from(f, val(f, 'entryName')),
       ...artificeFrom(f, 1),
       multiclass: {
@@ -243,11 +256,21 @@
               + select(f, `${p}from`, 'From class level', LEVELS, { narrow: true }) + select(f, `${p}count`, 'How many uses', [...cols, ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
             ${listRows(f, { from: 1, unit: 'class level' })}
-            ${artificeFields(f, 1, 'class level')}`;
+            ${artificeFields(f, 1, 'class level')}
+            <h3>Like the free rules’ classes</h3>
+            ${group('Armor Class without armor (like Unarmored Defense)', select(f, 'unBase', 'Base', [['', 'None'], ...[10, 11, 12, 13, 14].map((n) => [String(n), String(n)])], { narrow: true })
+              + (f.unBase ? `<p class="hint">Plus these modifiers:</p>${KEYS.map((k) => tick(f, `un-add-${k}`, abilityName(k))).join('')}${tick(f, 'unNoShield', 'Not with a shield')}` : ''))}
+            ${group('Speed by level (like Unarmored Movement)', select(f, 'sbColumn', 'Feet more from', [['', 'None'], ...cols.map(([v, l]) => [v, l])], { hint: cols.length ? 'A column of the class table with the feet at each level.' : 'Add a column to the class table first (feet by level).' })
+              + (f.sbColumn ? select(f, 'sbNeeds', 'It counts', [['noArmor', 'Without armor or a shield'], ['noHeavyArmor', 'Without heavy armor']], { narrow: true }) + input(f, 'sbName', 'Its name (optional)', { max: 60 }) : ''))}
+            ${group('A bonus to your saving throws (like Aura of Protection)', select(f, 'auraLevel', 'From class level', [['', 'None'], ...LEVELS], { narrow: true })
+              + (f.auraLevel ? select(f, 'auraAbility', 'Your modifier of', ABILITY_OPTIONS.slice(1), { narrow: true }) + select(f, 'auraMin', 'At least', [['0', '0'], ['1', '+1']], { narrow: true }) : ''))}
+            ${attackRows(f, { from: 1, unit: 'class level' })}`;
           },
           validate({ fields: f }) {
             if (f.fsFrom && !STYLES.some((x) => f[`fs-${slug(x)}`])) return { message: 'Check the fighting styles the class can choose from.', field: `fs-${slug(STYLES[0])}` };
-            return usesError(f) || artificeError(f, 1);
+            if (f.unBase && !KEYS.some((k) => f[`un-add-${k}`])) return { message: 'Check the modifiers added to the Armor Class without armor.', field: 'un-add-dex' };
+            if (f.auraLevel && !f.auraAbility) return { message: 'Choose the modifier for the bonus to saves.', field: 'auraAbility' };
+            return usesError(f) || artificeError(f, 1) || attackError(f);
           },
         },
         {

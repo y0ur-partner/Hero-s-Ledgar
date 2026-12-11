@@ -72,6 +72,107 @@
     WASD.announce(!done ? F.SAVE_FAILED : p.on ? `${p.name} is off. ${usedBy(users)}`.trim() : `${p.name} is on.`);
   };
 
+  // ---------- A campaign setting (js/packs.js `setting`): its own dialog ----------
+
+  const SRD_CLASS_NAMES = () => Object.keys(WASD.classData).filter((c) => !WASD.classData[c].pack);
+  const SRD_RACE_NAMES = () => Object.keys(WASD.raceData).filter((r) => !WASD.raceData[r].pack);
+  const castingClasses = () => Object.keys(WASD.classData).filter((c) => WASD.classData[c].casting || WASD.subclassesFor(c).some((x) => x.casting));
+  /** The setting in words, for the pack's section: "Classes: Barbarian, Bard · Races: none of the free rules' · 2 spell lists · words". */
+  function settingText(st) {
+    if (!st) return '';
+    const of = (list, all, what) => (list ? `${what}: ${list.length === all.length ? 'all' : list.length ? WASD.listNames(list) : 'none'} of the free rules’` : '');
+    return [of(st.classes, SRD_CLASS_NAMES(), 'Classes'), of(st.races, SRD_RACE_NAMES(), 'Races'),
+      st.spellLists ? `Spell lists for ${WASD.listNames(Object.keys(st.spellLists))}` : '', st.weaponProfs ? `More weapons for ${WASD.listNames(Object.keys(st.weaponProfs))}` : '',
+      st.words ? 'Words: Creations, Tricks, Creativity' : ''].filter(Boolean).join(' · ');
+  }
+  WASD.actions['pack-setting'] = (el) => {
+    const p = packOf(el);
+    if (!p) return;
+    const st = p.setting || {};
+    const { tick, group, area, input } = WASD.formParts;
+    const keyOf = (c) => slug(c);
+    const initial = {
+      ...Object.fromEntries(SRD_CLASS_NAMES().map((c) => [`set-class-${keyOf(c)}`, !st.classes || st.classes.includes(c)])),
+      ...Object.fromEntries(SRD_RACE_NAMES().map((r) => [`set-race-${keyOf(r)}`, !st.races || st.races.includes(r)])),
+      ...Object.fromEntries(Object.keys(st.spellLists || {}).map((c) => [`set-spells-${keyOf(c)}`, st.spellLists[c].join(', ')])),
+      ...Object.fromEntries(Object.keys(st.weaponProfs || {}).map((c) => [`set-weapons-${keyOf(c)}`, st.weaponProfs[c].join(', ')])),
+      setWords: !!st.words,
+    };
+    const names = (v) => String(v || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    const allClasses = () => [...new Set([...Object.keys(WASD.classData), ...Object.keys(st.spellLists || {}), ...Object.keys(st.weaponProfs || {})])];
+    const from = (f) => {
+      const classes = SRD_CLASS_NAMES().filter((c) => f[`set-class-${keyOf(c)}`]);
+      const races = SRD_RACE_NAMES().filter((r) => f[`set-race-${keyOf(r)}`]);
+      const lists = Object.fromEntries(allClasses().map((c) => [c, names(f[`set-spells-${keyOf(c)}`])]).filter(([, v]) => v.length));
+      const weapons = Object.fromEntries(allClasses().map((c) => [c, names(f[`set-weapons-${keyOf(c)}`])]).filter(([, v]) => v.length));
+      return {
+        ...(classes.length < SRD_CLASS_NAMES().length ? { classes } : {}), ...(races.length < SRD_RACE_NAMES().length ? { races } : {}),
+        ...(Object.keys(lists).length ? { spellLists: lists } : {}), ...(Object.keys(weapons).length ? { weaponProfs: weapons } : {}), ...(f.setWords ? { words: true } : {}),
+      };
+    };
+    const missing = (f) => Object.entries(from(f).spellLists || {}).flatMap(([c, l]) => l.filter((n) => !WASD.rules.spellData(n)).map((n) => `${n} (${c})`));
+    const toggleAction = { toggle: (state, b) => { state.fields[b.id] = !state.fields[b.id]; } };
+    WASD.wizard.open({
+      title: `Setting of ${p.name}`,
+      finishLabel: 'Save setting',
+      opener: el,
+      initial,
+      steps: [
+        {
+          title: 'Classes and races',
+          actions: toggleAction,
+          render: ({ fields: f }) => `
+            <p>For a campaign in its own world. While this pack is on, New character and Level Up offer only the free rules’ classes and races ticked here, and every class and race of your packs. Characters already made keep theirs.</p>
+            ${group('The free rules’ classes offered', SRD_CLASS_NAMES().map((c) => tick(f, `set-class-${keyOf(c)}`, c)).join(''))}
+            ${group('The free rules’ races offered', SRD_RACE_NAMES().map((r) => tick(f, `set-race-${keyOf(r)}`, r)).join(''))}`,
+          validate: ({ fields: f }) => (!Object.keys(WASD.classData).some((c) => WASD.classData[c].pack) && !SRD_CLASS_NAMES().some((c) => f[`set-class-${keyOf(c)}`])
+            ? { message: 'Tick at least one class: no pack that is on has a class of its own.', field: `set-class-${keyOf(SRD_CLASS_NAMES()[0])}` } : null),
+        },
+        {
+          title: 'Spell lists (optional)',
+          render: ({ fields: f }) => `
+            <p>A class with a list here chooses only from these spells (cantrips too) while this pack is on. Leave a class empty to keep its usual list. Spell names with commas between them.</p>
+            ${castingClasses().map((c) => area(f, `set-spells-${keyOf(c)}`, `Spells for ${c}`, { rows: 2, max: 12000 })).join('')}`,
+          validate: ({ fields: f }) => {
+            const bad = WASD.formParts.badText(f, allClasses().map((c) => `set-spells-${keyOf(c)}`));
+            return bad;
+          },
+        },
+        {
+          title: 'More weapon proficiencies (optional)',
+          render: ({ fields: f }) => `
+            <p>Weapons a class is proficient with besides its own, by name: the free rules’ weapons or your packs’ (for example Pistol, Cutlass).</p>
+            ${Object.keys(WASD.classData).map((c) => input(f, `set-weapons-${keyOf(c)}`, `More weapons for ${c}`, { max: 400 })).join('')}`,
+          validate: ({ fields: f }) => WASD.formParts.badText(f, allClasses().map((c) => `set-weapons-${keyOf(c)}`)),
+        },
+        {
+          title: 'Words',
+          actions: toggleAction,
+          render: ({ fields: f }) => `
+            <p>Some settings have their own words for magic.</p>
+            ${tick(f, 'setWords', 'Say Creations, Tricks and Creativity instead of Spells, Cantrips and Spellcasting')}
+            <p class="hint">Only what is shown and read changes. The free rules’ spell descriptions stay as they are.</p>`,
+        },
+        {
+          title: 'Review',
+          render: ({ fields: f }) => {
+            const r = K.cleanSetting(from(f));
+            const lost = missing(f);
+            return r.error ? `<p>${esc(r.error)}</p>` : `<p>${esc(settingText(r.value) || 'No setting: everything is offered as usual.')}</p>
+              ${lost.length ? `<p class="callout">${WASD.icon('warning')} Not found in the free rules or a pack that is on: ${esc(lost.join(', '))}. They are kept and work once a pack that has them is on.</p>` : ''}`;
+          },
+          validate: ({ fields: f }) => { const r = K.cleanSetting(from(f)); return r.error ? { message: r.error } : null; },
+        },
+      ],
+      onFinish: ({ fields: f }) => {
+        const value = K.cleanSetting(from(f)).value;
+        const done = K.change((all) => { const x = all.find((y) => y.id === p.id); if (Object.keys(value).length) x.setting = value; else delete x.setting; });
+        WASD.announce(!done ? F.SAVE_FAILED : Object.keys(value).length ? `Setting of ${p.name} saved.` : `${p.name} has no setting now.`);
+      },
+      onCancel: () => WASD.announce('Setting not changed.'),
+    });
+  };
+
   // An optional rule for every character while the pack is on (WASD.packs.PACK_RULES).
   WASD.actions['pack-rule'] = (el) => {
     const p = packOf(el);
@@ -270,8 +371,11 @@
         <ul class="plain-list">${Object.keys(K.PACK_RULES).map((r) => `<li><button type="button" class="btn btn--small btn--toggle" id="pack-rule-${r}-${id}" data-action="pack-rule" data-rule="${r}" data-pack="${id}"
           aria-pressed="${!!(p.rules && p.rules[r])}">${esc(K.PACK_RULES[r].split(':')[0])}</button> <span class="hint">${esc(K.PACK_RULES[r].split(': ').slice(1).join(': '))}${p.on ? '' : ' (when the pack is on)'}</span></li>`).join('')}</ul>
         </div>
+        <h4>Setting</h4>
+        <p>${p.setting ? esc(settingText(p.setting)) : 'None. Everything is offered as usual.'}${p.setting && p.on && K.settingPacks()[0] !== p.name ? ` ${WASD.icon('warning')} Not used: the setting of ${esc(K.settingPacks()[0])} counts (only one does).` : ''}</p>
         <div class="button-row">
           ${btn('pack-toggle', p.on ? 'Turn off' : 'Turn on')}
+          ${btn('pack-setting', p.setting ? 'Change setting' : 'Add a setting', dialog)}
           ${btn('pack-rename', 'Rename', dialog)}
           ${btn('pack-export', 'Export')}
           ${btn('pack-delete', 'Delete pack', dialog)}

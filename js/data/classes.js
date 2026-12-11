@@ -958,9 +958,11 @@ WASD.splitRace = function (race, subrace) {
  * What the player picks for a race on the Race step of New character:
  * { abilities: { count, value, exclude } | null, skills: 0 }. Half-Elf: two abilities +1 (not Charisma) and two skills.
  */
-WASD.racePicks = function (name) {
+WASD.racePicks = function (name, subrace) {
   const r = WASD.raceDef(name);
-  return { abilities: (r && r.abilityPicks) || null, skills: (r && r.skillPicks) || 0 };
+  // A pack subrace can let the player pick skills too, from a short list (skillsFrom), on top of the race's.
+  const sub = r && subrace ? r.subraces.find((s) => s.name === subrace) : null;
+  return { abilities: (r && r.abilityPicks) || null, skills: ((r && r.skillPicks) || 0) + ((sub && sub.skillPicks) || 0), skillsFrom: (sub && sub.skillsFrom) || (r && r.skillsFrom) || null };
 };
 
 /** The race's and subrace's own ability score increases, in order: [{ from, key, value }] (not the ones the player picks). */
@@ -997,10 +999,13 @@ WASD.raceInfo = function (name, opts) {
   };
   // o.moves: where each fixed increase goes instead (an optional rule from a pack: WASD.raceIncreases lists them in order).
   WASD.raceIncreases(split.race, sub ? sub.name : '').forEach((x, i) => addBonus(x.from, (o.moves || [])[i] || x.key, x.value));
-  if (r.abilityPicks) (o.abilityPicks || []).filter(Boolean).slice(0, r.abilityPicks.count || 2).forEach((k) => addBonus(split.race, k, r.abilityPicks.value));
+  // A spread (a pack race's): +2 and +1, or +1, +1 and +1 (o.spread '111'). Otherwise each pick gets the same value.
+  const values = r.abilityPicks && r.abilityPicks.spread ? (o.spread === '111' ? [1, 1, 1] : [2, 1]) : null;
+  if (r.abilityPicks) (o.abilityPicks || []).filter(Boolean).slice(0, values ? values.length : r.abilityPicks.count || 2).forEach((k, i) => addBonus(split.race, k, values ? values[i] : r.abilityPicks.value));
 
   const skills = { ...(r.skills || {}), ...((sub && sub.skills) || {}) };
-  if (r.skillPicks) (o.skillPicks || []).filter(Boolean).slice(0, r.skillPicks).forEach((s) => { skills[s] = 'proficient'; });
+  const skillCount = (r.skillPicks || 0) + ((sub && sub.skillPicks) || 0);
+  if (skillCount) (o.skillPicks || []).filter(Boolean).slice(0, skillCount).forEach((s) => { skills[s] = 'proficient'; });
 
   const features = r.features.map((x) => ({ ...x, source: split.race }));
   let breath = null;
