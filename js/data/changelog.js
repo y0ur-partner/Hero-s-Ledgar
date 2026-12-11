@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Your own eldritch invocations',
+    items: [
+      'An option list in your content pack can add its options to the Warlock’s Eldritch Invocations. A warlock then chooses them with the others in Level Up, New character or with Choose on the Features card.',
+      'Such an option can need a level, a Pact Boon, a spell you know, or one of a few things (a spell, a feature or another invocation). Until then it is shown with what it needs but can’t be chosen.',
+      'It can give a spell to cast at will, or once per long rest with or without a spell slot, and it can have uses that come back after a short or long rest, counted on the Combat card. Any option list option can have uses now.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Magic item rules for classes',
     items: [
       'A class or subclass in your content pack can let you attune to more magic items as you level up, such as 4 at 10th level. The Equipment card counts to the new number.',

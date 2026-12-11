@@ -218,7 +218,8 @@
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
    *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
    *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
-   *      spells: [{ name, source, atWill, once, ritual, counted }], agonizing: bool, landSpells: [] }
+   *      spells: [{ name, source, atWill, once, innate, ritual, counted }], agonizing: bool, landSpells: [],
+ *      resources: [{ id, name, uses, recharge }] (a pack option's counter) }
    * Picks that no longer fit (prerequisite gone, unknown name) are ignored, never deleted.
    */
   WASD.resolveChoices = function (raw, ctx) {
@@ -245,8 +246,13 @@
     // Saved spells without a class belong to the first one (js/data/multiclass.js).
     const knownIn = (c) => savedSpells.filter((s) => (s.cls || classes[0].name) === c.name).map((s) => s.name);
     const baseSkills = { ...Object.fromEntries((ctx.givenSkills || []).map((n) => [n, 'proficient'])), ...((raw.proficiencies && raw.proficiencies.skills) || {}) };
-    const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], picked: {} };
+    const out = { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], picked: {}, resources: [] };
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
+    // Class and subclass features you have, for a pack option that needs one of them (needsAny: "hex or a warlock feature that curses").
+    const featureNames = classes.flatMap((c) => [c.cd, c.sub].filter((d) => d && d.features)
+      .flatMap((d) => Object.keys(d.features).filter((l) => Number(l) <= c.level).flatMap((l) => d.features[l].map((x) => WASD.slug(x.name)))));
+    const pickedNames = () => out.groups.filter((g) => g.type === 'option').flatMap((g) => g.picks.map((p) => WASD.slug(p.name)));
+    const isCantrip = (n) => { const s = WASD.spells.find((x) => x.name === n); return !s || s.level === 0; };
 
     WASD.CHOICE_ORDER.forEach((id) => {
       const allowed = allowedOf[id] || 0;
@@ -261,11 +267,17 @@
       const already = (n) => out.groups.some((g) => g.type === 'spell' && g.picks.some((p) => p.name === n));
       let options;
       if (def.type === 'option') {
+        // needsAny: a spell you know, a feature you have, or an option you chose (in this group too: you can learn
+        // an invocation at the same time as the one it needs).
+        const mine = Array.isArray(saved[id]) ? saved[id] : [];
+        const hasAny = (o) => o.needsAny.some((n) => known.some((k) => k.toLowerCase() === n.toLowerCase())
+          || featureNames.includes(WASD.slug(n)) || pickedNames().includes(WASD.slug(n)) || (mine.includes(WASD.slug(n)) && WASD.slug(n) !== o.id));
         options = def.options.map((o) => {
           let why = '';
           if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
-          else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} cantrip`;
+          else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} ${isCantrip(o.needsSpell) ? 'cantrip' : 'spell'}`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
+          else if (o.needsAny && !hasAny(o)) why = `Needs ${WASD.listNames(o.needsAny, 'or')}`;
           else if (def.taken && (ctx[def.taken] || []).includes(o.name)) why = 'Already known';
           return { id: o.id, name: o.name, summary: o.summary || '', why };
         });
@@ -329,7 +341,9 @@
         picks.forEach((v) => {
           const o = def.options.find((x) => x.id === v);
           if (o.skills) o.skills.forEach((n) => { if (!baseSkills[n]) out.skills[n] = 'proficient'; });
-          if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual, cls: owner ? owner.name : '' });
+          if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual, innate: !!o.innate, withSlots: false, cls: owner ? owner.name : '' });
+          // A pack option's uses (Cloak of Flies style: once per short rest) are a counter on the Combat card.
+          if (o.uses) out.resources.push({ id: `choice-${id}-${o.id}`, name: o.name, uses: o.uses, recharge: o.recharge });
           if (o.id === 'agonizing-blast') out.agonizing = true;
         });
       }

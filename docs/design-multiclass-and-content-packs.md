@@ -99,7 +99,7 @@ It is kept only in their browser. The app never includes or uploads that content
 | **Item** | Based on an SRD weapon or armor (`base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
 | **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `feat` (one feat of the player's choice, picked in New character after the ability scores), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
 | **Subrace** | `race` (an SRD race or a pack race) and the same as a race, without `size`, `abilityPicks` or skill picks. Its `speed`, if given, replaces the race's |
-| **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`, optional `level`: the level in the class that chooses it, or character level for a race or feat; earlier it is shown but can't be chosen). `listPicks` can also name the SRD's Metamagic and Fighting Style |
+| **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`, optional `level`: the level in the class that chooses it, or character level for a race or feat; earlier it is shown but can't be chosen; optional `uses` and `recharge`: a counter). `listPicks` can also name the SRD's Metamagic and Fighting Style. With `addsTo: 'Eldritch Invocations'` the options join the Warlock's own invocations instead, and an option can also have `pact`, `needsSpell`, `needsAny` (up to 5 names: a spell you know, a feature you have or an option you chose) and `spell` with `cast` (`atWill`, `once` with a slot, `free` once per long rest without one) |
 
 Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
 weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
@@ -168,6 +168,9 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
   Up, New character, or with Choose on the Features card. Picks are saved by the option's name, so renaming an option drops
   it. Renaming a list moves the picks. Metamagic from a feat adds to the Sorcerer's own choices. A fighting style from a feat
   or race works like a class's, and one the class already has can't be picked twice.
+  A list that adds to Eldritch Invocations is not a group of its own: its options are added to a copy of the SRD
+  `invocations` group (the SRD's name wins; a duplicate is skipped), keep the SRD group's place in `CHOICE_ORDER`, and
+  can't be named by `listPicks`. Turning the pack off leaves the picks saved but unused.
 - **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs.js`): known fields only, limits on
   length, no `<`, `>` or backticks. Every text is escaped when shown. Saved packs that can't be read are kept, not deleted.
 

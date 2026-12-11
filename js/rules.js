@@ -312,7 +312,7 @@
     const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
     const choices = WASD.resolveChoices
       ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, fightingStyles: fsChosen.slice() })
-      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [] };
+      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], resources: [] };
     // Weapons picked for a feat (ids) count like the others, from here on (attacks are worked out below).
     (choices.weapons || []).forEach((id) => { if (!weaponProfs.includes(id)) weaponProfs.push(id); });
     // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
@@ -804,6 +804,8 @@
       ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].map((d) => ({ d, lv: c.level, cd: c.cd }))),
       ...fromRace('resources').map((d) => ({ d, lv: level, cd: null })),
       ...featOnce.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
+      // A pack option you chose (an invocation that works once per rest).
+      ...(choices.resources || []).map((d) => ({ d, lv: level, cd: null })),
       // An item's charges, while you can use it.
       ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
         .map((i) => ({ d: { id: `item-${i.id}`, name: i.name, uses: num(i.charges.max), pool: i.charges.max > 1, unit: i.charges.max > 1 ? 'charges' : '', recharge: i.charges.recharge, item: true }, lv: level, cd: null })),

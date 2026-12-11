@@ -326,10 +326,80 @@ async function optionLists() {
   ok(!Object.keys(WASD.CHOICE_GROUPS).some((k) => /^list-/.test(k)), 'no packs: no lists');
 }
 
+// A list that adds made-up options to the Warlock's own Eldritch Invocations, with what they need and give.
+const INVPACK = {
+  id: 'ip', name: 'Invocation Pack',
+  lists: [{ name: 'More Invocations', addsTo: 'Eldritch Invocations', options: [
+    { name: 'Glimmer Veil', summary: 'Fade from sight.', level: 5, spell: 'Invisibility', cast: 'atWill' },
+    { name: 'Moth Cloak', summary: 'Moths swirl.', uses: 1, recharge: 'short' },
+    { name: 'Blade Hum', summary: 'Your blade hums.', pact: 'blade' },
+    { name: 'Blast Echo', summary: 'The blast echoes.', needsSpell: 'Eldritch Blast' },
+    { name: 'Curse Echo', summary: 'Curses echo.', needsAny: ['Sign of Ill Omen', 'Nowhere Feature'] },
+    { name: 'Fiend Echo', summary: 'Fiendish echo.', needsAny: ['Sign of Ill Omen', 'Dark One’s Blessing'] },
+    { name: 'Deep Lungs', summary: 'Breathe water.', spell: 'Water Breathing', cast: 'free' },
+    { name: 'Eldritch Sight', summary: 'A copy of an SRD name: skipped.' },
+  ] }],
+};
+async function addingLists() {
+  const adds = (more, opt) => err({ lists: [{ name: 'L', addsTo: 'Eldritch Invocations', options: [{ name: 'A', ...opt }], ...more }] });
+  ok(!adds({}) && /one of: Eldritch Invocations/.test(adds({ addsTo: 'Maneuvers' })) && /already have this list/.test(adds({ name: 'eldritch invocations' })),
+    'the list it adds to is checked');
+  ok(/one of: chain, blade, tome/.test(adds({}, { pact: 'sword' })) && /how the spell is cast/.test(adds({}, { spell: 'Light' })) && /when the uses come back/.test(adds({}, { uses: 1 })) && !adds({}, { needsAny: ['X', 'Y'] }),
+    'what an option needs and gives is checked');
+  const kept = K.check(fileOf({ lists: [{ name: 'L', options: [{ name: 'A', pact: 'blade', uses: 2, recharge: 'long' }] }] })).pack.lists[0].options[0];
+  ok(!kept.pact && kept.uses === 2, 'a list of its own keeps uses but not a Pact Boon');
+  setPacks([K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...INVPACK })).pack]); await tick(100);
+  const inv = WASD.CHOICE_GROUPS.invocations.options;
+  ok(inv.length === 32 + 7 && inv.filter((o) => o.name === 'Eldritch Sight').length === 1 && !WASD.CHOICE_GROUPS['list-more-invocations'] && WASD.CHOICE_ORDER.filter((x) => x === 'invocations').length === 1,
+    'the options join the invocations (a name already there is skipped): ' + inv.length);
+  ok(!K.listNames().includes('More Invocations') && /Adds 8 options to Eldritch Invocations/.test((await go('#/content'), page())), 'the page says where they go; other forms don’t offer it');
+
+  // A Fiend warlock 4 with Pact of the Tome, then 5.
+  const raw = mk('Warlock', 'Human', { subclassPick: 'The Fiend' }); for (let l = 2; l <= 4; l++) WASD.gainLevel(raw, 'Warlock');
+  raw.choices = { ...(raw.choices || {}), pactBoon: ['tome'] };
+  const why = (r, id) => WASD.rules.derive(r).choices.find((g) => g.id === 'invocations').options.find((o) => o.id === id).why;
+  const noBlast = J(raw); noBlast.spellcasting.spells = noBlast.spellcasting.spells.filter((x) => x.name !== 'Eldritch Blast');
+  ok(/level 5/.test(why(raw, 'glimmer-veil')) && /Pact of the Blade/.test(why(raw, 'blade-hum')) && /eldritch blast cantrip/.test(why(noBlast, 'blast-echo'))
+    && /Needs Sign of Ill Omen or Nowhere Feature/.test(why(raw, 'curse-echo')) && !why(raw, 'fiend-echo') && !why(raw, 'moth-cloak'),
+    'their prerequisites: ' + ['glimmer-veil', 'blade-hum', 'curse-echo', 'fiend-echo'].map((x) => why(raw, x)).join(' | ') + ' | ' + why(noBlast, 'blast-echo'));
+  WASD.gainLevel(raw, 'Warlock');
+  raw.choices.invocations = ['sign-of-ill-omen', 'curse-echo', 'glimmer-veil', 'moth-cloak', 'deep-lungs'];
+  ok(!why(raw, 'curse-echo'), 'an invocation chosen at the same time counts');
+  raw.choices.invocations = ['curse-echo', 'glimmer-veil', 'moth-cloak'];
+  let ch = WASD.rules.derive(raw);
+  const g = ch.choices.find((x) => x.id === 'invocations');
+  ok(g.picks.map((x) => x.name).join() === 'Glimmer Veil,Moth Cloak', 'without Sign of Ill Omen, Curse Echo isn’t kept: ' + g.picks.map((x) => x.name));
+  const veil = ch.spellcasting.spells.find((x) => x.name === 'Invisibility');
+  const moth = ch.combat.resources.find((x) => x.name === 'Moth Cloak');
+  ok(veil && veil.atWill && veil.source === 'Glimmer Veil' && moth && moth.max === 1 && moth.recharge === 'short', 'Glimmer Veil: invisibility at will; Moth Cloak: once per short rest');
+  raw.choices.invocations = ['glimmer-veil', 'deep-lungs'];
+  ch = WASD.rules.derive(raw);
+  const deep = ch.combat.resources.find((x) => /Water Breathing/.test(x.name));
+  ok(deep && deep.max === 1 && deep.recharge === 'long' && /no spell slot/.test(deep.note), 'Deep Lungs: water breathing once per long rest without a slot');
+  // The form: a new list added to the invocations, with what its option needs and gives.
+  await go('#/content'); await click('#pack-new-option-list');
+  ok(!$('#opt1-pact'), 'no invocation fields yet');
+  await put('#entryName', 'Hexes'); await put('#addsTo', 'Eldritch Invocations'); await next();
+  ok($('#opt1-pact') && $('label[for=opt1-needsAny]') && $('label[for=opt1-cast]') && $('#opt1-uses'), 'Options step: Pact Boon, needs one of, the spell and how, uses');
+  await put('#opt1-name', 'Gloom'); await put('#opt1-pact', 'chain'); await put('#opt1-needsAny', 'A, B, C, D, E, F'); await next();
+  ok(/Up to 5/.test(error()) && focusId() === 'opt1-needsAny', 'up to 5 things: ' + error());
+  await put('#opt1-needsAny', 'Moth Cloak'); await put('#opt1-spell', 'Darkness'); await put('#opt1-cast', 'once'); await put('#opt1-uses', '2'); await put('#opt1-recharge', 'long'); await next();
+  ok(/Added to Eldritch Invocations/.test(body()) && /Gloom \(needs Pact of the Chain, one of Moth Cloak\)/.test(body()), 'review: ' + body()); await next();
+  const gloom = WASD.CHOICE_GROUPS.invocations.options.find((o) => o.id === 'gloom');
+  ok(gloom && gloom.pact === 'chain' && gloom.spell === 'Darkness' && gloom.once && gloom.uses === 2 && gloom.recharge === 'long' && gloom.needsAny.join() === 'Moth Cloak', 'saved and in use: ' + JSON.stringify(gloom));
+  const hexes = () => document.querySelectorAll('[data-action="pack-edit"][data-kind="lists"]');
+  hexes()[hexes().length - 1].click(); await tick(); await next();
+  ok($('#opt1-pact').value === 'chain' && $('#opt1-needsAny').value === 'Moth Cloak' && $('#opt1-cast').value === 'once' && $('#opt1-uses').value === '2', 'editing shows what was saved');
+  await click('#wizard-cancel');
+  setPacks([]); await tick(100);
+  ok(WASD.CHOICE_GROUPS.invocations.options.length === 32 && WASD.rules.derive(raw).choices.find((x) => x.id === 'invocations').picks.map((x) => x.name).join() === '' && raw.choices.invocations.length === 2,
+    'pack off: back to the SRD 32, the picks are kept');
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists]) {
+    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists, addingLists]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

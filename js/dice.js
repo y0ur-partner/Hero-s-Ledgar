@@ -67,7 +67,8 @@
    */
   WASD.rollMode = 'normal'; // 'normal' | 'advantage' | 'disadvantage'
   WASD.rollSkip = false;    // true: the next roll ignores conditions, exhaustion, load and untrained armor
-  const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+  /** "A, B and C" (or with word 'or': "A, B or C"). */
+  const list = (names, word = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`);
   WASD.listNames = list;
   /**
    * Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode.

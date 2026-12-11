@@ -93,6 +93,11 @@
  *       speed, when given, replaces the race's }],
  *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary, level }] }] }      option lists; level: the level in the
  *                                                                                      class (character level for a race or feat) it needs
+ *       addsTo: 'Eldritch Invocations',          its options join a class's own picks instead (ADDABLE_LISTS); then an option can have
+ *         pact: 'blade', needsSpell: 'Eldritch Blast',   a Pact Boon, a spell you know,
+ *         needsAny: ['Hex', 'Sign of Ill Omen'],          one of: a spell you know, a feature you have or an option you chose,
+ *         spell: 'Invisibility', cast: 'atWill' | 'once' | 'free',   a spell it gives: at will, once per long rest with a slot, or without one
+ *         uses: 1, recharge: 'short' | 'long'             a counter (any option)
  * The free rules' lists that listPicks can name too: Metamagic and Fighting Style (SRD_LISTS).
  * The stats in modifiers are STAT_LABELS in js/rules.js.
  *
@@ -132,6 +137,10 @@
   const SRD_ORDER = WASD.CHOICE_ORDER;
   // The free rules' lists a subclass, feat or race can let you choose from, and their choice groups.
   const SRD_LISTS = { Metamagic: 'metamagic', 'Fighting Style': 'extraFightingStyle' };
+  // The free rules' class picks a pack list can add options to (addsTo).
+  const ADDABLE_LISTS = { 'Eldritch Invocations': 'invocations' };
+  const PACTS = ['chain', 'blade', 'tome'];
+  const CASTS = ['atWill', 'once', 'free'];
   const SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'];
   const DAMAGE = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
   const ARMOR = ['light', 'medium', 'heavy', 'shield'];
@@ -713,16 +722,33 @@
   function cleanList(s, label) {
     if (!isObject(s)) fail(`${label || 'An option list'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
-    if (Object.keys(SRD_LISTS).some((n) => same(n, name))) fail(`${name}: the free rules already have this list. Choose from it in a subclass, feat or race instead.`);
+    if (Object.keys(SRD_LISTS).some((n) => same(n, name)) || Object.keys(ADDABLE_LISTS).some((n) => same(n, name))) fail(`${name}: the free rules already have this list. Choose from it in a subclass, feat or race instead.`);
+    const addsTo = s.addsTo ? oneOf(s.addsTo, Object.keys(ADDABLE_LISTS), `${name}: the list it adds to`) : '';
     const options = listOf(s.options, `${name}: the options`, MAX.options).map((o) => {
       if (!isObject(o)) fail(`${name}: an option can’t be read.`);
       const n = nameOf(o.name, `${name}: an option’s name`);
-      return { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}), ...(o.level ? { level: int(o.level, 1, 20, `${n}: the level it needs`) } : {}) };
+      const out = { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}), ...(o.level ? { level: int(o.level, 1, 20, `${n}: the level it needs`) } : {}) };
+      // What a class pick can need and give (a Warlock's invocations): only for a list that adds to one.
+      if (addsTo) {
+        if (o.pact) out.pact = oneOf(o.pact, PACTS, `${n}: the Pact Boon it needs`);
+        if (o.needsSpell) out.needsSpell = nameOf(o.needsSpell, `${n}: the spell it needs`);
+        const any = namesOf(o.needsAny, `${n}: what it needs one of`, 5);
+        if (any.length) out.needsAny = any;
+        if (o.spell) {
+          out.spell = nameOf(o.spell, `${n}: the spell it gives`);
+          out.cast = oneOf(o.cast, CASTS, `${n}: how the spell is cast`);
+        }
+      }
+      if (o.uses) {
+        out.uses = int(o.uses, 1, 20, `${n}: the uses`);
+        out.recharge = oneOf(o.recharge, ['short', 'long'], `${n}: when the uses come back`);
+      }
+      return out;
     });
     if (!options.length) fail(`${name}: add at least one option.`);
     const twice = options.find((o, i) => options.findIndex((x) => same(x.name, o.name)) !== i);
     if (twice) fail(`${name}: ${twice.name} is in the list twice.`);
-    return filled({ name, blurb: text(s.blurb, `${name}: the description`, 300, true), options });
+    return filled({ name, blurb: text(s.blurb, `${name}: the description`, 300, true), addsTo, options });
   }
 
   /** The lists in a pack: how an entry is checked and what it is called. A subclass name counts within its class, a subrace's within its race. */
@@ -819,11 +845,30 @@
     // Option lists become choice groups. A subclass, feat or race that names a list gets choices in its group.
     listGroups = Object.fromEntries(Object.keys(SRD_LISTS).map((n) => [slug(n), SRD_LISTS[n]]));
     const groups = {};
+    const optionOf = (o) => ({
+      id: slug(o.name), name: o.name, summary: o.summary || '', ...(o.level > 1 ? { level: o.level } : {}),
+      ...(o.pact ? { pact: o.pact } : {}), ...(o.needsSpell ? { needsSpell: names([o.needsSpell])[0] || o.needsSpell } : {}),
+      ...(o.needsAny ? { needsAny: o.needsAny.slice() } : {}),
+      // A spell that isn't in use gives nothing. 'free': once per long rest without a slot (like a feat's spells).
+      ...(o.spell && names([o.spell]).length ? { spell: names([o.spell])[0], atWill: o.cast === 'atWill', once: o.cast === 'once', innate: o.cast === 'free' } : {}),
+      ...(o.uses ? { uses: o.uses, recharge: o.recharge } : {}),
+    });
+    const listFrom = new Map(); // list slug -> where its name is taken
     on.forEach((p) => p.lists.forEach((s) => {
-      if (listGroups[slug(s.name)]) { clashes.set(s, Object.keys(SRD_LISTS).some((n) => same(n, s.name)) ? 'the free rules (SRD)' : groups[listGroups[slug(s.name)]].from); return; }
+      const taken = listGroups[slug(s.name)] ? (Object.keys(SRD_LISTS).some((n) => same(n, s.name)) ? 'the free rules (SRD)' : groups[listGroups[slug(s.name)]].from) : listFrom.get(slug(s.name));
+      if (taken) { clashes.set(s, taken); return; }
+      listFrom.set(slug(s.name), `the pack ${p.name}`);
+      if (s.addsTo) {
+        // Its options join the class's own picks (a copy: the SRD data never changes). A name already there is skipped.
+        const id = ADDABLE_LISTS[s.addsTo];
+        const g = groups[id] || { ...SRD_GROUPS[id], options: SRD_GROUPS[id].options.slice() };
+        s.options.forEach((o) => { if (!g.options.some((x) => x.id === slug(o.name))) g.options.push({ ...optionOf(o), pack: p.name }); });
+        groups[id] = g;
+        return;
+      }
       const id = `list-${slug(s.name)}`;
       listGroups[slug(s.name)] = id;
-      groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map((o) => ({ id: slug(o.name), name: o.name, summary: o.summary || '', ...(o.level > 1 ? { level: o.level } : {}) })) };
+      groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map(optionOf) };
     }));
     /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
     const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
@@ -889,7 +934,7 @@
     WASD.classData = classes;
     WASD.MULTICLASS = multiclass;
     WASD.CHOICE_GROUPS = { ...SRD_GROUPS, ...groups };
-    WASD.CHOICE_ORDER = [...SRD_ORDER, ...Object.keys(groups)];
+    WASD.CHOICE_ORDER = [...SRD_ORDER, ...Object.keys(groups).filter((k) => !SRD_ORDER.includes(k))]; // invocations with pack options keep their place
 
     /** Add the packs' entries of one kind to the SRD's, by name: { name: entry }. */
     const merge = (kind, srd, make) => {
@@ -1060,9 +1105,12 @@
     missingLists,
     /** The choice group of an option list in use ('' when it isn't), and the lists a pick can name. */
     listGroup: (name) => listGroups[slug(name)] || '',
+    /** The free rules' class picks a list can add options to, and the choice group of one. */
+    addableLists: () => Object.keys(ADDABLE_LISTS),
+    addsToGroup: (name) => ADDABLE_LISTS[name] || '',
     /** The start of the choice group ids of a pack subclass's picks: `${subGroupKey(class, name)}-skills`. */
     subGroupKey,
-    listNames: () => [...Object.keys(SRD_LISTS), ...packs.flatMap((p) => p.lists.map((l) => l.name)).filter((n, i, all) => all.findIndex((x) => same(x, n)) === i)],
+    listNames: () => [...Object.keys(SRD_LISTS), ...packs.flatMap((p) => p.lists.filter((l) => !l.addsTo).map((l) => l.name)).filter((n, i, all) => all.findIndex((x) => same(x, n)) === i)],
     clashOf: (entry) => clashes.get(entry) || '',
     /** A subrace whose race isn't in the app or a pack that is on: that race's name ('' when it is). */
     raceMissing: (entry) => orphans.get(entry) || '',

@@ -25,7 +25,9 @@
     backgrounds: (ch, s) => ch.identity.background === s.name,
     races: (ch, s) => ch.identity.race === s.name,
     subraces: (ch, s) => K.same(ch.identity.race, s.race) && ch.identity.subrace === s.name,
-    lists: (ch, s) => ch.choices.some((g) => g.id === K.listGroup(s.name) && g.picks.length),
+    lists: (ch, s) => (s.addsTo
+      ? ch.choices.some((g) => g.id === K.addsToGroup(s.addsTo) && g.picks.some((x) => s.options.some((o) => WASD.slug(o.name) === x.id)))
+      : ch.choices.some((g) => g.id === K.listGroup(s.name) && g.picks.length)),
   };
   const usersOf = (kind, s) => (K.clashOf(s) || !USES[kind] ? [] : WASD.charactersWith((ch) => USES[kind](ch, s)));
   const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
@@ -167,7 +169,7 @@
     items: (s) => WASD.items.describe(s),
     races: (s) => WASD.raceUI.describe(s),
     subraces: (s) => `${s.race} subrace · ${WASD.raceUI.describe(s)}`,
-    lists: (s) => `${many(s.options.length, 'option')}: ${s.options.map((o) => o.name).join(', ')}`,
+    lists: (s) => `${s.addsTo ? `Adds ${many(s.options.length, 'option')} to ${s.addsTo}` : many(s.options.length, 'option')}: ${s.options.map((o) => o.name).join(', ')}`,
   };
   function entryRow(p, kind, s) {
     const key = keyOf(kind, s);

@@ -403,7 +403,7 @@ async function magicItems() {
   document.querySelector('[data-action="pack-edit"][data-kind="lists"]').click(); await tick(); await next();
   ok($('#opt3-level').value === '6' && $('#opt1-level').value === '' && $('label[for=opt3-level]').textContent === 'Needs level', 'the option list form has a level for each option');
   await put('#opt2-level', '10'); await next(); await tick();
-  ok(/Spring \(level 10\)/.test(body()) && /Big Cog \(level 6\)/.test(body()), 'review: ' + body());
+  ok(/Spring \(needs level 10\)/.test(body()) && /Big Cog \(needs level 6\)/.test(body()), 'review: ' + body());
   await next(); await tick(150);
   ok(K.list()[0].lists[0].options[1].level === 10, 'saved');
   setPacks([]);
