@@ -796,11 +796,24 @@ async function packsInFiles() {
   setPacks([]); await tick(100); await go('#/characters');
   const input = $('#characters-import');
   const dt = new DataTransfer(); dt.items.add(new File([text], 'fia.json', { type: 'application/json' }));
-  input.files = dt.files; input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.files = dt.files; WASD.inputs['import-characters'](input); // what choosing a file in the field runs
   for (let i = 0; i < 30 && !said.some((x) => /Imported|file/.test(x) && !/Exported/.test(x)); i++) await tick(100);
   const msg = said.find((x) => /Imported Fia/.test(x)) || '';
   ok(/Content packs added: File Pack/.test(msg) && WASD.character.features.some((x) => x.name === 'Checked'), 'importing the file adds the pack, and Fia has her subclass: ' + said.join('|'));
   } finally { WASD.announce = realAnnounce; }
+  setPacks([]); await tick(100);
+}
+
+// A long option list: the first names, and every one behind Show all.
+async function longLists() {
+  const options = Array.from({ length: 10 }, (_, i) => ({ name: `Test Option ${i + 1}` }));
+  setPacks([{ id: 'long', name: 'Long', lists: [{ name: 'Long List', options }, { name: 'Short List', options: options.slice(0, 2) }] }]); await go('#/content');
+  const box = document.querySelector('.pack-options');
+  ok(/10 options: Test Option 1, .*Test Option 6, and 4 more/.test(page()) && !/Test Option 7/.test(page()) && box && !box.open && /Show all 10 options/.test(box.querySelector('summary').textContent)
+    && document.querySelectorAll('.pack-options').length === 1, 'a long list shows 6 names and Show all; a short one doesn’t');
+  box.querySelector('summary').click(); await tick();
+  const list = box.querySelector('.pack-options__list');
+  ok(box.open && /Test Option 10/.test(page()) && list.tabIndex === 0 && /All 10 options of Long List/.test(list.getAttribute('aria-label')), 'Show all opens every name in a box that can take focus');
   setPacks([]); await tick(100);
 }
 
@@ -975,7 +988,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, longLists, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

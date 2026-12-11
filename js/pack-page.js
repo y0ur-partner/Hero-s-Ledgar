@@ -188,8 +188,16 @@
     items: (s) => WASD.items.describe(s),
     races: (s) => WASD.raceUI.describe(s),
     subraces: (s) => `${s.race} subrace · ${WASD.raceUI.describe(s)}`,
-    lists: (s) => `${s.addsTo ? `Adds ${many(s.options.length, 'option')} to ${s.addsTo}` : many(s.options.length, 'option')}: ${s.options.map((o) => o.name).join(', ')}`,
+    // A long list: the first few names here, all of them behind Show all (optionsBox).
+    lists: (s) => `${s.addsTo ? `Adds ${many(s.options.length, 'option')} to ${s.addsTo}` : many(s.options.length, 'option')}: ${s.options.slice(0, SHORT).map((o) => o.name).join(', ')}${s.options.length > SHORT ? `, and ${s.options.length - SHORT} more` : ''}`,
   };
+  const SHORT = 6;
+  /** Every option of a long list, folded: a box that scrolls on its own (it can take focus, so the arrow keys scroll it). */
+  const optionsBox = (s, id) => (s.options.length > SHORT ? `
+          <details class="pack-options">
+            <summary>Show all ${s.options.length} options<span class="visually-hidden"> of ${esc(s.name)}</span></summary>
+            <ul class="pack-options__list" id="options-${id}" tabindex="0" aria-label="All ${s.options.length} options of ${esc(s.name)}">${s.options.map((o) => `<li>${esc(o.name)}${o.level > 1 ? ` <span class="muted">(level ${o.level})</span>` : ''}</li>`).join('')}</ul>
+          </details>` : '');
   function entryRow(p, kind, s) {
     const key = keyOf(kind, s);
     const data = `data-pack="${esc(p.id)}" data-kind="${kind}" data-entry="${esc(key)}"`;
@@ -207,7 +215,7 @@
     const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : p.on && kind === 'lists' ? [...(K.addsToMissing(s) ? [K.addsToMissing(s)] : []), ...K.missingLists(s)] : [];
     return `
       <li class="item-row pack-entry">
-        <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>
+        <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>${kind === 'lists' ? optionsBox(s, id) : ''}
           ${clash ? `<br>${WASD.icon('warning')} Not used: this name is already in ${esc(clash)}.` : ''}
           ${noRace ? `<br>${WASD.icon('warning')} Not used: there is no race called ${esc(noRace)} in the free rules or a pack that is on.` : ''}
           ${noClass ? `<br>${WASD.icon('warning')} Not used: ${Object.prototype.hasOwnProperty.call(WASD.classData, noClass) ? `${esc(noClass)} has no subclasses. Edit the class and choose its subclass level.` : `there is no class called ${esc(noClass)} in the free rules or a pack that is on.`}` : ''}

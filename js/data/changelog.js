@@ -16,6 +16,7 @@ WASD.changelog = [
     date: '2026-12-11',
     title: 'A tidier Content packs page',
     items: [
+      'A long option list shows its first few options, with Show all for the rest in a box that scrolls on its own.',
       'Import a pack is now near the top of the Content packs page, under the Add buttons.',
       'With two or more packs, each one is folded: you see its name, whether it is on, what it holds and its buttons. Press its name to show everything in it, or use Show all in full and Fold all.',
     ],
