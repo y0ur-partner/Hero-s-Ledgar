@@ -46,7 +46,7 @@
  *                     again: { slot: 2 } | { counter: 'Psionic Energy' }, shortRegain: 1 }],  again: once spent, used again by spending
  *                     a spell slot of that level or higher (1: any) or one use of another counter. die: a column, or a fixed 'd6'.
  *                     shortRegain: with recharge 'long', a short rest gives back this many
- *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION],
+ *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION], extraDamage: [EXTRA], modifiers: [BONUS],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
  *       spellLists: ['Cleric'],                                        whole class lists to choose from too (a class that casts)
@@ -66,18 +66,22 @@
  *       modifier on the damage), extra: { dice: '1d4', type: 'cold' }, note }
  *     POWER, switched on and off on the Combat card: { name, level, text, spends: 'a counter's name', armor: 'none' | 'light',
  *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }] }   counted while it is on
+ *     EXTRA, damage added to a hit, a row on the Combat card: { name, level, dice: '1d6' | die: a column of its table, count,
+ *       bonus: 2 | 'prof' | 'level' | 'halfLevel' | 'cha' (an ability modifier), type: 'fire' | 'weapon' (the weapon's), note }
+ *     BONUS, a subclass's: { stat (not an ability score), value: 10 | ability: 'cha' (the modifier), level: 9,
+ *       armor: 'none' | 'light' (light or none) | 'heavy' }       counted from that class level, only in that armor
  *     COMPANION, a creature beside you with its own hit points on the Combat card (two or more: the player picks one):
  *       { name, level, kind: 'Medium beast', feature: 'the feature that gives it' (replaced with it), ac: 13, acProf: true (+ your
- *         proficiency bonus), hp: { base: 5, perLevel: 5 (x your level in the class), ability: 'wis' (+ your modifier),
+ *         proficiency bonus), acAt: { 15: 2 } (more AC from a class level), hp: { base: 5, perLevel: 5 (x your level in the class), ability: 'wis' (+ your modifier),
  *         higher: true (the higher of base and the rest, not both) }, speed: '40 ft.', scores: { str: 14, ... },
- *         saves: ['dex'], skills: ['Perception'] (+ your proficiency bonus), traits: [{ name, text }] (4 at most),
+ *         saves: ['dex'], skills: ['Perception'] (+ your proficiency bonus), expertSkills: ['Perception'] (+ twice it), traits: [{ name, text }] (4 at most),
  *         attacks: [{ name, hit: 'spell' (your spell attack) | 'str' (its modifier + your proficiency bonus) | 3, hitProf: true
  *           (a number + your proficiency bonus), dice: '1d8', bonus: 2, damageProf: true, type, range, note }] (2 at most) }
  *     classOptions: [{ class: 'Ranger', name, level: 1, summary,        OPTION: an optional class feature, which a player turns on
  *       replaces: ['Favored Enemy'],                                   features it replaces: hidden, with their picks (WASD.FEATURE_GROUPS),
  *                                                                        counters, extra damage and companions (js/rules.js isReplaced)
  *       subclass: 'Hunter',                                            only for characters with that subclass
- *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION],
+ *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION], extraDamage: [EXTRA],
  *       features: { 6: [{ name, summary }] },                          later parts, by class level
  *       columns: [{ label: 'Uses', values: { 2: 1, 6: 2 } }],          its own table, by class level, like a subclass's
  *       resources: [{ name, from, uses | ability | prof | column, recharge, again }],
@@ -340,15 +344,66 @@
           base: int(hp.base === undefined ? 0 : hp.base, 0, 999, `${n}: its hit points`), perLevel: int(hp.perLevel === undefined ? 0 : hp.perLevel, 0, 20, `${n}: hit points for each class level`),
           ability: hp.ability ? oneOf(hp.ability, ABILITIES, `${n}: the ability for its hit points`) : '', higher: !!hp.higher,
         }),
+        // AC from a class level on: { 15: 2 } (the highest reached counts).
+        acAt: c.acAt === undefined || c.acAt === null ? {} : numbersByLevel(c.acAt, `${n}: more Armor Class by level`, 1, 10),
         speed: text(c.speed, `${n}: its speed`, 80), scores,
         saves: known(c.saves, ABILITIES, `${n}: its saving throws`), skills: known(c.skills, SKILLS, `${n}: its skills`),
+        expertSkills: known(c.expertSkills, SKILLS, `${n}: its skills with twice the bonus`),
         traits, attacks,
       });
     });
-    list.forEach((c) => { if (!c.hp.base && !c.hp.perLevel) fail(`${c.name}: give it hit points.`); });
+    list.forEach((c) => {
+      if (!c.hp.base && !c.hp.perLevel) fail(`${c.name}: give it hit points.`);
+      const both = (c.expertSkills || []).find((k) => (c.skills || []).includes(k));
+      if (both) fail(`${c.name}: ${both} is in both skill lists. Keep it in one.`);
+    });
     const twice = list.find((c, i) => list.findIndex((x) => same(x.name, c.name)) !== i);
     if (twice) fail(`${name}: two companions are called ${twice.name}.`);
     return list;
+  }
+  /**
+   * A subclass's bonuses (BONUS in the comment at the top): from a class level, a number or an ability modifier,
+   * optionally only in some armor. Not to ability scores (js/rules.js adds them once the modifiers are known).
+   */
+  const BONUS_ARMOR = ['none', 'light', 'heavy'];
+  function subBonusesOf(v, name, lo) {
+    return listOf(v, `${name}: bonuses`, 10).map((m) => {
+      if (!isObject(m)) fail(`${name}: a bonus can’t be read.`);
+      const stat = oneOf(m.stat, STATS.filter((k) => !ABILITIES.includes(k)), `${name}: a bonus`);
+      const label = `${name}: ${WASD.rules.STAT_LABELS[stat]}`;
+      if ((m.ability === undefined) === (m.value === undefined)) fail(`${label}: give a number or an ability, not both.`);
+      const most = stat === 'speed' || stat === 'hp' ? 200 : 20;
+      const amount = m.ability !== undefined ? { ability: oneOf(m.ability, ABILITIES, `${label}: the ability`) } : { value: int(m.value, -most, most, label) };
+      if (amount.value === 0) fail(`${label} should be more or less than 0.`);
+      return filled({ stat, ...amount, level: int(m.level === undefined ? lo : m.level, lo, 20, `${label}: the level`),
+        armor: m.armor ? oneOf(m.armor, BONUS_ARMOR, `${label}: the armor it needs`) : '' });
+    });
+  }
+  /**
+   * Extra damage added to a hit (EXTRA in the comment at the top), a row on the Combat card like Divine Strike: dice, a
+   * column of its table, a bonus (a number, the proficiency bonus, the class level or half of it, an ability modifier), or both.
+   */
+  const EXTRA_BONUS = ['prof', 'level', 'halfLevel'];
+  function extraDamageOf(v, name, lo, columns) {
+    return listOf(v, `${name}: extra damage`, 4).map((x) => {
+      if (!isObject(x)) fail(`${name}: extra damage can’t be read.`);
+      const n = nameOf(x.name, `${name}: the name of extra damage`);
+      let dice = {};
+      if (x.die !== undefined && x.die !== null && x.die !== '') {
+        const col = (columns || []).find((c) => same(c.label, x.die));
+        if (!col) fail(`${n}: the table has no column called “${String(x.die).slice(0, 40)}” for the die.`);
+        dice = { die: col.label, count: int(x.count === undefined ? 1 : x.count, 1, 10, `${n}: the number of dice`) };
+      } else if (x.dice !== undefined && x.dice !== null && x.dice !== '') dice = { dice: diceOf(x.dice, `${n}: the dice`) };
+      let bonus = '';
+      if (x.bonus !== undefined && x.bonus !== null && x.bonus !== '') {
+        bonus = typeof x.bonus === 'number' ? int(x.bonus, 1, 20, `${n}: the bonus`) : oneOf(x.bonus, [...EXTRA_BONUS, ...ABILITIES], `${n}: the bonus`);
+      }
+      if (!dice.dice && !dice.die && !bonus) fail(`${n}: give it dice, a bonus or both.`);
+      return filled({
+        name: n, level: int(x.level === undefined ? lo : x.level, lo, 20, `${n}: the level`), ...dice, bonus,
+        type: x.type === 'weapon' ? 'weapon' : oneOf(x.type, DAMAGE, `${n}: the damage type`), note: text(x.note, `${n}: the note`, 200, true),
+      });
+    });
   }
   /** { 3: value } with class levels (or, for a race, character levels) as keys. */
   function byLevel(v, lo, what, each, unit) {
@@ -554,6 +609,10 @@
     if (powers.length) out.powers = powers;
     const companions = companionsOf(s.companions, name, from);
     if (companions.length) out.companions = companions;
+    const extraDamage = extraDamageOf(s.extraDamage, name, from, columns);
+    if (extraDamage.length) out.extraDamage = extraDamage;
+    const modifiers = subBonusesOf(s.modifiers, name, from);
+    if (modifiers.length) out.modifiers = modifiers;
     // A kind the player picks (a patron's element, a storm's place): each brings its own features and spells.
     if (s.kinds !== undefined && s.kinds !== null) {
       if (!isObject(s.kinds)) fail(`${name}: the kinds can’t be read.`);
@@ -653,6 +712,8 @@
     if (powers.length) out.powers = powers;
     const companions = companionsOf(s.companions, name, level);
     if (companions.length) out.companions = companions;
+    const extraDamage = extraDamageOf(s.extraDamage, name, level, columns);
+    if (extraDamage.length) out.extraDamage = extraDamage;
     const extra = namesOf(s.spellList, `${name}: a spell for the class’s list`, 100);
     const spellsAt = byLevel(s.spellsAt, level, `${name}: spells it gives`, (x, where) => nameOf(x, `${where}: a spell name`));
     if ((extra.length || Object.keys(spellsAt).length) && cls && !cls.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spells.`);

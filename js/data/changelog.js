@@ -4,6 +4,15 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-11',
+    title: 'Bonuses and extra damage for your own subclasses',
+    items: [
+      'A subclass in your content pack can now add bonuses for you, such as your Charisma modifier to initiative or +10 speed from 9th level. A bonus can count only in heavy armor, in light armor, or without armor.',
+      'A subclass or optional class feature can add extra damage to the Combat card, such as 1d6 plus half your level, or your proficiency bonus. It has its own Roll damage button and says when it applies.',
+      'A companion can have more Armor Class from a level, and skills with twice your proficiency bonus.',
+    ],
+  },
+  {
     date: '2026-12-10',
     title: 'Companions, attacks and more for your own subclasses',
     items: [

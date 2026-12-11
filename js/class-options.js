@@ -17,7 +17,7 @@
   const { open, pair } = F.entryForm;
   const { val, names, input, area, select, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, onSelect,
     USES, usesValue, usesError, againValue, againFrom, againField, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText,
-    parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText } = WASD.formParts;
+    parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText } = WASD.formParts;
 
   const PICKS = [['skills', 'Skills'], ['expertise', 'Expertise (double proficiency in a skill)'], ['languages', 'Languages'], ['tools', 'Tools']];
   const PICK_WORDS = { skills: ['skill', 'skills'], expertise: ['skill with expertise', 'skills with expertise'], languages: ['language', 'languages'], tools: ['tool', 'tools'] };
@@ -38,6 +38,7 @@
     addAttacks(f, s.attacks);
     addPowers(f, s.powers);
     addCompanions(f, s.companions);
+    addExtraDamage(f, s.extraDamage);
     Object.keys(s.pick || {}).forEach((k) => Object.keys(s.pick[k]).forEach((l) => addRow(f, 'pick', { kind: k, count: String(s.pick[k][l]), level: l })));
     Object.keys(s.spellsAt || {}).forEach((l) => addRow(f, 'known', { level: l, names: s.spellsAt[l].join(', ') }));
     return f;
@@ -62,6 +63,7 @@
       attacks: attacksFrom(f),
       powers: powersFrom(f),
       companions: companionsFrom(f),
+      extraDamage: extraDamageFrom(f),
       pick, ...(pick.skills && f.skillsFrom === 'class' ? { classSkills: true } : {}), ...(pick.skills && f.skillsFrom === 'list' ? { skillsFrom: f.keptSkills || [] } : {}),
       spellList: casts(f) ? E.realNames(f.spellList) : [], spellsAt,
     };
@@ -69,7 +71,7 @@
   /** Raise the levels in the later steps to the feature's level, when it changes. */
   function keepLevels(f) {
     const l = lo(f);
-    [['part', 'level'], ['uses', 'from'], ['pick', 'level'], ['known', 'level'], ['atk', 'level'], ['pow', 'level'], ['cmp', 'level']].forEach(([key, part]) => rowIds(f, key).forEach((n) => {
+    [['part', 'level'], ['uses', 'from'], ['pick', 'level'], ['known', 'level'], ['atk', 'level'], ['pow', 'level'], ['cmp', 'level'], ['xd', 'level']].forEach(([key, part]) => rowIds(f, key).forEach((n) => {
       if (Number(f[`${key}${n}-${part}`]) < l) f[`${key}${n}-${part}`] = String(l);
     }));
     if (Number(f.bonusLevel) < l) f.bonusLevel = String(l);
@@ -84,6 +86,7 @@
       ...attackText(s.attacks, s.level),
       ...powerText(s.powers, s.level),
       ...companionText(s.companions, s.level),
+      ...extraText(s.extraDamage, s.level),
       ...bonusText(s.modifiers).map((x) => `${x}${s.modifiers[0].level > s.level ? ` from ${unit} ${s.modifiers[0].level}` : ''}`),
       ...Object.keys(s.pick || {}).flatMap((k) => Object.keys(s.pick[k]).map((l) => `${many(s.pick[k][l], PICK_WORDS[k])} of the player’s choice${k === 'skills' && s.classSkills ? ` from the ${s.class.toLowerCase()} list` : ''} at ${unit} ${l}`)),
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} on the ${s.class.toLowerCase()} list` : '',
@@ -152,6 +155,7 @@
             + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
           ${attackRows(f, { from: lo(f), unit: `${f.className} level` })}
           ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}
+          ${extraRows(f, { from: lo(f), unit: `${f.className} level` })}
           ${companionRows(f, { from: lo(f), unit: `${f.className} level` })}
           <h3>Bonuses</h3>
           ${bonusRows(f, { scores: false })}
@@ -162,7 +166,7 @@
             + select(f, `${p}count`, 'How many', [1, 2, 3, 4].map((x) => [String(x), String(x)]), { narrow: true }) + select(f, `${p}level`, `At ${f.className} level`, levelsFrom(lo(f)), { narrow: true }))}
           ${rowIds(f, 'pick').some((n) => f[`pick${n}-kind`] === 'skills') ? select(f, 'skillsFrom', 'Skills to choose from', [['', 'Any skill'], ['class', `The ${f.className} skill list`],
             ...((f.keptSkills || []).length ? [['list', `Only ${WASD.listNames(f.keptSkills, 'or')}`]] : [])]) : ''}`,
-        validate: ({ fields: f }) => columnsError(f) || usesError(f) || attackError(f) || powerError(f) || companionError(f) || bonusError(f),
+        validate: ({ fields: f }) => columnsError(f) || usesError(f) || attackError(f) || powerError(f) || extraError(f) || companionError(f) || bonusError(f),
       },
       {
         title: 'Spells (optional)',

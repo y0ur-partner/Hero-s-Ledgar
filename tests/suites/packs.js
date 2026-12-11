@@ -536,6 +536,65 @@ async function companions() {
   setPacks([]); await tick(100);
 }
 
+// Subclass bonuses, extra damage and two companion fields: made-up content.
+const BONUS = {
+  id: 'bonus', name: 'Bonus Tests',
+  subclasses: [{ class: 'Fighter', name: 'Test Duelist', features: { 3: [{ name: 'Duel', summary: 'Made up.' }] },
+    modifiers: [{ stat: 'initiative', ability: 'cha' }, { stat: 'speed', value: 10, level: 9 }, { stat: 'ac', value: 1, armor: 'heavy' }],
+    extraDamage: [{ name: 'Test Fury', dice: '1d6', bonus: 'halfLevel', type: 'radiant', note: 'the first hit on each of your turns' }, { name: 'Test Curse', bonus: 'prof', type: 'weapon' }],
+    companions: [{ name: 'Test Golem', ac: 12, acAt: { 5: 2 }, hp: 10, speed: '30 ft.', scores: { str: 14, wis: 10 }, skills: ['Athletics'], expertSkills: ['Perception'] }] }],
+};
+async function bonusesAndExtras() {
+  ok(/a bonus/.test(sub({ modifiers: [{ stat: 'str', value: 1 }] })) && /not both/.test(sub({ modifiers: [{ stat: 'ac', value: 1, ability: 'int' }] })) && /armor it needs/.test(sub({ modifiers: [{ stat: 'ac', value: 1, armor: 'medium' }] }))
+    && /dice, a bonus or both/.test(sub({ extraDamage: [{ name: 'X', type: 'fire' }] })) && /no column/.test(sub({ extraDamage: [{ name: 'X', die: 'Nope', type: 'fire' }] }))
+    && /both skill lists/.test(sub({ companions: [{ name: 'Pal', ac: 1, hp: 1, speed: '5 ft.', skills: ['Stealth'], expertSkills: ['Stealth'] }] })) && !err({ ...BONUS }), 'bonuses, extra damage and companion skills are checked');
+  setPacks([BONUS]); await tick(100);
+  // Charisma 14 (+2); a new Fighter wears chain mail (heavy armor).
+  const at = (lv, sub, armor = true) => { const r = mk('Fighter', lv, sub); r.abilityScores.cha = 14; if (!armor) r.equipment.items.forEach((x) => { if (x.armor) x.equipped = false; }); return WASD.rules.derive(r); };
+  const champ = at(3, 'Champion');
+  let d = at(3, 'Test Duelist');
+  ok(d.combat.initiative === champ.combat.initiative + 2 && d.combat.speed === champ.combat.speed && d.combat.armorClass === champ.combat.armorClass + 1,
+    'Fighter 3: initiative + Charisma, +1 AC in chain mail, speed waits for 9: ' + JSON.stringify([champ.combat.initiative, d.combat.initiative, champ.combat.armorClass, d.combat.armorClass]));
+  ok(at(3, 'Test Duelist', false).combat.armorClass === at(3, 'Champion', false).combat.armorClass, 'without heavy armor: no AC bonus');
+  const fury = d.combat.attacks.find((a) => a.name === 'Test Fury');
+  const curse = d.combat.attacks.find((a) => a.name === 'Test Curse');
+  ok(fury && fury.toHit === null && fury.damage[0].dice === '1d6' && fury.damage[0].bonus === 1 && /first hit/.test(fury.note) && curse && curse.damage[0].dice === '' && curse.damage[0].bonus === 2 && curse.damage[0].type === 'same type as the weapon',
+    'extra damage rows: 1d6 + half the level, and the proficiency bonus: ' + JSON.stringify([fury, curse]));
+  const g3 = d.companions[0];
+  ok(g3.ac === 12 && g3.skills.map((x) => `${x.name} ${x.mod}`).join() === 'Athletics 4,Perception 4', 'companion skills: Athletics +2 +2, Perception twice the bonus: ' + JSON.stringify(g3.skills));
+  d = at(9, 'Test Duelist');
+  ok(d.combat.speed === at(9, 'Champion').combat.speed + 10 && d.companions[0].ac === 14 && d.combat.attacks.find((a) => a.name === 'Test Fury').damage[0].bonus === 4, 'Fighter 9: +10 speed, the golem has +2 AC from 5, Fury +4');
+  // The Combat card: Roll damage on a bonus-only row.
+  WASD.addCharacter(mk('Fighter', 3, 'Test Duelist')); await go('#/card/combat');
+  await click('#roll-dmg-extra-fighter-test-curse');
+  ok(/Test Curse damage: no dice, 2 same type as the weapon/.test(status()), 'a bonus-only row rolls: ' + status());
+  // The subclass form: the new rows, checked, in the review and saved.
+  setPacks([{ id: 'p1', name: 'Form Pack', subclasses: [], spells: [] }]); await go('#/content');
+  await click('#pack-new-subclass');
+  await put('#className', 'Fighter'); await put('#entryName', 'Form Duelist'); await next();
+  await put('#feature1-name', 'Duel'); await put('#feature1-text', 'Made up.'); await next(); await next();
+  await click('#sb-add'); await put('#sb1-stat', 'initiative'); await put('#sb1-by', 'cha');
+  await click('#sb-add'); await put('#sb2-stat', 'ac'); await put('#sb2-by', '1'); await put('#sb2-armor', 'heavy');
+  ok($('label[for="sb1-by"]') && $('label[for="sb2-armor"]'), 'bonus fields have labels');
+  await click('#xd-add'); await put('#xd1-name', 'Form Fury'); await put('#xd1-dice', '1d7'); await next();
+  ok(/dice of Form Fury/.test(error()) && focusId() === 'xd1-dice', 'extra damage dice are checked: ' + error());
+  await put('#xd1-dice', ''); await next();
+  ok(/dice, a bonus or both/.test(error()), 'it needs dice or a bonus: ' + error());
+  await put('#xd1-by', 'halfLevel'); await put('#xd1-dice', '1d6'); await put('#xd1-type', 'radiant');
+  await click('#cmp-add'); await put('#cmp1-name', 'Form Golem'); await put('#cmp1-ac', '12'); await put('#cmp1-hpBase', '10'); await put('#cmp1-speed', '30 ft.');
+  await put('#cmp1-acLevel', '15'); await tick(); await put('#cmp1-acMore', '2'); await put('#cmp1-expert', 'perception'); await next();
+  while (!/Review/.test(heading())) await next();
+  ok(/your Charisma modifier Initiative/i.test(body()) && /only in heavy armor/.test(body()) && /Form Fury \(extra damage on the Combat card\)/.test(body()), 'review: ' + body());
+  await next();
+  const saved = K.list()[0].subclasses[0];
+  ok(saved.modifiers.length === 2 && saved.modifiers[0].ability === 'cha' && saved.modifiers[1].armor === 'heavy' && saved.extraDamage[0].bonus === 'halfLevel' && saved.extraDamage[0].dice === '1d6'
+    && saved.companions[0].acAt[15] === 2 && saved.companions[0].expertSkills[0] === 'Perception', 'saved: ' + JSON.stringify(saved));
+  const before = JSON.stringify(saved);
+  await click('[data-action="pack-edit"]'); while (!/Review/.test(heading())) await next(); await next();
+  ok(JSON.stringify(K.list()[0].subclasses[0]) === before, 'editing keeps them: ' + JSON.stringify(K.list()[0].subclasses[0]));
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so leave out the cantrips/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -707,7 +766,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

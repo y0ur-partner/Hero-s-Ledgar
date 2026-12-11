@@ -26,7 +26,7 @@
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
   const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
-  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText } = WASD.formParts;
+  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText, subBonusRows, addSubBonuses, subBonusesFrom, subBonusText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
 
@@ -146,6 +146,8 @@
     addAttacks(f, s.attacks);
     addPowers(f, s.powers);
     addCompanions(f, s.companions);
+    addSubBonuses(f, s.modifiers);
+    addExtraDamage(f, s.extraDamage);
     f.kindTitle = s.kinds ? s.kinds.title : '';
     f.kindLevel = String(s.kinds ? s.kinds.level : subLevel(s.class));
     ((s.kinds && s.kinds.options) || []).forEach((k) => {
@@ -170,7 +172,7 @@
     }
     ['feature', 'always', 'lp'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
     rowIds(f, 'uses').forEach((n) => { if (Number(f[`uses${n}-from`]) < lo) f[`uses${n}-from`] = String(lo); });
-    ['atk', 'pow', 'cmp'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
+    ['atk', 'pow', 'cmp', 'xd', 'sb'].forEach((key) => rowIds(f, key).forEach((n) => { if (Number(f[`${key}${n}-level`]) < lo) f[`${key}${n}-level`] = String(lo); }));
     ['attunedSaves', 'magicLevel'].forEach((k) => { if (f[k] && Number(f[k]) < lo) f[k] = String(lo); });
     if (!rowIds(f, 'always').some((n) => val(f, `always${n}-names`))) {
       f.always = [];
@@ -246,6 +248,8 @@
       attacks: attacksFrom(f),
       powers: powersFrom(f),
       companions: companionsFrom(f),
+      modifiers: subBonusesFrom(f),
+      extraDamage: extraDamageFrom(f),
       ...kindsFrom(f, casts),
       casting: classInfo(f.className).casting ? null : WASD.castingForm.from(f),
       ...subPicksFrom(f, casts),
@@ -297,6 +301,8 @@
       ...attackText(s.attacks, subLevel(s.class)),
       ...powerText(s.powers, subLevel(s.class)),
       ...companionText(s.companions, subLevel(s.class)),
+      ...subBonusText(s.modifiers, subLevel(s.class)),
+      ...extraText(s.extraDamage, subLevel(s.class)),
       s.kinds ? `a choice of ${s.kinds.title.toLowerCase()} at level ${s.kinds.level}: ${WASD.listNames(s.kinds.options.map((k) => k.name), 'or')}, each with its own features${s.kinds.options.some((k) => k.alwaysPrepared || k.spellList) ? ' and spells' : ''}` : '',
       ...subPickText(s),
       ...artificeText(s),
@@ -405,13 +411,15 @@
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${attackRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${subBonusRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${extraRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${companionRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${artificeFields(f, lo(f), `${f.className} level`)}
             ${skillFields(f, lo(f))}`,
           validate: ({ fields: f }) => {
             const wrong = names(f.weaponNames).find((n) => !WASD.WEAPONS.some((w) => K.same(w.name, n)));
             if (wrong) return { message: `“${wrong}” isn’t a weapon the app knows. Check the spelling (the weapon tables are on the Equipment card).`, field: 'weaponNames' };
-            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f);
+            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || extraError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f);
           },
         },
         {

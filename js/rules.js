@@ -287,6 +287,12 @@
         return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts };
       })));
     packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
+    // A pack subclass's bonuses, from their class level: a number or an ability modifier, some only in some armor
+    // (none; light or none; heavy). Like the powers, added once the modifiers are known.
+    const armorFits = (need) => !need || (need === 'none' ? armorKind === 'none' : need === 'light' ? ['none', 'light'].includes(armorKind) : armorKind === need);
+    classes.filter((c) => c.sub && c.sub.pack && c.sub.modifiers).forEach((c) => c.sub.modifiers
+      .filter((m) => c.level >= (m.level || 1) && armorFits(m.armor))
+      .forEach((m) => addTo(featBonus, { stat: m.stat, value: m.ability ? mods[m.ability] : num(m.value) })));
 
     // Hit points: the saved maximum is what the levels gave. Feats and items come on top while they count:
     // flat, for each level, and 1 for each level when they raise the Constitution modifier.
@@ -730,6 +736,17 @@
           note: [a.spell ? 'A spell attack' : '', a.note, src.name].filter(Boolean).join('. '),
         });
       })));
+    // Extra damage from a pack subclass or optional feature, added to a hit (a row like Divine Strike's).
+    classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && src.extraDamage).forEach((src) => src.extraDamage
+      .filter((x) => c.level >= (x.level || 1) && !(src === c.sub && isReplaced(x.name, c.replaced))).forEach((x) => {
+        const col = x.die && ((src.track || {})[x.die] || ((c.cd && c.cd.track) || {})[x.die]);
+        const face = col ? String(col[c.level - 1] || '') : '';
+        const dice = x.dice || (face ? (/^\d/.test(face) ? face : `${x.count || 1}${face.startsWith('d') ? face : `d${face}`}`) : '');
+        const bonus = typeof x.bonus === 'number' ? x.bonus : x.bonus === 'prof' ? pb : x.bonus === 'level' ? c.level : x.bonus === 'halfLevel' ? Math.floor(c.level / 2) : x.bonus ? mods[x.bonus] : 0;
+        if (!dice && !bonus) return;
+        attacks.push({ id: `extra-${WASD.slug(c.name)}-${WASD.slug(x.name)}`, name: x.name, toHit: null, note: [x.note, src.name].filter(Boolean).join('. '),
+          damage: [{ dice, bonus, type: x.type === 'weapon' ? 'same type as the weapon' : x.type }] });
+      })));
     if (sacred && equippedWeapons.length) {
       const held = attacks.find((a) => a.id === sacred);
       if (held) active.push({ id: 'sacred', name: 'Sacred Weapon', text: `${held.name}: +${Math.max(1, mods.cha)} to hit (added for you), counts as magical, sheds bright light.` });
@@ -1033,10 +1050,12 @@
         const spellKey = c.casting && c.casting.ability;
         companions.push({
           id, name: m.name, kind: m.kind || '', source: `${src.name} (${c.name} ${c.level})`, cls: c.name,
-          ac: (m.ac || 10) + (m.acProf ? pb : 0), hp: { current: max - lost, max }, speed: m.speed || '',
+          ac: (m.ac || 10) + (m.acProf ? pb : 0) + Object.keys(m.acAt || {}).filter((l) => c.level >= Number(l)).reduce((n, l) => Math.max(n, m.acAt[l]), 0),
+          hp: { current: max - lost, max }, speed: m.speed || '',
           scores: ABILITIES.map((a) => a.key).filter((k) => m.scores && k in m.scores).map((k) => ({ key: k, score: m.scores[k], mod: own(k) })),
           saves: (m.saves || []).map((k) => ({ key: k, mod: own(k) + pb })),
-          skills: (m.skills || []).map((n) => { const sk = SKILLS.find((x) => x.name === n); return { name: n, mod: (sk ? own(sk.ability) : 0) + pb }; }),
+          skills: [...(m.skills || []).map((n) => [n, 1]), ...(m.expertSkills || []).map((n) => [n, 2])]
+            .map(([n, times]) => { const sk = SKILLS.find((x) => x.name === n); return { name: n, mod: (sk ? own(sk.ability) : 0) + pb * times }; }),
           traits: m.traits || [],
           attacks: (m.attacks || []).map((a) => ({
             id: `${id}-${WASD.slug(a.name)}`, name: `${a.name} (${m.name})`, companion: true, effects: null, range: a.range || '',
