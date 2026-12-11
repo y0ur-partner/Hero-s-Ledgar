@@ -66,11 +66,12 @@
       if (kind === 'lists' && was && was.name !== value.name) {
         packs.flatMap((x) => [...(x.subclasses || []), ...(x.feats || []), ...(x.races || []), ...(x.subraces || [])])
           .forEach((s) => (s.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
+        packs.flatMap((x) => x.lists || []).forEach((s) => { if (s.addsTo && K.same(s.addsTo, was.name)) s.addsTo = value.name; }); // and the lists that add to it
       }
       // A class's new name is followed by its subclasses, the spells made for it and the classes that choose from its list.
       if (kind === 'classes' && was && was.name !== value.name) {
         const swap = (n) => (n === was.name ? value.name : n);
-        packs.flatMap((x) => x.subclasses || []).forEach((s) => { if (s.class === was.name) s.class = value.name; });
+        packs.flatMap((x) => [...(x.subclasses || []), ...(x.classOptions || [])]).forEach((s) => { if (s.class === was.name) s.class = value.name; });
         packs.flatMap((x) => x.spells || []).forEach((s) => { if (Array.isArray(s.classes)) s.classes = s.classes.map(swap); });
         packs.flatMap((x) => [...(x.classes || []), ...(x.subclasses || [])]).forEach((s) => { if (s.casting && s.casting.lists) s.casting.lists = s.casting.lists.map(swap); });
       }
@@ -86,7 +87,8 @@
           if (s.casting && s.casting.spells) s.casting.spells = s.casting.spells.map(swap);
           Object.keys(s.alwaysPrepared || {}).forEach((l) => { s.alwaysPrepared[l] = s.alwaysPrepared[l].map(swap); });
         });
-        packs.flatMap((x) => [...(x.races || []), ...(x.subraces || [])]).forEach((s) => {
+        packs.flatMap((x) => x.classOptions || []).forEach((s) => { if (s.spellList) s.spellList = s.spellList.map(swap); });
+        packs.flatMap((x) => [...(x.races || []), ...(x.subraces || []), ...(x.classOptions || [])]).forEach((s) => {
           if (s.cantrips) s.cantrips = s.cantrips.map(swap);
           Object.keys(s.spellsAt || {}).forEach((l) => { s.spellsAt[l] = s.spellsAt[l].map(swap); });
         });

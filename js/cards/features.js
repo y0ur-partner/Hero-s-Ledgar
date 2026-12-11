@@ -109,8 +109,9 @@ WASD.registerCard({
       <dl class="pair-list">${rows.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(String(x.value))}</dd></div>`).join('')}</dl>` : '');
     const tables = ch.identity.classes.map((c) => {
       const track = ch.classTrack.filter((x) => x.cls === c.name && x.value != null);
+      // sub: the subclass's table, or an optional class feature's.
       return block(`${c.name} table, level ${c.level}`, track.filter((x) => !x.sub))
-        + block(`${c.subclass} table, ${c.name} level ${c.level}`, track.filter((x) => x.sub));
+        + [...new Set(track.filter((x) => x.sub).map((x) => x.sub))].map((s) => block(`${s} table, ${c.name} level ${c.level}`, track.filter((x) => x.sub === s))).join('');
     }).join('');
     const table = tables ? `${tables}
       <${h}>Features</${h}>` : '';

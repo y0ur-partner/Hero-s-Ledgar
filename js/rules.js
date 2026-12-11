@@ -149,12 +149,26 @@
     return spellIndex.get(name) || null;
   };
 
+  /** The optional class features in use for a class (js/packs.js). */
+  const optionsFor = (name) => (WASD.packs && WASD.packs.classOptionsFor ? WASD.packs.classOptionsFor(name) : []);
+  /**
+   * Has an optional class feature replaced this feature? replaced: the names it replaces. A row that names several
+   * ("Favored Enemy and Natural Explorer improvements") is replaced when all of them are; "X improvement" goes with X.
+   */
+  const isReplaced = (name, replaced) => !!replaced && replaced.length > 0 && String(name).replace(/ improvements?$/i, '').split(/ and /i)
+    .every((part) => replaced.some((r) => WASD.slug(r) === WASD.slug(part)));
+  WASD.isReplaced = isReplaced;
+
   function derive(raw) {
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
       const cd = (WASD.classData && Object.prototype.hasOwnProperty.call(WASD.classData, c.name) && WASD.classData[c.name]) || null;
       // casting: the class's spellcasting, or its subclass's (WASD.castingOf).
-      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null, casting: cd ? WASD.castingOf(c.name, c.subclass) : null };
+      // opts: the optional class features from packs the player turned on (each from its level); replaced: the names they replace.
+      const on = cd ? (raw.choices || {})[`optional-${WASD.slug(c.name)}`] : null;
+      const opts = Array.isArray(on) ? optionsFor(c.name).filter((o) => on.includes(o.id) && c.level >= o.level) : [];
+      return { ...c, first: i === 0, cd, sub: cd ? WASD.subclassOf(c.name, c.subclass) : null, casting: cd ? WASD.castingOf(c.name, c.subclass) : null,
+        opts, replaced: opts.flatMap((o) => o.replaces || []) };
     });
     const [main] = classes;
     const multi = classes.length > 1;
@@ -204,6 +218,8 @@
     };
     equipped.forEach((i) => activeMods(i).filter((m) => !ofWeapon(i, m)).forEach((m) => addTo(bonus, m)));
     [...featDefs, ...raceParts].forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m))); // a pack race's bonuses work like a feat's
+    // An optional class feature's bonuses, from their class level (Roving: +5 speed at 6th).
+    classes.forEach((c) => c.opts.forEach((o) => (o.modifiers || []).filter((m) => c.level >= (m.level || 1)).forEach((m) => addTo(featBonus, m))));
     const b = (stat) => (bonus[stat] || 0) + (featBonus[stat] || 0);
     /** A weapon's own magic: { toHit, damage, extra: [{ dice, type }] }. */
     const ownBonus = (itemId) => {
@@ -323,6 +339,10 @@
     raceParts.forEach((p) => Object.keys(p.spellsAt || {}).filter((l) => level >= Number(l)).forEach((l) => p.spellsAt[l].forEach((name) => {
       choices.spells.push({ name, source: p.spellSource || split.race, cls: '', ability: raceAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: false });
     })));
+    // Spells an optional class feature gives at a class level: known, once per long rest without a slot, and with the class's slots.
+    classes.forEach((c) => c.opts.forEach((o) => Object.keys(o.spellsAt || {}).filter((l) => c.level >= Number(l)).forEach((l) => o.spellsAt[l].forEach((name) => {
+      choices.spells.push({ name, source: o.name, cls: c.name, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!c.casting });
+    }))));
     // Saved skills, then what choices add (a choice never lowers expertise to proficient).
     const skillProfs = { ...(raw.proficiencies.skills || {}) };
     givenSkills.forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
@@ -649,7 +669,7 @@
     }
     // Extra damage you can add to one weapon hit per turn, rolled on its own like Sneak Attack.
     if (equippedWeapons.length) {
-      classes.filter((c) => c.sub && c.sub.strike).forEach((c) => {
+      classes.filter((c) => c.sub && c.sub.strike && !isReplaced(c.sub.strike.name, c.replaced)).forEach((c) => {
         const rule = c.sub.strike;
         const n = atStep(rule.steps, c.level);
         if (n) attacks.push({ id: 'divine-strike', name: rule.name, toHit: null, note: 'once on each of your turns, when a weapon attack hits', damage: [{ dice: `${n}${rule.die}`, bonus: 0, type: rule.type }] });
@@ -776,7 +796,7 @@
           spellbook: !!t.spellbook,
           ritual: !!t.ritual,                        // a pack class that casts its ritual spells as rituals
           lists: [c.name, ...(t.lists || [])],       // the classes whose spells it chooses from
-          extraSpells: [...((c.sub && c.sub.spellList) || []), ...(t.spells || [])], // more spells on its list (subclass, pack class)
+          extraSpells: [...((c.sub && c.sub.spellList) || []), ...c.opts.flatMap((o) => o.spellList || []), ...(t.spells || [])], // more spells on its list (subclass, optional feature, pack class)
         };
       };
       spellcasting = {
@@ -801,7 +821,8 @@
     // subclass and race data, with the maximum at this level and the uses left.
     // A class's features count its own level; racial ones the character level.
     const resDefs = [
-      ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].map((d) => ({ d, lv: c.level, cd: c.cd }))),
+      ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].filter((d) => !isReplaced(d.name, c.replaced)).map((d) => ({ d, lv: c.level, cd: c.cd }))),
+      ...classes.flatMap((c) => c.opts.flatMap((o) => o.resources || []).map((d) => ({ d, lv: c.level, cd: c.cd }))),
       ...fromRace('resources').map((d) => ({ d, lv: level, cd: null })),
       ...featOnce.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
       // A pack option you chose (an invocation that works once per rest).
@@ -874,7 +895,7 @@
 
     // Class table numbers at this level (e.g. Rages 3, Ki points 5), and the subclass's critical range.
     // A pack subclass can have a table of its own (superiority dice): its rows carry the subclass name (sub).
-    const classTrack = classes.flatMap((c) => [[(c.cd && c.cd.track) || {}, ''], [(c.sub && c.sub.track) || {}, c.sub ? c.subclass : '']]
+    const classTrack = classes.flatMap((c) => [[(c.cd && c.cd.track) || {}, ''], [(c.sub && c.sub.track) || {}, c.sub ? c.subclass : ''], ...c.opts.map((o) => [o.track || {}, o.name])]
       .flatMap(([t, sub]) => Object.keys(t).map((label) => ({ label, value: t[label][c.level - 1], cls: c.name, ...(sub ? { sub } : {}) })))).filter((t) => t.value !== undefined);
     // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
     const critOn = classes.flatMap((c) => [].concat((c.sub && c.sub.critOn) || []).filter((x) => started(c, x))).reduce((m, x) => Math.min(m, x.roll), 20);
@@ -896,6 +917,17 @@
       const at = features.findIndex((x) => WASD.fromSubclass(x, sub.name));
       const rest = features.filter((x) => !WASD.fromSubclass(x, sub.name));
       features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
+    });
+    // Optional class features: the features they replace are hidden, and theirs are shown (from the pack, while it is on).
+    classes.filter((c) => c.opts.length).forEach((c) => {
+      const mine = (x) => typeof x.source === 'string' && (WASD.fromSubclass(x, c.name) || WASD.fromSubclass(x, c.subclass));
+      features = features.filter((x) => !(mine(x) && isReplaced(x.name, c.replaced)));
+      c.opts.forEach((o) => {
+        const parts = { [o.level]: [{ name: o.name, summary: o.summary }], ...Object.fromEntries(Object.keys(o.features || {}).map((l) => [l, o.features[l]])) };
+        if (o.features && o.features[o.level]) parts[o.level] = [{ name: o.name, summary: o.summary }, ...o.features[o.level]];
+        Object.keys(parts).map(Number).filter((l) => l <= c.level).sort((x, y) => x - y)
+          .forEach((l) => parts[l].forEach((x) => features.push({ ...x, source: `${c.name} ${l}`, optional: true, pack: o.pack })));
+      });
     });
     // The same for a race or subrace from a pack: its traits were saved with its name as their source.
     raceParts.filter((p) => p.pack).forEach((p) => {

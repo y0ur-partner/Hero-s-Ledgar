@@ -48,6 +48,7 @@ const GLADE = { race: 'Elf', name: 'Glade Elf', blurb: 'Quiet walkers.', bonuses
 const PACK = { id: 'moss', name: 'Moss Pack', races: [MOSSLING, { name: 'High Elf', speed: 30 }], subraces: [DEEP, GLADE, { race: 'Nobody', name: 'Lost One' }, { race: 'Elf', name: 'high elf' }] };
 /** The pack as the app keeps it, checked like an imported file. */
 const CLEAN = () => K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...PACK })).pack;
+const raise = (raw, className, to) => { while (WASD.classesOf(raw).find((c) => c.name === className).level < to) WASD.gainLevel(raw, className); return raw; };
 /** A level 1 character from New character's fields, with the class's suggested scores. */
 function mk(className, raceName, more) {
   const f = { charName: 'Moss', className, race: raceName, ...more };
@@ -342,9 +343,9 @@ const INVPACK = {
 };
 async function addingLists() {
   const adds = (more, opt) => err({ lists: [{ name: 'L', addsTo: 'Eldritch Invocations', options: [{ name: 'A', ...opt }], ...more }] });
-  ok(!adds({}) && /one of: Eldritch Invocations/.test(adds({ addsTo: 'Maneuvers' })) && /already have this list/.test(adds({ name: 'eldritch invocations' })),
-    'the list it adds to is checked');
-  ok(/one of: chain, blade, tome/.test(adds({}, { pact: 'sword' })) && /how the spell is cast/.test(adds({}, { spell: 'Light' })) && /when the uses come back/.test(adds({}, { uses: 1 })) && !adds({}, { needsAny: ['X', 'Y'] }),
+  ok(!adds({}) && !adds({ addsTo: 'Maneuvers' }) && /add to itself/.test(adds({ addsTo: 'l' })) && /already have this list/.test(adds({ name: 'eldritch invocations' })) && K.check(fileOf({ lists: [{ name: 'L', addsTo: 'metamagic', options: [{ name: 'A' }] }] })).pack.lists[0].addsTo === 'Metamagic',
+    'the list it adds to is checked (a pack list by its name; the free rules’ spelled their way)');
+  ok(/Pact Boon it needs/.test(adds({}, { pact: 5 })) && adds({}, { pact: 'Pact of the Kite' }) === '' && /how the spell is cast/.test(adds({}, { spell: 'Light' })) && /when the uses come back/.test(adds({}, { uses: 1 })) && !adds({}, { needsAny: ['X', 'Y'] }),
     'what an option needs and gives is checked');
   const kept = K.check(fileOf({ lists: [{ name: 'L', options: [{ name: 'A', pact: 'blade', uses: 2, recharge: 'long' }] }] })).pack.lists[0].options[0];
   ok(!kept.pact && kept.uses === 2, 'a list of its own keeps uses but not a Pact Boon');
@@ -396,10 +397,55 @@ async function addingLists() {
     'pack off: back to the SRD 32, the picks are kept');
 }
 
+// Lists added to Metamagic, Pact Boon, Fighting Style and another pack's list (all made up).
+const MOREPACK = {
+  id: 'mp', name: 'More Pack',
+  lists: [
+    { name: 'Odd Spells', addsTo: 'Metamagic', options: [{ name: 'Wobbly Spell', summary: 'It wobbles.' }] },
+    { name: 'Odd Pacts', addsTo: 'Pact Boon', options: [{ name: 'Pact of the Kite', summary: 'A kite.' }] },
+    { name: 'Kite Invocations', addsTo: 'Eldritch Invocations', options: [{ name: 'Kite String', summary: 'A string.', pact: 'Pact of the Kite' }] },
+    { name: 'Odd Styles', addsTo: 'Fighting Style', options: [{ name: 'Net Fighting', summary: 'Nets.', classes: ['Fighter'] }, { name: 'Wall Fighting', summary: 'Walls.' }] },
+    { name: 'More Tricks', addsTo: 'Tricks', options: [{ name: 'Flip' }, { name: 'Spin' }] },
+    { name: 'Lost Tricks', addsTo: 'Nowhere', options: [{ name: 'Gone' }] },
+    { name: 'Tricks', options: [{ name: 'Spin' }, { name: 'Hop' }] },
+  ],
+};
+async function addingMore() {
+  setPacks([K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...MOREPACK })).pack]); await tick(100);
+  ok(WASD.CHOICE_GROUPS.metamagic.options.length === 9 && WASD.CHOICE_GROUPS.metamagic.options[8].name === 'Wobbly Spell', 'Metamagic gets Wobbly Spell');
+  ok(WASD.CHOICE_GROUPS['list-tricks'].options.map((o) => o.name).join() === 'Spin,Hop,Flip', 'Tricks gets Flip (Spin was there), even from a list before it: ' + WASD.CHOICE_GROUPS['list-tricks'].options.map((o) => o.name));
+  const lost = K.list()[0].lists.find((l) => l.name === 'Lost Tricks');
+  ok(K.addsToMissing(lost) === 'Nowhere' && /List not found: Nowhere/.test((await go('#/content'), page())), 'a list it adds to that isn’t there: the page says so');
+  // Pact of the Kite and an invocation that needs it.
+  const raw = mk('Warlock', 'Human'); for (let l = 2; l <= 3; l++) WASD.gainLevel(raw, 'Warlock');
+  raw.choices = { ...(raw.choices || {}), pactBoon: ['tome'] };
+  const kite = () => WASD.rules.derive(raw).choices.find((g) => g.id === 'invocations').options.find((o) => o.id === 'kite-string');
+  ok(kite().why === 'Needs Pact of the Kite' && WASD.CHOICE_GROUPS.invocations.options.find((o) => o.id === 'kite-string').pact === 'pact-of-the-kite', 'Kite String needs Pact of the Kite: ' + kite().why);
+  raw.choices.pactBoon = ['pact-of-the-kite'];
+  ok(!kite().why && WASD.rules.derive(raw).choices.find((g) => g.id === 'pactBoon').picks[0].name === 'Pact of the Kite', 'with it, Kite String is open');
+  // Fighting styles: for the classes named, or every class with one.
+  const f = WASD.rules.derive(mk('Fighter', 'Human'));
+  const p = WASD.rules.derive(raise(mk('Paladin', 'Human'), 'Paladin', 2));
+  ok(f.fightingStyle.slots[0].options.includes('Net Fighting') && f.fightingStyle.slots[0].options.includes('Wall Fighting') && !p.fightingStyle.slots[0].options.includes('Net Fighting') && p.fightingStyle.slots[0].options.includes('Wall Fighting'),
+    'Net Fighting for Fighters, Wall Fighting for every class with a style');
+  const fr = mk('Fighter', 'Human'); fr.choices = { ...(fr.choices || {}), fightingStyles: ['Net Fighting'] };
+  const fc = WASD.rules.derive(fr);
+  ok(fc.fightingStyle.chosen[0].name === 'Net Fighting' && fc.fightingStyle.chosen[0].summary === 'Nets.' && WASD.CHOICE_GROUPS.extraFightingStyle.options.some((o) => o.name === 'Wall Fighting'), 'chosen like the others, and in the extra Fighting Style list');
+  // The form: a fighting style for one class.
+  await go('#/content'); await click('#pack-new-option-list');
+  await put('#entryName', 'Styles Two'); await put('#addsTo', 'Fighting Style'); await next();
+  ok($('#opt1-cls-fighter') && !$('#opt1-pact'), 'Options step: which classes, no Pact Boon');
+  await put('#opt1-name', 'Rope Fighting'); await click('#opt1-cls-ranger'); await next();
+  ok(/Rope Fighting \(for Ranger\)/.test(body()), 'review: ' + body()); await next(); await tick(150);
+  ok(WASD.rules.derive(raise(mk('Ranger', 'Human'), 'Ranger', 2)).fightingStyle.slots[0].options.includes('Rope Fighting') && !WASD.rules.derive(mk('Fighter', 'Human')).fightingStyle.slots[0].options.includes('Rope Fighting'), 'saved: Rangers can choose it, Fighters can’t');
+  setPacks([]); await tick(100);
+  ok(WASD.CHOICE_GROUPS.metamagic.options.length === 8 && !WASD.FIGHTING_STYLES['Net Fighting'] && WASD.classData.Fighter.fightingStyle.options.length === 6, 'pack off: all back to the free rules');
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists, addingLists]) {
+    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists, addingLists, addingMore]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

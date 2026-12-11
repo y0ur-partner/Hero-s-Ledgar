@@ -16,7 +16,8 @@
   const P = () => WASD.spellPicker;
 
   /** One pick (radios) for option and skill groups that allow exactly one; lists otherwise. */
-  const single = (g) => g.allowed === 1 && g.type !== 'spell';
+  // An optional group (optional class features to turn on) is always a list: one can be turned off again.
+  const single = (g) => g.allowed === 1 && g.type !== 'spell' && !g.optional;
   const keyOf = (g) => (single(g) ? `one-${g.id}` : `choice-${g.id}`);
 
   /** A group's picks in the fields as a list: the list field if there is one, else the single pick. */
@@ -107,7 +108,7 @@
    */
   function picker(g, state, ch, opts) {
     const f = state.fields;
-    const legend = g.allowed > 1 ? `${g.name}: choose ${g.allowed}` : `${g.name}: choose 1`;
+    const legend = g.optional ? `${g.name}: turn on any you use` : g.allowed > 1 ? `${g.name}: choose ${g.allowed}` : `${g.name}: choose 1`;
     if (g.type === 'spell' && g.allowed === 1 && opts && opts.compact) {
       const id = `one-${g.id}`;
       const cur = listOf(f, g.id)[0] || '';
@@ -136,11 +137,11 @@
       const desc = [o.why ? `${o.why}.` : '', o.summary].filter(Boolean).join(' ');
       const input = single(g)
         ? `<input type="radio" name="one-${g.id}" id="${id}" value="${esc(o.id)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`
-        : `<input type="checkbox" id="${id}" data-wiz-action="pickChoice" data-group="${g.id}" data-max="${g.allowed}" data-value="${esc(o.id)}" data-name="${esc(o.name)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`;
+        : `<input type="checkbox" id="${id}" data-wiz-action="pickChoice" data-group="${g.id}" data-max="${g.allowed}"${g.optional ? ' data-optional="1"' : ''} data-value="${esc(o.id)}" data-name="${esc(o.name)}"${chosen.includes(o.id) ? ' checked' : ''}${o.why ? ' disabled' : ''}${desc ? ` aria-describedby="${id}-desc"` : ''}>`;
       return `<div class="choice${desc ? '' : ' choice--inline'}">${input}<label for="${id}"><strong>${esc(o.name)}</strong>${desc ? `
         <span class="choice__desc" id="${id}-desc">${esc(desc)}</span>` : ''}</label></div>`;
     }).join('');
-    const count = single(g) ? '' : `<p class="hint" id="${keyOf(g)}-count"><strong>${chosen.length} of ${g.allowed} chosen</strong></p>`;
+    const count = single(g) ? '' : `<p class="hint" id="${keyOf(g)}-count"><strong>${g.optional ? `${chosen.length} turned on` : `${chosen.length} of ${g.allowed} chosen`}</strong></p>`;
     return `<fieldset class="choices class-choice">
       <legend>${esc(legend)}</legend>
       ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${count}${rows}</fieldset>`;
@@ -153,16 +154,18 @@
     const v = el.dataset.value;
     const list = listOf(state.fields, el.dataset.group).slice();
     const i = list.indexOf(v);
-    if (i >= 0) { list.splice(i, 1); state.fields[key] = list; return `${el.dataset.name} removed. ${list.length} of ${max} chosen.`; }
+    const optional = !!el.dataset.optional;
+    if (i >= 0) { list.splice(i, 1); state.fields[key] = list; return optional ? `${el.dataset.name} turned off.` : `${el.dataset.name} removed. ${list.length} of ${max} chosen.`; }
     if (list.length >= max) return `You can choose ${max}. Remove one first.`;
     list.push(v); state.fields[key] = list;
-    return `${el.dataset.name} chosen. ${list.length} of ${max} chosen.`;
+    return optional ? `${el.dataset.name} turned on.` : `${el.dataset.name} chosen. ${list.length} of ${max} chosen.`;
   }
   const actions = { pickChoice: toggleChoice, pickSpell: (st, el) => P().toggle(st, el) };
 
   /** null when every group has all its picks, else { message, field }. */
   function checkFull(groups, fields) {
     for (const g of groups) {
+      if (g.optional) continue; // turning on optional class features is up to the player
       const n = picksFrom(fields, g).length;
       if (n < g.allowed) {
         const first = document.querySelector(`#wizard-body [name="one-${g.id}"]:not([disabled]), #wizard-body [data-group="${g.id}"]:not([disabled]):not(:checked), #wizard-body [data-pick="choice-${g.id}"]:not(:checked)`);
@@ -182,7 +185,7 @@
     const groups = ch.choices || [];
     if (!groups.length) return '';
     const items = groups.map((g) => {
-      const status = g.left ? `${g.left} left to choose` : `${g.picks.length} of ${g.allowed} chosen`;
+      const status = g.optional ? `${g.picks.length} of ${g.allowed} turned on` : g.left ? `${g.left} left to choose` : `${g.picks.length} of ${g.allowed} chosen`;
       const picks = g.picks.length
         ? `<ul class="plain-list plain-list--spaced">${g.picks.map((p) => `<li><strong>${esc(p.name)}</strong>${p.summary ? `<br>${esc(p.summary)}` : ''}</li>`).join('')}</ul>`
         : '<p class="muted">None chosen yet.</p>';
@@ -227,7 +230,8 @@
         WASD.updateCharacter((raw) => applyFields(raw, fields, [g0]));
         const g = (WASD.character.choices || []).find((x) => x.id === id);
         const names = g ? g.picks.map((p) => p.name) : [];
-        WASD.announce(`${g0.name}: ${names.length ? names.join(', ') : 'nothing chosen'}. ${g ? `${g.picks.length} of ${g.allowed} chosen.` : ''}`.trim());
+        WASD.announce(g0.optional ? `${g0.name}: ${names.length ? `${names.join(', ')} turned on` : 'none turned on'}.`
+          : `${g0.name}: ${names.length ? names.join(', ') : 'nothing chosen'}. ${g ? `${g.picks.length} of ${g.allowed} chosen.` : ''}`.trim());
       },
       onCancel() { WASD.announce(`${g0.name} not changed.`); },
     });

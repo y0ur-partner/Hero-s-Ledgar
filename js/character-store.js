@@ -127,7 +127,7 @@
 
   /**
    * Follow a new name in every saved character and earlier level. kind: 'classes', 'subclasses' (of className), 'spells',
-   * 'feats', 'backgrounds', 'races', 'subraces' (of the race in className) or 'lists'.
+   * 'feats', 'backgrounds', 'races', 'subraces' (of the race in className), 'lists' or 'classOptions' (of className).
    */
   WASD.renameContent = function (kind, from, to, className) {
     roster.characters.flatMap((c) => [c.raw, ...c.history.map((h) => h.raw)]).forEach((raw) => {
@@ -142,8 +142,11 @@
         const [a, b] = [from, to].map((n) => `classSkill-${WASD.slug(n)}`);
         if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
         // Its pack subclasses' picks are kept under the class's name too (js/packs.js subGroupKey).
-        const [pa, pb] = [from, to].map((n) => `sub-${WASD.slug(n)}--`);
-        if (pa !== pb) Object.keys(ch).filter((k) => k.startsWith(pa)).forEach((k) => { ch[pb + k.slice(pa.length)] = ch[k]; delete ch[k]; });
+        // So are its optional class features' (optional-<class>, opt-<class>--<feature>-<kind>).
+        [['sub-', '--'], ['opt-', '--'], ['optional-', '']].forEach(([start, end]) => {
+          const [pa, pb] = [from, to].map((n) => `${start}${WASD.slug(n)}${end}`);
+          if (pa !== pb) Object.keys(ch).filter((k) => (end ? k.startsWith(pa) : k === pa)).forEach((k) => { ch[pb + k.slice(pa.length)] = ch[k]; delete ch[k]; });
+        });
         ((raw.spellcasting || {}).spells || []).forEach((x) => { if (x.cls === from) x.cls = to; });
         return;
       }
@@ -157,6 +160,17 @@
         const ch = raw.choices || {};
         ['skills', 'languages', 'tools', 'cantrips'].forEach((k) => {
           const [a, b] = [from, to].map((n) => `${WASD.packs.subGroupKey(className, n)}-${k}`);
+          if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
+        });
+        return;
+      }
+      if (kind === 'classOptions') {
+        // Turned on under its name, and its picks are kept under it (js/packs.js optionGroupKey).
+        const ch = raw.choices || {};
+        const on = ch[`optional-${WASD.slug(className)}`];
+        if (Array.isArray(on)) ch[`optional-${WASD.slug(className)}`] = on.map((id) => (id === WASD.slug(from) ? WASD.slug(to) : id));
+        ['skills', 'expertise', 'languages', 'tools'].forEach((k) => {
+          const [a, b] = [from, to].map((n) => `${WASD.packs.optionGroupKey(className, n)}-${k}`);
           if (ch[a] && a !== b) { ch[b] = ch[a]; delete ch[a]; }
         });
         return;

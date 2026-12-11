@@ -196,7 +196,12 @@
     swamp: { 3: ['Acid Arrow', 'Darkness'], 5: ['Water Walk', 'Stinking Cloud'], 7: ['Freedom of Movement', 'Locate Creature'], 9: ['Insect Plague', 'Scrying'] },
   };
 
+  /** Features whose picks are choice groups: an optional class feature that replaces one takes them away (Favored Foe). */
+  WASD.FEATURE_GROUPS = { 'Favored Enemy': ['favoredEnemy'], 'Natural Explorer': ['favoredTerrain'] };
+
   const SKILL_NAMES = () => WASD.rules.SKILLS.map((s) => s.name);
+  /** A Pact Boon's name from its id; a pack's that isn't on is named from its id ("pact-of-the-star": "Pact of the star"). */
+  const pactName = (id) => (WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === id) || { name: `${id.charAt(0).toUpperCase()}${id.slice(1).replace(/-/g, ' ')}` }).name;
 
   /** Can this spell be picked for a spell group? (maxSpell = highest slot level, for Magical Secrets) */
   function spellFits(def, s, maxSpell) {
@@ -229,8 +234,10 @@
     const weaponProfs = ctx.weaponProfs || null; // null: an unknown class, every weapon counts
     const saved = raw.choices || {};
     /** What a class grants. A class taken later swaps its starting proficiency picks for the multiclass ones. */
+    // An optional class feature that replaces one of these features takes its picks away too.
     const ofClass = (c) => {
-      const own = [...((c.cd && c.cd.choices) || []), ...((c.sub && c.sub.choices) || [])];
+      const gone = Object.keys(WASD.FEATURE_GROUPS).filter((n) => WASD.isReplaced && WASD.isReplaced(n, c.replaced)).flatMap((n) => WASD.FEATURE_GROUPS[n]);
+      const own = [...((c.cd && c.cd.choices) || []), ...((c.sub && c.sub.choices) || []), ...(c.opts || []).flatMap((o) => o.choices || [])].filter((g) => !gone.includes(g.group));
       const later = (!c.first && WASD.MULTICLASS[c.name]) || {};
       return [...own.filter((g) => !(later.skipChoices || []).includes(g.group)), ...(later.choices || [])].filter((g) => c.level >= g.level);
     };
@@ -250,7 +257,8 @@
     const proficient = (n) => !!(baseSkills[n] || out.skills[n]);
     // Class and subclass features you have, for a pack option that needs one of them (needsAny: "hex or a warlock feature that curses").
     const featureNames = classes.flatMap((c) => [c.cd, c.sub].filter((d) => d && d.features)
-      .flatMap((d) => Object.keys(d.features).filter((l) => Number(l) <= c.level).flatMap((l) => d.features[l].map((x) => WASD.slug(x.name)))));
+      .flatMap((d) => Object.keys(d.features).filter((l) => Number(l) <= c.level).flatMap((l) => d.features[l].map((x) => WASD.slug(x.name))))
+      .concat((c.opts || []).map((o) => WASD.slug(o.name))));
     const pickedNames = () => out.groups.filter((g) => g.type === 'option').flatMap((g) => g.picks.map((p) => WASD.slug(p.name)));
     const isCantrip = (n) => { const s = WASD.spells.find((x) => x.name === n); return !s || s.level === 0; };
 
@@ -276,7 +284,7 @@
           let why = '';
           if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} ${isCantrip(o.needsSpell) ? 'cantrip' : 'spell'}`;
-          else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${WASD.CHOICE_GROUPS.pactBoon.options.find((p) => p.id === o.pact).name}`;
+          else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${pactName(o.pact)}`;
           else if (o.needsAny && !hasAny(o)) why = `Needs ${WASD.listNames(o.needsAny, 'or')}`;
           else if (def.taken && (ctx[def.taken] || []).includes(o.name)) why = 'Already known';
           return { id: o.id, name: o.name, summary: o.summary || '', why };
@@ -325,7 +333,8 @@
         if (options) { const o = options.find((x) => x.id === v); return { id: v, name: o.name, summary: o.summary }; }
         return { id: v, name: v, summary: '' };
       });
-      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: allowed - picks.length, options, def, cls: owner ? owner.name : '', maxSpell });
+      // An optional group (optional class features to turn on) is never left open.
+      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: def.optional ? 0 : allowed - picks.length, optional: !!def.optional, options, def, cls: owner ? owner.name : '', maxSpell });
 
       // Effects
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = def.expertise ? 'expertise' : 'proficient'; });

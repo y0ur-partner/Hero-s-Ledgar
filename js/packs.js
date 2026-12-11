@@ -1,8 +1,8 @@
 /*
- * packs.js: content packs, the player's own classes, subclasses, spells, feats, backgrounds, items, races, subraces
- * and option lists (from a book they own, or homebrew). The app itself only has SRD content. A pack is typed in on the
- * Content packs page (js/pack-page.js, with the dialogs in js/pack-forms.js, js/pack-classes.js, js/feats.js,
- * js/items.js, js/races.js and js/lists.js) or imported from a file, and is kept in this browser only.
+ * packs.js: content packs, the player's own classes, subclasses, optional class features, spells, feats, backgrounds,
+ * items, races, subraces and option lists (from a book they own, or homebrew). The app itself only has SRD content. A pack is typed in on the
+ * Content packs page (js/pack-page.js, with the dialogs in js/pack-forms.js, js/pack-classes.js, js/class-options.js,
+ * js/feats.js, js/items.js, js/races.js and js/lists.js) or imported from a file, and is kept in this browser only.
  *
  * A pack file (JSON, data only, never code). Every list is optional:
  *   { format: 'heros-ledger-pack', version: 1, id, name,
@@ -54,6 +54,17 @@
  *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
  *       casting: CASTING,                                              only for a class that doesn't cast (a Fighter who learns spells)
  *       ARTIFICE (as a class's, from the subclass's level) }],
+ *     classOptions: [{ class: 'Ranger', name, level: 1, summary,        OPTION: an optional class feature, which a player turns on
+ *       replaces: ['Favored Enemy'],                                   features it replaces: hidden, with their picks (WASD.FEATURE_GROUPS),
+ *                                                                        counters and extra damage (js/rules.js isReplaced)
+ *       features: { 6: [{ name, summary }] },                          later parts, by class level
+ *       columns: [{ label: 'Uses', values: { 2: 1, 6: 2 } }],          its own table, by class level, like a subclass's
+ *       resources: [{ name, from, uses | ability | prof | column, recharge, again }],
+ *       modifiers: [{ stat: 'speed', value: 5, level: 6 }],            bonuses from a class level
+ *       pick: { skills: { 3: 1, 10: 1 }, expertise, languages, tools },   how many at which class level (a number: at its level)
+ *       classSkills: true | skillsFrom: ['Arcana'],                    the skills to pick from: the class's list, or these
+ *       spellList: ['Aid'],                                            more spells for the class's list
+ *       spellsAt: { 3: ['Speak with Animals'] } }],                    always known; once per long rest without a slot, and with slots
  *     spells: [{ name, level, school, classes, castingTime, range, components, duration, ritual,
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
@@ -111,6 +122,8 @@
  *   WASD.packs.change((packs) => { ... })  change, save and redraw; false if the browser couldn't save
  *   WASD.packs.check(text)                 { pack } or { error: 'reason in plain words' }
  *   WASD.packs.subclassesFor(class)        the pack subclasses in use, in the shape of classData[x].subclass
+ *   WASD.packs.classOptionsFor(class)      the optional class features in use; a character's are turned on in the choice
+ *                                          group optional-<class> (one more pick for each, from its level), read in js/rules.js
  *   WASD.packs.items()                     the pack items in use. A character gets a copy (js/items.js)
  * WASD.classData, WASD.MULTICLASS, WASD.spells, WASD.FEATS, WASD.backgrounds and WASD.raceData hold the SRD's plus the
  * packs' in use (those have `pack`, the pack's name). A pack class without subclasses yet has a stand-in subclass
@@ -126,19 +139,21 @@
   const KEY = 'wasd.packs.v1';
   const FORMAT = 'heros-ledger-pack';
   const VERSION = 1;
-  const MAX = { packs: 50, classes: 50, subclasses: 200, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
+  const MAX = { packs: 50, classes: 50, subclasses: 200, classOptions: 300, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
   const SRD_CLASSES = WASD.classData;
   const SRD_MULTICLASS = WASD.MULTICLASS;
   const SRD_SPELLS = WASD.spells;
   const SRD_FEATS = WASD.FEATS;
   const SRD_BACKGROUNDS = WASD.backgrounds;
   const SRD_RACES = WASD.raceData;
+  const SRD_STYLES = WASD.FIGHTING_STYLES;
   const SRD_GROUPS = WASD.CHOICE_GROUPS;
   const SRD_ORDER = WASD.CHOICE_ORDER;
   // The free rules' lists a subclass, feat or race can let you choose from, and their choice groups.
   const SRD_LISTS = { Metamagic: 'metamagic', 'Fighting Style': 'extraFightingStyle' };
   // The free rules' class picks a pack list can add options to (addsTo).
-  const ADDABLE_LISTS = { 'Eldritch Invocations': 'invocations' };
+  // A list can also add to another pack's list (Maneuvers): addsTo is then that list's name.
+  const ADDABLE_LISTS = { 'Eldritch Invocations': 'invocations', Metamagic: 'metamagic', 'Pact Boon': 'pactBoon', 'Fighting Style': 'extraFightingStyle' };
   const PACTS = ['chain', 'blade', 'tome'];
   const CASTS = ['atWill', 'once', 'free'];
   const SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'];
@@ -156,6 +171,8 @@
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
   // A subclass's picks each get a choice group of their own (rebuild): ids sub-<class>--<subclass>-<kind>.
   const SUBCLASS_PICKS = { skills: 1, languages: 1, tools: 1, cantrips: 1 };
+  // An optional class feature's picks: a choice group each (rebuild), ids opt-<class>--<feature>-<kind>.
+  const OPTION_PICKS = { skills: 'skill', expertise: 'expertise', languages: 'language', tools: 'tool' };
   const HIT_DICE = [6, 8, 10, 12];
   const DEFAULT_ASI = [4, 8, 12, 16, 19];
   const CASTER_TYPES = ['full', 'half', 'halfUp', 'third', 'pact'];
@@ -428,6 +445,59 @@
     return out;
   }
 
+  /**
+   * An optional class feature (OPTION above): a player turns it on for their character, on top of the class's own
+   * features. It can replace some of them. Everything but the text is optional.
+   */
+  function cleanClassOption(s, label) {
+    if (!isObject(s)) fail(`${label || 'An optional class feature'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    const className = nameOf(s.class, `${name}: the class`);
+    const cls = classOf(className); // null: a pack class (checked when packs are read: rebuild)
+    const level = int(s.level === undefined ? 1 : s.level, 1, 20, `${name}: the class level`);
+    const out = { class: className, name, level, summary: text(s.summary, `${name}: what it does`, MAX.text) };
+    const replaces = namesOf(s.replaces, `${name}: a feature it replaces`, 5);
+    if (replaces.length) out.replaces = replaces;
+    const features = byLevel(s.features, level, `${name}: later parts`, (x, where) => {
+      if (!isObject(x)) fail(`${where}: a part can’t be read.`);
+      const n = nameOf(x.name, `${where}: the name of a part`);
+      return { name: n, summary: text(x.summary, `${name}: the text of ${n}`, MAX.text) };
+    });
+    if (Object.keys(features).length) out.features = features;
+    // A table of its own, like a subclass's: uses can count from a column (once at 2nd level, twice at 6th).
+    const columns = columnsOf(s.columns, name, 'feature’s table');
+    if (columns.length) out.columns = columns;
+    const resources = usesList(s.resources, name, (r, n) => ({ from: int(r.from === undefined ? level : r.from, level, 20, `${n}: the level`) }), columns);
+    if (resources.length) out.resources = resources;
+    const extra = namesOf(s.spellList, `${name}: a spell for the class’s list`, 100);
+    const spellsAt = byLevel(s.spellsAt, level, `${name}: spells it gives`, (x, where) => nameOf(x, `${where}: a spell name`));
+    if ((extra.length || Object.keys(spellsAt).length) && cls && !cls.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spells.`);
+    if (extra.length) out.spellList = extra;
+    if (Object.keys(spellsAt).length) out.spellsAt = spellsAt;
+    // Picks: how many at which class level ({ 3: 1, 10: 1 }); a number alone is at the feature's level.
+    const pick = {};
+    if (s.pick !== undefined && s.pick !== null) {
+      if (!isObject(s.pick)) fail(`${name}: the picks can’t be read.`);
+      Object.keys(OPTION_PICKS).filter((k) => s.pick[k]).forEach((k) => {
+        const v = s.pick[k];
+        const counts = isObject(v) ? numbersByLevel(v, `${name}: the ${k} to pick`, 0, 10) : { [level]: int(v, 1, 10, `${name}: the number of ${k} to pick`) };
+        Object.keys(counts).forEach((l) => { if (Number(l) < level) fail(`${name}: the ${k} to pick at level ${l}: the level is ${level} or higher.`); if (!counts[l]) delete counts[l]; });
+        if (Object.keys(counts).length) pick[k] = counts;
+      });
+    }
+    if (Object.keys(pick).length) out.pick = pick;
+    if (pick.skills) {
+      if (s.classSkills) out.classSkills = true;
+      else {
+        const only = known(s.skillsFrom, SKILLS, `${name}: the skills to choose from`);
+        if (only.length) out.skillsFrom = only;
+      }
+    }
+    const mods = listOf(s.modifiers, `${name}: bonuses`, 20).map((m) => ({ ...modifiersOf([m], name)[0], level: int(isObject(m) && m.level !== undefined ? m.level : level, level, 20, `${name}: the level of a bonus`) }));
+    if (mods.length) out.modifiers = mods;
+    return out;
+  }
+
   /** The class table: [{ label, values: { 1: 'd4', 5: 'd6' } }]. A value lasts until the next one. */
   function columnsOf(v, name, what = 'class table') {
     const list = listOf(v, `${name}: the ${what}`, 8).map((c) => {
@@ -474,7 +544,7 @@
     let fightingStyle = null;
     if (s.fightingStyle) {
       if (!isObject(s.fightingStyle)) fail(`${name}: the fighting style can’t be read.`);
-      const options = known(s.fightingStyle.options, Object.keys(WASD.FIGHTING_STYLES), `${name}: fighting styles`);
+      const options = known(s.fightingStyle.options, Object.keys(SRD_STYLES), `${name}: fighting styles`);
       if (!options.length) fail(`${name}: choose the fighting styles it can pick from.`);
       fightingStyle = { from: int(s.fightingStyle.from, 1, 20, `${name}: the fighting style level`), options };
     }
@@ -723,14 +793,17 @@
     if (!isObject(s)) fail(`${label || 'An option list'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
     if (Object.keys(SRD_LISTS).some((n) => same(n, name)) || Object.keys(ADDABLE_LISTS).some((n) => same(n, name))) fail(`${name}: the free rules already have this list. Choose from it in a subclass, feat or race instead.`);
-    const addsTo = s.addsTo ? oneOf(s.addsTo, Object.keys(ADDABLE_LISTS), `${name}: the list it adds to`) : '';
+    // The free rules' class picks (ADDABLE_LISTS), or another pack's list by its name.
+    const addsTo = s.addsTo ? Object.keys(ADDABLE_LISTS).find((n) => same(n, s.addsTo)) || nameOf(s.addsTo, `${name}: the list it adds to`) : '';
+    if (addsTo && same(addsTo, name)) fail(`${name}: a list can’t add to itself.`);
     const options = listOf(s.options, `${name}: the options`, MAX.options).map((o) => {
       if (!isObject(o)) fail(`${name}: an option can’t be read.`);
       const n = nameOf(o.name, `${name}: an option’s name`);
       const out = { name: n, ...(o.summary ? { summary: text(o.summary, `${name}: the text of ${n}`, MAX.text) } : {}), ...(o.level ? { level: int(o.level, 1, 20, `${n}: the level it needs`) } : {}) };
       // What a class pick can need and give (a Warlock's invocations): only for a list that adds to one.
       if (addsTo) {
-        if (o.pact) out.pact = oneOf(o.pact, PACTS, `${n}: the Pact Boon it needs`);
+        // chain, blade, tome, or the name of a Pact Boon a pack adds.
+        if (o.pact) out.pact = PACTS.includes(o.pact) ? o.pact : nameOf(o.pact, `${n}: the Pact Boon it needs`);
         if (o.needsSpell) out.needsSpell = nameOf(o.needsSpell, `${n}: the spell it needs`);
         const any = namesOf(o.needsAny, `${n}: what it needs one of`, 5);
         if (any.length) out.needsAny = any;
@@ -738,6 +811,11 @@
           out.spell = nameOf(o.spell, `${n}: the spell it gives`);
           out.cast = oneOf(o.cast, CASTS, `${n}: how the spell is cast`);
         }
+      }
+      // A fighting style: the classes that can choose it (none: every class with a Fighting Style).
+      if (addsTo === 'Fighting Style') {
+        const classes = namesOf(o.classes, `${n}: a class that can choose it`, 12);
+        if (classes.length) out.classes = classes;
       }
       if (o.uses) {
         out.uses = int(o.uses, 1, 20, `${n}: the uses`);
@@ -755,6 +833,7 @@
   const KINDS = {
     classes: { one: 'class', many: 'classes', clean: cleanClass },
     subclasses: { one: 'subclass', many: 'subclasses', clean: cleanSubclass },
+    classOptions: { one: 'optional class feature', many: 'optional class features', clean: cleanClassOption },
     spells: { one: 'spell', many: 'spells', clean: cleanSpell },
     feats: { one: 'feat', many: 'feats', clean: cleanFeat },
     backgrounds: { one: 'background', many: 'backgrounds', clean: cleanBackground },
@@ -801,6 +880,7 @@
   let packs = [];
   let unreadable = []; // saved packs this version can't open: kept as they are, never deleted
   let inUse = {};      // class -> the pack subclasses in use
+  let optionsInUse = {}; // class -> the optional class features in use
   let itemsInUse = [];
   let clashes = new Map(); // entry -> where its name is already taken
   let orphans = new Map(); // subrace -> the name of its race, subclass -> its class, which isn't in use
@@ -847,29 +927,37 @@
     const groups = {};
     const optionOf = (o) => ({
       id: slug(o.name), name: o.name, summary: o.summary || '', ...(o.level > 1 ? { level: o.level } : {}),
-      ...(o.pact ? { pact: o.pact } : {}), ...(o.needsSpell ? { needsSpell: names([o.needsSpell])[0] || o.needsSpell } : {}),
+      ...(o.pact ? { pact: pactId(o.pact) } : {}), ...(o.needsSpell ? { needsSpell: names([o.needsSpell])[0] || o.needsSpell } : {}),
       ...(o.needsAny ? { needsAny: o.needsAny.slice() } : {}),
       // A spell that isn't in use gives nothing. 'free': once per long rest without a slot (like a feat's spells).
       ...(o.spell && names([o.spell]).length ? { spell: names([o.spell])[0], atWill: o.cast === 'atWill', once: o.cast === 'once', innate: o.cast === 'free' } : {}),
       ...(o.uses ? { uses: o.uses, recharge: o.recharge } : {}),
     });
     const listFrom = new Map(); // list slug -> where its name is taken
+    const adding = []; // lists that add to another: after every list of its own is in
     on.forEach((p) => p.lists.forEach((s) => {
       const taken = listGroups[slug(s.name)] ? (Object.keys(SRD_LISTS).some((n) => same(n, s.name)) ? 'the free rules (SRD)' : groups[listGroups[slug(s.name)]].from) : listFrom.get(slug(s.name));
       if (taken) { clashes.set(s, taken); return; }
       listFrom.set(slug(s.name), `the pack ${p.name}`);
-      if (s.addsTo) {
-        // Its options join the class's own picks (a copy: the SRD data never changes). A name already there is skipped.
-        const id = ADDABLE_LISTS[s.addsTo];
-        const g = groups[id] || { ...SRD_GROUPS[id], options: SRD_GROUPS[id].options.slice() };
-        s.options.forEach((o) => { if (!g.options.some((x) => x.id === slug(o.name))) g.options.push({ ...optionOf(o), pack: p.name }); });
-        groups[id] = g;
-        return;
-      }
+      if (s.addsTo) { adding.push([p, s]); return; }
       const id = `list-${slug(s.name)}`;
       listGroups[slug(s.name)] = id;
       groups[id] = { name: s.name, type: 'option', summary: s.blurb || '', pack: p.name, from: `the pack ${p.name}`, options: s.options.map(optionOf) };
     }));
+    // Its options join the class's own picks (a copy: the SRD data never changes), or another pack's list. A name already there is skipped.
+    // Fighting styles also join the styles of the classes they name (once the classes are in: below).
+    const styles = [];
+    adding.forEach(([p, s]) => {
+      const id = ADDABLE_LISTS[s.addsTo] || (listGroups[slug(s.addsTo)] && listGroups[slug(s.addsTo)].startsWith('list-') ? listGroups[slug(s.addsTo)] : '');
+      if (!id) { orphans.set(s, s.addsTo); return; }
+      const g = groups[id] || { ...SRD_GROUPS[id], options: SRD_GROUPS[id].options.slice() };
+      s.options.forEach((o) => {
+        if (g.options.some((x) => x.id === slug(o.name))) return;
+        g.options.push({ ...optionOf(o), pack: p.name });
+        if (id === 'extraFightingStyle') styles.push({ ...o, pack: p.name });
+      });
+      groups[id] = g;
+    });
     /** The choice grants for an entry's listPicks. A list that isn't in use gives nothing (missingLists). */
     const listChoices = (s) => (s.listPicks || []).filter((x) => listGroups[slug(x.list)]).map((x) => ({ group: listGroups[slug(x.list)], level: x.level || 1, count: x.count }));
     /**
@@ -931,6 +1019,14 @@
         ...(mc.skills ? { choices: [{ group: skillGroup, level: 1, count: mc.skills }] } : {}),
       };
     }));
+    // Fighting styles from packs: in the styles table, and among the options of the classes they name (or every class with a Fighting Style).
+    WASD.FIGHTING_STYLES = { ...SRD_STYLES };
+    styles.forEach((o) => {
+      WASD.FIGHTING_STYLES[o.name] = { summary: o.summary || '', pack: o.pack };
+      Object.keys(classes).filter((c) => classes[c].fightingStyle && (!o.classes || o.classes.some((n) => same(n, c)))).forEach((c) => {
+        classes[c] = { ...classes[c], fightingStyle: { ...classes[c].fightingStyle, options: [...classes[c].fightingStyle.options, o.name] } };
+      });
+    });
     WASD.classData = classes;
     WASD.MULTICLASS = multiclass;
     WASD.CHOICE_GROUPS = { ...SRD_GROUPS, ...groups };
@@ -1040,14 +1136,62 @@
         resources: (s.resources || []).map((r) => resourceOf(r, subTrack, `pack-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}`)),
       });
     }));
+    // Optional class features: each class that has some gets a group to turn them on (optional-<class>), with one
+    // more pick for each feature from its level, so Level Up offers a new one. Their picks get groups like a subclass's.
+    optionsInUse = {};
+    const optGroups = {};
+    const optIn = {};
+    on.forEach((p) => p.classOptions.forEach((s) => {
+      const cd = own(classes, s.class) ? classes[s.class] : null;
+      if (!cd) { orphans.set(s, s.class); return; }
+      const list = optionsInUse[s.class] = optionsInUse[s.class] || [];
+      const other = list.find((x) => same(x.name, s.name));
+      if (other) { clashes.set(s, `the pack ${other.pack}`); return; }
+      const key = optionGroupKey(s.class, s.name);
+      const choices = [];
+      Object.keys(s.pick || {}).forEach((k) => {
+        const id = `${key}-${k}`;
+        const words = { skills: 'Skills', expertise: 'Expertise', languages: 'Languages', tools: 'Tools' }[k];
+        optGroups[id] = {
+          name: `${words} (${s.name})`, type: OPTION_PICKS[k], pack: p.name,
+          ...(k === 'skills' ? (s.classSkills ? { from: s.class } : s.skillsFrom ? { list: s.skillsFrom.slice() } : {}) : {}),
+          ...(k === 'tools' ? { pool: () => Object.values(WASD.TOOLS).flat() } : {}),
+          summary: `${k === 'expertise' ? 'Expertise in skills you are proficient in' : `${words} of your choice`}, from ${s.name}.`,
+        };
+        Object.keys(s.pick[k]).forEach((l) => choices.push({ group: id, level: Number(l), count: s.pick[k][l] }));
+      });
+      const track = Object.fromEntries((s.columns || []).map((c) => [c.label, tableOf(c.values)]));
+      list.push({
+        ...s, pack: p.name, id: slug(s.name), replaces: s.replaces || [], features: s.features || {}, track,
+        spellList: names(s.spellList), spellsAt: Object.fromEntries(Object.keys(s.spellsAt || {}).map((l) => [l, names(s.spellsAt[l])])),
+        modifiers: s.modifiers || [], choices,
+        resources: (s.resources || []).map((r) => resourceOf(r, track, `opt-${slug(s.class)}-${slug(s.name)}-${slug(r.name)}`)),
+      });
+      const g = `optional-${slug(s.class)}`;
+      optIn[g] = optIn[g] || { name: `Optional class features (${s.class})`, type: 'option', optional: true, cls: s.class, options: [],
+        summary: 'From your content packs. Turn on the ones your DM allows; you can turn them off again. One that replaces a feature hides it.' };
+      optIn[g].options.push({ id: slug(s.name), name: s.name, summary: s.summary, ...(s.level > 1 ? { level: s.level } : {}), pack: p.name });
+    }));
+    // Each class's own grants get one pick per feature, at its level (a copy: the SRD data never changes).
+    Object.keys(optIn).forEach((g) => {
+      const name = optIn[g].cls;
+      classes[name] = { ...classes[name], choices: [...(classes[name].choices || []), ...optIn[g].options.map((o) => ({ group: g, level: o.level || 1, count: 1 }))] };
+    });
     // Before Expertise, so a skill picked here can be chosen for it (and one with expertise already isn't offered twice).
-    const subIds = Object.keys(subGroups);
-    if (subIds.length) {
-      const at = WASD.CHOICE_ORDER.indexOf('expertise');
-      WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...subGroups };
-      WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER.slice(0, at), ...subIds, ...WASD.CHOICE_ORDER.slice(at)];
+    const subIds = [...Object.keys(subGroups), ...Object.keys(optGroups).filter((k) => !k.endsWith('-expertise'))];
+    const afterIds = Object.keys(optGroups).filter((k) => k.endsWith('-expertise'));
+    WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...subGroups, ...optGroups, ...optIn };
+    if (subIds.length || afterIds.length) {
+      const at = WASD.CHOICE_ORDER.indexOf('expertise') + 1;
+      WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER.slice(0, at - 1), ...subIds, 'expertise', ...afterIds, ...WASD.CHOICE_ORDER.slice(at)];
     }
+    // The groups to turn features on come first: what they turn on is read from the save (WASD.classOptionsOf).
+    WASD.CHOICE_ORDER = [...Object.keys(optIn), ...WASD.CHOICE_ORDER];
   }
+  /** A Pact Boon an option needs: chain, blade or tome, or the slug of a Pact Boon's name ("Pact of the Chain" is chain). */
+  const pactId = (v) => (PACTS.includes(v) ? v : (SRD_GROUPS.pactBoon.options.find((x) => same(x.name, v)) || { id: slug(v) }).id);
+  /** The choice group ids of an optional class feature's picks start with this. */
+  const optionGroupKey = (className, name) => `opt-${slug(className)}--${slug(name)}`;
   /** The start of a pack subclass's choice group ids. Slugs never have two hyphens in a row, so the class's part can be told apart. */
   const subGroupKey = (className, name) => `sub-${slug(className)}--${slug(name)}`;
 
@@ -1085,9 +1229,10 @@
       races: () => Object.keys(SRD_RACES).flatMap((k) => [k, ...SRD_RACES[k].subraces.map((x) => x.name)]),
       subraces: () => (srdRace ? SRD_RACES[srdRace].subraces.map((x) => x.name) : []),
       lists: () => Object.keys(SRD_LISTS),
+      classOptions: () => [],
     }[kind]();
     if (srd.some((n) => same(n, name))) return 'the free rules (SRD)';
-    const mine = (s) => (kind === 'subclasses' ? s.class === owner : kind === 'subraces' ? same(s.race, owner) : true);
+    const mine = (s) => (kind === 'subclasses' || kind === 'classOptions' ? s.class === owner : kind === 'subraces' ? same(s.race, owner) : true);
     const p = packs.find((x) => x[kind].some((s) => s !== except && same(s.name, name) && mine(s)));
     return p ? `the pack ${p.name}` : '';
   }
@@ -1107,7 +1252,9 @@
     listGroup: (name) => listGroups[slug(name)] || '',
     /** The free rules' class picks a list can add options to, and the choice group of one. */
     addableLists: () => Object.keys(ADDABLE_LISTS),
-    addsToGroup: (name) => ADDABLE_LISTS[name] || '',
+    addsToGroup: (name) => ADDABLE_LISTS[name] || listGroups[slug(name)] || '',
+    /** A list that adds to another pack's list that isn't in use: that list's name ('' when it is). */
+    addsToMissing: (entry) => (entry.addsTo && !ADDABLE_LISTS[entry.addsTo] ? orphans.get(entry) || '' : ''),
     /** The start of the choice group ids of a pack subclass's picks: `${subGroupKey(class, name)}-skills`. */
     subGroupKey,
     listNames: () => [...Object.keys(SRD_LISTS), ...packs.flatMap((p) => p.lists.filter((l) => !l.addsTo).map((l) => l.name)).filter((n, i, all) => all.findIndex((x) => same(x, n)) === i)],
@@ -1117,6 +1264,9 @@
     /** The same for a subclass whose class isn't (or has no subclasses). */
     classMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
+    /** The optional class features in use for a class (each with id, the slug of its name), and their picks' group ids. */
+    classOptionsFor: (className) => (own(optionsInUse, className) ? optionsInUse[className] : []),
+    optionGroupKey,
     items: () => itemsInUse,
     entriesOf,
     /** Check one entry: { value } or { error }. */

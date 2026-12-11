@@ -221,6 +221,13 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await audit(S('pack-subrace-review')); await click('#wizard-next');
       await click('#pack-new-option-list'); await audit(S('pack-list-1')); await put('#entryName', 'Audit Tricks'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('pack-list-options-error'));
       await put('#opt1-name', 'Feint'); await click('#opt-add'); await put('#opt2-name', 'Trip'); await put('#opt2-text', 'Down they go.'); await click('#wizard-next'); await audit(S('pack-list-review')); await click('#wizard-next');
+      await click('#pack-new-option-list'); await put('#entryName', 'Audit Styles'); await put('#addsTo', 'Fighting Style'); await click('#wizard-next'); await click('#opt1-cls-fighter'); await audit(S('pack-list-styles')); await click('#wizard-cancel');
+      // Optional class features: every step of the form, with an error.
+      await click('#pack-new-optional-class-feature'); await put('#className', 'Ranger'); await put('#entryName', 'Audit Sense'); await click('#wizard-next'); await audit(S('pack-option-1-error'));
+      await put('#optText', 'You sense audits.'); await put('#replaces', 'Favored Enemy'); await click('#wizard-next');
+      await click('#part-add'); await put('#part1-name', 'Deeper'); await put('#part1-text', 'More.'); await audit(S('pack-option-parts')); await click('#wizard-next');
+      await click('#uses-add'); await put('#uses1-name', 'Sense'); await click('#bonus-add'); await click('#pick-add'); await audit(S('pack-option-rules')); await click('#wizard-next');
+      await click('#known-add'); await put('#known1-names', 'Bless'); await audit(S('pack-option-spells')); await click('#wizard-next'); await audit(S('pack-option-review')); await click('#wizard-next');
       // Classes: every step of the form, then the Class step of New character with it.
       await click('#pack-new-class'); await click('#wizard-next'); await audit(S('pack-class-1-error')); await put('#entryName', 'Auditor Knight'); await click('#csave-wis'); await put('#primary1', 'wis'); await click('#wizard-next');
       await click('#prof-armor-light'); await click('#cskill-insight'); await click('#cskill-history'); await audit(S('pack-class-proficiencies')); await click('#wizard-next');

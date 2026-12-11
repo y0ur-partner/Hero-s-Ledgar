@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Optional class features',
+    items: [
+      'Your content pack can have optional class features: extra features for a class that each player turns on or not, with their DM. Add them on the Content packs page with “Add an optional class feature”.',
+      'A character turns them on under “Optional class features” on the Features card, or in Level Up when a new one opens. Turning one off brings back what it replaced.',
+      'One can replace class features, such as Favored Enemy. Those are then hidden, with their choices, counters and extra damage.',
+      'It can have parts at higher levels, uses on the Combat card, bonuses such as speed, picks of skills, expertise, languages or tools, more spells for the class’s list, and spells you always know and can cast once per long rest without a spell slot.',
+      'An option list can now also add to Metamagic, Pact Boons, Fighting Styles (for the classes you choose) or another pack’s list, such as more maneuvers.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Your own eldritch invocations',
     items: [
       'An option list in your content pack can add its options to the Warlock’s Eldritch Invocations. A warlock then chooses them with the others in Level Up, New character or with Choose on the Features card.',

@@ -14,12 +14,13 @@
   const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const countText = (p) => K.KIND_NAMES.filter((k) => p[k].length).map((k) => many(p[k].length, K.KINDS[k].one, K.KINDS[k].many)).join(', ') || 'Empty';
   const packOf = (el) => K.list().find((p) => p.id === el.dataset.pack);
-  const keyOf = (kind, s) => (kind === 'subclasses' ? `${slug(s.class)}-${slug(s.name)}` : kind === 'subraces' ? `${slug(s.race)}-${slug(s.name)}` : slug(s.name));
+  const keyOf = (kind, s) => (kind === 'subclasses' || kind === 'classOptions' ? `${slug(s.class)}-${slug(s.name)}` : kind === 'subraces' ? `${slug(s.race)}-${slug(s.name)}` : slug(s.name));
   const entryOf = (el) => { const p = packOf(el); return p && p[el.dataset.kind].find((s) => keyOf(el.dataset.kind, s) === el.dataset.entry); };
   /** Does a character use an entry? Items aren't here: a character has its own copy, which stays. */
   const USES = {
     classes: (ch, s) => ch.identity.classes.some((c) => c.name === s.name),
     subclasses: (ch, s) => ch.identity.classes.some((c) => c.name === s.class && c.subclass === s.name),
+    classOptions: (ch, s) => ch.choices.some((g) => g.id === `optional-${slug(s.class)}` && g.picks.some((x) => x.id === slug(s.name))),
     spells: (ch, s) => ((ch.spellcasting || {}).spells || []).some((x) => x.name === s.name),
     feats: (ch, s) => ch.feats.some((x) => x.name === s.name),
     backgrounds: (ch, s) => ch.identity.background === s.name,
@@ -27,14 +28,16 @@
     subraces: (ch, s) => K.same(ch.identity.race, s.race) && ch.identity.subrace === s.name,
     lists: (ch, s) => (s.addsTo
       ? ch.choices.some((g) => g.id === K.addsToGroup(s.addsTo) && g.picks.some((x) => s.options.some((o) => WASD.slug(o.name) === x.id)))
+        // A fighting style can also be a class's own pick.
+        || (s.addsTo === 'Fighting Style' && !!ch.fightingStyle && ch.fightingStyle.chosen.some((x) => s.options.some((o) => K.same(o.name, x.name))))
       : ch.choices.some((g) => g.id === K.listGroup(s.name) && g.picks.length)),
   };
   const usersOf = (kind, s) => (K.clashOf(s) || !USES[kind] ? [] : WASD.charactersWith((ch) => USES[kind](ch, s)));
   const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
   const usedBy = (list) => (list.length ? `${WASD.listNames(list)} ${list.length === 1 ? 'uses' : 'use'} it.` : '');
 
-  /** The dialog for a kind of entry: F.class, F.subclass, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
-  const formOf = (kind) => (kind === 'lists' ? F.list : F[K.KINDS[kind].one]);
+  /** The dialog for a kind of entry: F.class, F.subclass, F.classOption, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
+  const formOf = (kind) => (kind === 'lists' ? F.list : kind === 'classOptions' ? F.classOption : F[K.KINDS[kind].one]);
   const idOf = (kind) => K.KINDS[kind].one.replace(/ /g, '-'); // 'option list' -> 'option-list'
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   WASD.actions['pack-add'] = (el) => formOf(el.dataset.kind)({ opener: el });
@@ -163,6 +166,7 @@
   const ABOUT = {
     classes: (s) => WASD.classUI.describe(s),
     subclasses: (s) => `${s.class} subclass · ${many(Object.values(s.features).flat().length, 'feature')}`,
+    classOptions: (s) => `${s.class} level ${s.level}${(s.replaces || []).length ? ` · replaces ${WASD.listNames(s.replaces)}` : ''}`,
     spells: (s) => WASD.spellPicker.facts(s),
     feats: (s) => { const what = WASD.featUI.applied(s); return what.length ? `The app adds: ${what.join('; ')}` : 'Text only'; },
     backgrounds: (s) => [(s.skills || []).length ? `Skills: ${WASD.listNames(s.skills)}` : '', s.feature ? `Feature: ${s.feature.name}` : ''].filter(Boolean).join(' · ') || 'Text only',
@@ -178,11 +182,11 @@
     const about = ABOUT[kind](s);
     const clash = p.on && K.clashOf(s);
     const noRace = p.on && kind === 'subraces' && K.raceMissing(s);
-    const noClass = p.on && kind === 'subclasses' && K.classMissing(s);
-    const lost = p.on && ['classes', 'subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
+    const noClass = p.on && (kind === 'subclasses' || kind === 'classOptions') && K.classMissing(s);
+    const lost = p.on && ['classes', 'subclasses', 'classOptions', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
     // A subclass's own spellcasting counts only when its class doesn't cast (a pack class can gain spellcasting later).
     const castsTwice = p.on && kind === 'subclasses' && s.casting && !noClass && !K.clashOf(s) && !!(WASD.classData[s.class] || {}).casting;
-    const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : [];
+    const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : p.on && kind === 'lists' && K.addsToMissing(s) ? [K.addsToMissing(s)] : [];
     return `
       <li class="item-row pack-entry">
         <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>

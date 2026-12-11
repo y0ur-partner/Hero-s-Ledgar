@@ -409,10 +409,126 @@ async function magicItems() {
   setPacks([]);
 }
 
+// Optional class features: made-up ones a player turns on, some replacing the class's own features.
+const TRAIL = { class: 'Ranger', name: 'Trail Sense', level: 1, summary: 'Made up: you sense trails.', replaces: ['Favored Enemy'], resources: [{ name: 'Trail Sense', prof: true, recharge: 'long' }] };
+const ROAMER = { class: 'Ranger', name: 'Wide Roamer', level: 1, summary: 'Made up: you roam.', replaces: ['Natural Explorer'],
+  features: { 6: [{ name: 'Long Stride', summary: 'Made up: longer steps.' }] }, modifiers: [{ stat: 'speed', value: 5, level: 6 }], pick: { expertise: 1, languages: { 1: 2 } } };
+const STARS = { class: 'Ranger', name: 'Star Reading', level: 3, summary: 'Made up: the stars help.', spellsAt: { 3: ['Mage Armor'] }, spellList: ['Shield'] };
+const LORE = { class: 'Barbarian', name: 'Old Lore', level: 3, summary: 'Made up: you remember.', pick: { skills: { 3: 1, 10: 1 } }, classSkills: true };
+const HANDS = { class: 'Cleric', name: 'Holy Hands', level: 8, summary: 'Made up: instead of Divine Strike.', replaces: ['Divine Strike'],
+  columns: [{ label: 'Hand uses', values: { 8: 1, 14: 2 } }], resources: [{ name: 'Holy Touch', column: 'Hand uses', recharge: 'long' }] };
+const OPTPACK = { id: 'opts', name: 'Options Pack', classOptions: [TRAIL, ROAMER, STARS, LORE, HANDS] };
+const OPTCLEAN = () => K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...OPTPACK })).pack;
+/** raise, with the features Level Up would have saved. */
+const raiseAll = (raw, cls, to) => { const from = WASD.classesOf(raw).find((c) => c.name === cls).level; raise(raw, cls, to); for (let l = from + 1; l <= to; l++) raw.features.push(...WASD.featuresAt(cls, l, '')); return raw; };
+const turnOn = (raw, cls, ...ids) => { raw.choices = raw.choices || {}; raw.choices[`optional-${WASD.slug(cls)}`] = ids; return raw; };
+
+async function optionalFeatures() {
+  // The file.
+  const opt = (more) => err({ classOptions: [{ class: 'Ranger', name: 'X', summary: 'Y.', ...more }] });
+  ok(!opt({}) && /what it does/.test(err({ classOptions: [{ class: 'Ranger', name: 'X' }] })) && /1 to 20/.test(opt({ level: 0 })), 'the smallest optional feature passes; text and level are checked');
+  ok(/don’t cast spells/.test(err({ classOptions: [{ class: 'Fighter', name: 'X', summary: 'Y.', spellList: ['Shield'] }] })) && /level is 3 or higher/.test(opt({ level: 3, pick: { skills: { 2: 1 } } }))
+    && /level from 3 to 20/.test(opt({ level: 3, features: { 1: [{ name: 'A', summary: 'B.' }] } })) && /6 to 20/.test(opt({ level: 6, modifiers: [{ stat: 'speed', value: 5, level: 2 }] })), 'spells, picks, parts and bonuses are checked against the class and level');
+  ok(/in the pack twice/.test(err({ classOptions: [TRAIL, TRAIL] })) && !err({ classOptions: [TRAIL, { ...TRAIL, class: 'Druid' }] }), 'the same name twice in one class is refused; in another class it is fine');
+  const c = OPTCLEAN();
+  ok(c.classOptions[1].pick.expertise[1] === 1 && c.classOptions[1].pick.languages[1] === 2 && c.classOptions[1].modifiers[0].level === 6 && c.classOptions[3].classSkills === true, 'picks by level, bonuses with a level: ' + JSON.stringify(c.classOptions[1].pick));
+
+  // In use: a group to turn them on, one pick for each from its level, never left open.
+  setPacks([OPTCLEAN()]); await tick(100);
+  let raw = mk('Ranger');
+  let ch = WASD.rules.derive(raw);
+  let g = ch.choices.find((x) => x.id === 'optional-ranger');
+  ok(g && g.allowed === 2 && g.left === 0 && g.optional && g.name === 'Optional class features (Ranger)' && g.options.find((o) => o.id === 'star-reading').why === 'Needs ranger level 3', 'Ranger 1: 2 to turn on, none left open, Star Reading needs level 3');
+  ok(ch.choices.some((x) => x.id === 'favoredEnemy') && ch.features.some((x) => x.name === 'Favored Enemy') && WASD.CHOICE_ORDER[0] === 'optional-ranger', 'off: Favored Enemy stays, and the group comes first');
+
+  // Both on at Ranger 6.
+  raw = turnOn(raiseAll(mk('Ranger'), 'Ranger', 6), 'Ranger', 'trail-sense', 'wide-roamer');
+  ch = WASD.rules.derive(raw);
+  const names = ch.features.map((x) => x.name);
+  ok(!names.includes('Favored Enemy') && !names.includes('Natural Explorer') && !names.includes('Favored Enemy and Natural Explorer improvements') && names.includes('Primeval Awareness'), 'what they replace is hidden, the rest stays: ' + names.join('|'));
+  ok(ch.features.some((x) => x.name === 'Trail Sense' && x.source === 'Ranger 1' && x.pack === 'Options Pack') && ch.features.some((x) => x.name === 'Long Stride' && x.source === 'Ranger 6'), 'their features, with their levels and pack');
+  ok(!ch.choices.some((x) => x.id === 'favoredEnemy' || x.id === 'favoredTerrain'), 'Favored Enemy and favored terrain picks are gone');
+  ok(ch.combat.resources.find((x) => x.name === 'Trail Sense').max === 3 && ch.combat.speed === 35, 'Trail Sense: proficiency bonus 3 uses; speed 30 + 5 at level 6: ' + ch.combat.speed);
+  ok((ch.choices.find((x) => x.id === 'opt-ranger--wide-roamer-expertise') || {}).allowed === 1 && (ch.choices.find((x) => x.id === 'opt-ranger--wide-roamer-languages') || {}).allowed === 2, 'its expertise and language picks');
+  raw.choices['opt-ranger--wide-roamer-expertise'] = ['Stealth'];
+  raw.proficiencies.skills.Stealth = 'proficient';
+  ok(WASD.rules.derive(raw).skills.find((s) => s.name === 'Stealth').proficiency === 'expertise', 'the expertise pick works: ' + JSON.stringify(WASD.rules.derive(raw).skills.find((s) => s.name === 'Stealth')));
+  // One of them: the shared row stays.
+  ch = WASD.rules.derive(turnOn(raiseAll(mk('Ranger'), 'Ranger', 6), 'Ranger', 'trail-sense'));
+  ok(ch.features.some((x) => x.name === 'Favored Enemy and Natural Explorer improvements') && ch.choices.some((x) => x.id === 'favoredTerrain') && !ch.choices.some((x) => x.id === 'favoredEnemy') && ch.combat.speed === 30, 'only Trail Sense: the shared row and terrain stay: ' + ch.features.map((x) => x.name).join('|') + ch.choices.map((x) => x.id).join() + ch.combat.speed);
+
+  // Spells.
+  ch = WASD.rules.derive(turnOn(raise(mk('Ranger'), 'Ranger', 3), 'Ranger', 'star-reading'));
+  const armor = ch.spellcasting.spells.find((x) => x.name === 'Mage Armor');
+  ok(armor && armor.source === 'Star Reading' && ch.spellcasting.classes[0].extraSpells.includes('Shield'), 'Star Reading: Mage Armor given, Shield on the list: ' + JSON.stringify(armor && { s: armor.source, i: armor.innate }));
+  ok(ch.combat.resources.some((x) => x.id === 'spell-mage-armor'), 'Mage Armor: once per long rest without a slot');
+  // Picks at two levels, from the class's list.
+  ch = WASD.rules.derive(turnOn(raise(mk('Barbarian'), 'Barbarian', 10), 'Barbarian', 'old-lore'));
+  g = ch.choices.find((x) => x.id === 'opt-barbarian--old-lore-skills');
+  ok(g && g.allowed === 2 && g.options.length === 6 && g.options.some((o) => o.name === 'Survival'), 'Old Lore at Barbarian 10: 2 skills from the barbarian list');
+  // Extra damage that is replaced.
+  const cleric = raise(mk('Cleric'), 'Cleric', 8);
+  const before = WASD.rules.derive(cleric).combat.attacks.some((a) => a.id === 'divine-strike');
+  ok(before && !WASD.rules.derive(turnOn(cleric, 'Cleric', 'holy-hands')).combat.attacks.some((a) => a.id === 'divine-strike'), 'Holy Hands replaces the Divine Strike row');
+  const touch = (lv) => WASD.rules.derive(turnOn(raise(mk('Cleric'), 'Cleric', lv), 'Cleric', 'holy-hands'));
+  ok(touch(8).combat.resources.find((x) => x.name === 'Holy Touch').max === 1 && touch(14).combat.resources.find((x) => x.name === 'Holy Touch').max === 2
+    && touch(14).classTrack.some((x) => x.label === 'Hand uses' && x.value === 2 && x.sub === 'Holy Hands'), 'its table: Holy Touch once at 8th, twice at 14th, and the table row');
+
+  // The Features card and Level Up.
+  WASD.addCharacter(raiseAll(mk('Ranger', 'Halfling'), 'Ranger', 2)); await go('#/card/features');
+  ok(/Optional class features \(Ranger\) 0 of 2 turned on/.test(page()) && /2 choices are still open/.test(page()), 'the Features card: 0 of 2 turned on, not counted as open (favored enemy and terrain are): ' + (page().match(/Choices.{0,400}/) || [''])[0]);
+  await click('#choose-optional-ranger');
+  ok(/turn on any you use/.test(body()) && $('#choice-optional-ranger-trail-sense').type === 'checkbox' && $('#choice-optional-ranger-star-reading').disabled, 'checkboxes; Star Reading isn’t open yet');
+  await click('#choice-optional-ranger-trail-sense'); await tick(100); ok(/Trail Sense turned on/.test($('#wizard-live').textContent) && /1 turned on/.test(body()), $('#wizard-live').textContent);
+  await next(); await tick(150);
+  ok(/Trail Sense turned on/.test(status()) && !WASD.character.choices.some((x) => x.id === 'favoredEnemy') && WASD.character.combat.resources.some((x) => x.name === 'Trail Sense'), 'saved: ' + status());
+  await go('#/'); await click('#level-up-btn'); await click('#hp-method-average'); await next();
+  for (let i = 0; i < 6 && !/Class choices/.test(heading()) && !/Review/.test(heading()); i++) await next();
+  ok(/Class choices/.test(heading()) && /Star Reading/.test(body()), 'Level Up to 3 offers Star Reading: ' + heading());
+  await next(); ok(!/Optional/.test(error()), 'it can be left off: ' + error());
+  await click('#wizard-cancel');
+
+  // The form.
+  setPacks([OPTCLEAN()]); await go('#/content');
+  ok(/Optional class features/.test(page()) && /Ranger level 1 · replaces Favored Enemy/.test(page()), 'the page lists them');
+  await click('#pack-new-optional-class-feature');
+  ok(/Add an optional class feature/.test($('#wizard-kicker').textContent), 'the dialog opens');
+  await put('#className', 'Ranger'); await put('#entryName', 'Quick Feet'); await put('#optLevel', '2'); await next();
+  ok(/Write what it does/.test(error()) && focusId() === 'optText', error());
+  await put('#optText', 'Made up: you are quick.'); await put('#replaces', 'Primeval Awareness'); await next();
+  ok(/Later parts/.test(heading()), heading());
+  await click('#part-add'); ok($('#part1-level').value === '3' && $('#part1-level').options[0].value === '2', 'parts start after its level');
+  await put('#part1-level', '5'); await put('#part1-name', 'Quicker'); await put('#part1-text', 'Made up: even quicker.'); await next();
+  await click('#bonus-add'); await put('#bonus1-stat', 'speed'); await put('#bonus1-value', '10'); await put('#bonusLevel', '5');
+  await click('#pick-add'); await put('#pick1-kind', 'skills'); await tick(); await put('#skillsFrom', 'class');
+  await click('#uses-add'); await put('#uses1-name', 'Dash Burst'); await put('#uses1-count', 'prof');
+  await next();
+  for (let i = 0; i < 3 && !/Review/.test(heading()); i++) await next();
+  ok(/Review/.test(heading()) && /Ranger, from level 2/.test(body()) && /Replaces Primeval Awareness/.test(body()) && /Quicker \(level 5\)/.test(body())
+    && /Dash Burst/.test(body()) && /\+10 Speed/.test(body()) && /from ranger level 5/.test(body()) && /1 skill of the player’s choice from the ranger list at ranger level 2/.test(body()), 'review: ' + body());
+  await next(); await tick(150);
+  const saved = K.list()[0].classOptions.find((x) => x.name === 'Quick Feet');
+  ok(saved && saved.level === 2 && saved.replaces[0] === 'Primeval Awareness' && saved.features[5][0].name === 'Quicker' && saved.modifiers[0].level === 5 && saved.classSkills && saved.resources[0].prof, 'saved: ' + JSON.stringify(saved));
+  // Rename it: a character that turned it on keeps it.
+  const r = turnOn(raiseAll(mk('Ranger'), 'Ranger', 3), 'Ranger', 'quick-feet');
+  r.choices['opt-ranger--quick-feet-skills'] = ['Stealth'];
+  WASD.addCharacter(r); await go('#/content');
+  await click('#edit-opts-classOptions-ranger-quick-feet');
+  ok($('#entryName').value === 'Quick Feet' && $('#optLevel').value === '2' && $('#replaces').value === 'Primeval Awareness', 'Edit fills the form');
+  await put('#entryName', 'Fast Feet');
+  for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
+  await next(); await tick(150);
+  ok(WASD.raw.choices['optional-ranger'].includes('fast-feet') && WASD.raw.choices['opt-ranger--fast-feet-skills'][0] === 'Stealth' && WASD.character.features.some((x) => x.name === 'Fast Feet'), 'the character keeps it on, and its pick: ' + JSON.stringify(WASD.raw.choices));
+  // Pack off: everything comes back.
+  K.change((x) => { x[0].on = false; }); await tick(100);
+  ok(!WASD.CHOICE_GROUPS['optional-ranger'] && WASD.character.features.some((x) => x.name === 'Primeval Awareness') && !WASD.character.features.some((x) => x.name === 'Fast Feet'), 'pack off: the replaced feature is back: ' + WASD.character.features.map((x) => x.name).join('|'));
+  setPacks([]);
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables, magicItems]) {
+    for (const part of [checkingFiles, inUse, newCharacter, levelUp, packOff, classForm, renameAndEdit, lateSubclass, subclassTables, magicItems, optionalFeatures]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }
