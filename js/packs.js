@@ -43,9 +43,10 @@
  *       critOn: { level: 3, roll: 19 },
  *       columns: [{ label: 'Superiority dice', values: { 3: 4, 7: 5 } }],   its own table, by class level, like a class's
  *       resources: [{ name, from: 3, uses: 2 | ability: 'cha' | prof: true | prof: 2 (twice it) | column, die, recharge: 'short' | 'long',
- *                     again: { slot: 2 } | { counter: 'Psionic Energy' }, shortRegain: 1 }],  again: once spent, used again by spending
+ *                     again: { slot: 2 } | { counter: 'Psionic Energy' }, shortRegain: 1, shortIfEmpty: true, longRestTo: 1 }],  again: once spent, used again by spending
  *                     a spell slot of that level or higher (1: any) or one use of another counter. die: a column, or a fixed 'd6'.
- *                     shortRegain: with recharge 'long', a short rest gives back this many
+ *                     shortRegain: with recharge 'long', a short rest gives back this many (shortIfEmpty: only when none are left);
+ *                     longRestTo: a long rest sets it to this many instead of full (Regain adds one, like gaining a power surge)
  *       attacks: [ATTACK], powers: [POWER], companions: [COMPANION], extraDamage: [EXTRA], modifiers: [BONUS],
  *       alwaysPrepared: { 3: ['Bless'] },                              don't count against the limit
  *       spellList: ['Fireball'],                                       more spells to choose from
@@ -61,6 +62,7 @@
  *       toolKind: 'artisan',                                           a key of WASD.TOOLS (none: any tool)
  *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
  *       cantripsFrom: ['Light', 'Sacred Flame'],                       or only these cantrips
+ *       cantripAbility: 'int',                                         their spellcasting ability (needed for a class that doesn't cast)
  *       kinds: { title: 'Patron’s element', level: 1, options: [        a kind the player picks (2 to 8), each adding its own
  *         { name, summary, features: { 1: [...] }, alwaysPrepared: { 1: [...] }, spellList: [...] }] },   features and spells
  *       casting: CASTING,                                              only for a class that doesn't cast (a Fighter who learns spells)
@@ -101,13 +103,17 @@
  *       concentration, text: [paragraphs], higher, roll }],            the shape of js/data/spells.js
  *     feats: [{ name, summary, prerequisite: { str: 13 }, prerequisiteText,
  *       prerequisiteRace: ['Elf', 'Half-Elf'],                         one of these races or subraces
+ *       prerequisiteSize: 'small',                                     or any Small race
  *       prerequisiteAny: true,                                         one of the scores is enough (Int or Wis 13), not all
  *       prerequisiteCasts: true, prerequisiteArmor: 'medium',          can cast a spell; is proficient with that armor
+ *       prerequisiteClassCasting: true,                                has the Spellcasting or Pact Magic feature (from a class)
  *       repeatable: true,                                              can be taken more than once
  *       raise: { from: ['str', 'dex'], by: 1, save: true },            one of these scores, to 20 at most
  *       modifiers: [{ stat: 'initiative', value: 5 }],
  *       armorProf, weaponProf, skills, saves, tools, languages,
- *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, weapons: 4, cantrips: 2, spells: 1 },   skillsOrTools: any mix
+ *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, weapons: 4, cantrips: 2, spells: 1, invocations: 1 },
+ *                                                                        skillsOrTools: any mix; invocations: Eldritch Invocations, one with a
+ *                                                                        prerequisite only for a warlock who meets it
  *       unarmedDie: 'd4',                                              unarmed strikes deal this die + Strength (a row on the Combat card)
  *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
@@ -207,7 +213,7 @@
   const STATS = Object.keys(WASD.rules.STAT_LABELS);
   const ITEM_KINDS = ['weapon', 'armor', 'shield', 'accessory', 'gear'];
   // What a feat or background lets you pick, and the choice group (js/data/choices.js) that asks for it.
-  const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', weapons: 'featWeapons', cantrips: 'featCantrips', spells: 'featSpells' };
+  const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', weapons: 'featWeapons', cantrips: 'featCantrips', spells: 'featSpells', invocations: '' };
   const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
@@ -501,6 +507,12 @@
       } else if (!columns && r.die) count.die = oneOf(r.die, DIE_SIZES, `${n}: the die`); // a fixed die (a feat's superiority die is a d6)
       // shortRegain: this many uses come back on a short rest (all of them on a long rest), like Sorcerous Restoration.
       if (r.shortRegain) count.shortRegain = int(r.shortRegain, 1, 20, `${n}: the uses a short rest gives back`);
+      // shortIfEmpty: only when none are left (Power Surge). longRestTo: a long rest sets it to this many, not to full.
+      if (r.shortIfEmpty) { if (!count.shortRegain) fail(`${n}: say how many a short rest gives back when none are left.`); count.shortIfEmpty = true; }
+      if (r.longRestTo !== undefined && r.longRestTo !== null) {
+        if (r.recharge !== 'long') fail(`${n}: a count after a long rest needs uses that come back after a long rest.`);
+        count.longRestTo = int(r.longRestTo, 0, 20, `${n}: the uses after a long rest`);
+      }
       return { name: n, ...each(r, n), ...count, recharge: oneOf(r.recharge, ['short', 'long'], `${n}: the rest`), ...againOf(r, n) };
     });
     if (list.some((r, i) => list.findIndex((x) => same(x.name, r.name)) !== i)) fail(`${name}: two limited uses have the same name.`);
@@ -730,13 +742,16 @@
       if (Object.keys(later).length) out.pickLater = later;
     }
     if (pick.cantrips) {
-      if (cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the cantrips, or give the subclass spellcasting.`);
+      // A class that doesn't cast: the cantrips need an ability of their own (cantripAbility), like a race's.
+      if (s.cantripAbility) out.cantripAbility = oneOf(s.cantripAbility, ABILITIES, `${name}: the spellcasting ability for the cantrips`);
+      else if (cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so give the cantrips a spellcasting ability, or give the subclass spellcasting.`);
       // Any class name: a pack class's list works once its pack is on.
       if (s.cantripClass) out.cantripClass = nameOf(s.cantripClass, `${name}: the class list for cantrips`);
       // Or only these cantrips (from any list).
       const only = namesOf(s.cantripsFrom, `${name}: a cantrip to choose from`, 20);
       if (only.length && only.length < pick.cantrips) fail(`${name}: there are only ${only.length} cantrips to choose ${pick.cantrips} from.`);
       if (only.length) out.cantripsFrom = only;
+      if (cls && !cls.casting && !out.casting && !only.length && !out.cantripClass) fail(`${name}: ${className}s have no spell list, so name the cantrips to choose from (cantripsFrom) or a class list (cantripClass).`);
     }
     return out;
   }
@@ -963,8 +978,9 @@
     const casts = spells.length || pick.cantrips || pick.spells;
     return filled({
       name, summary: text(s.summary, `${name}: the text`, MAX.text), prerequisite: needs, prerequisiteAny: !!s.prerequisiteAny && Object.keys(needs).length > 1,
-      prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
+      prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteClassCasting: !!s.prerequisiteClassCasting, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
       prerequisiteRace: namesOf(s.prerequisiteRace, `${name}: a race it needs`, 6),             // a race or subrace name, any one
+      prerequisiteSize: s.prerequisiteSize ? oneOf(s.prerequisiteSize, ['small'], `${name}: the size it needs`) : '',   // or a Small race
       prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
       raise, modifiers: modifiersOf(s.modifiers, name), speeds: speedsOf(s.speeds, name, null), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
@@ -1402,11 +1418,14 @@
     // `legacy`: the shared group they were saved in before (featCantrips, featSpells), read until the player picks again.
     const featGroups = {};
     WASD.FEATS = merge('feats', SRD_FEATS, (s) => {
-      const own = { cantrips: `feat-${slug(s.name)}-cantrips`, spells: `feat-${slug(s.name)}-spells` };
+      const own = { cantrips: `feat-${slug(s.name)}-cantrips`, spells: `feat-${slug(s.name)}-spells`, invocations: `feat-${slug(s.name)}-invocations` };
       const list = s.spellClass ? { className: s.spellClass } : { anyClass: true };
       const common = { type: 'spell', ...list, feat: true, ability: s.spellAbility, source: s.name };
       const pick = s.pick || {};
       if (pick.cantrips) featGroups[own.cantrips] = { ...common, name: `Cantrips (${s.name})`, maxLevel: 0, legacy: 'featCantrips', ...(s.cantripsAttack ? { attackOnly: true } : {}) };
+      // Eldritch Invocations from a feat: one with a prerequisite only for a warlock who meets it (js/data/choices.js).
+      if (pick.invocations) featGroups[own.invocations] = { name: `Eldritch Invocations (${s.name})`, type: 'option', fromGroup: 'invocations', adept: true, source: s.name,
+        summary: `From ${s.name}. One with a prerequisite can be chosen only by a warlock who meets it.` };
       if (pick.spells) featGroups[own.spells] = { ...common, name: `1st-level spells (${s.name})`, exactLevel: 1, innate: true, withSlots: !!s.spellSlots, legacy: 'featSpells' };
       return {
         ...s, spells: names(s.spells),
@@ -1486,7 +1505,7 @@
         const kind = s.toolKind && WASD.TOOLS[s.toolKind] ? s.toolKind : '';
         mine.tools = { name: `${kind ? TOOL_WORDS[kind] || 'Tools' : 'Tools'} (${s.name})`, type: 'tool', pool: () => (kind ? WASD.TOOLS[kind] : Object.values(WASD.TOOLS).flat()), summary: `Tools of your choice, from ${s.name}.` };
       }
-      if (pick.cantrips) mine.cantrips = { name: `Cantrips (${s.name})`, type: 'spell', maxLevel: 0, source: s.name, ...(s.cantripsFrom ? { only: names(s.cantripsFrom) } : { className: s.cantripClass || s.class }) };
+      if (pick.cantrips) mine.cantrips = { name: `Cantrips (${s.name})`, type: 'spell', maxLevel: 0, source: s.name, ...(s.cantripsFrom ? { only: names(s.cantripsFrom) } : { className: s.cantripClass || s.class }), ...(s.cantripAbility ? { ability: s.cantripAbility } : {}) };
       // The saving throw to choose instead, only for a character that already has the subclass's (js/rules.js reads it).
       const saveInstead = s.save && (s.save.instead || []).length ? s.save : null;
       if (saveInstead) {

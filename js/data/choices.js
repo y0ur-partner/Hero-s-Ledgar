@@ -280,11 +280,14 @@
       const allowed = allowedOf[id] || 0;
       // ctx.groupDefs fills in what depends on the character (a pack race's cantrip list and ability).
       const def = WASD.CHOICE_GROUPS[id] && { ...WASD.CHOICE_GROUPS[id], ...((ctx.groupDefs || {})[id] || {}) };
+      // A group that offers another group's options (a feat's Eldritch Invocations).
+      if (def && def.fromGroup) def.options = ((WASD.CHOICE_GROUPS[def.fromGroup] || {}).options || []);
       if (!allowed || !def) return;
       if (def.requires && !(out.picked[def.requires.group] || []).includes(def.requires.pick)) return;
       // A saving throw to choose instead: only when the character already has the one the subclass gives.
       if (def.whenProficient && !(ctx.savesBefore || []).includes(def.whenProficient)) return;
-      const owner = ownerOf[id] || null;
+      // A feat's invocations are checked as the warlock's (level, spells, Pact Boon), if the character is one.
+      const owner = def.adept ? classes.find((c) => c.name === 'Warlock') || null : ownerOf[id] || null;
       const ownLevel = owner ? owner.level : level;
       const known = owner ? knownIn(owner) : anyKnown;
       const maxSpell = owner ? ctx.maxSpellOf(owner) : 0;
@@ -298,12 +301,14 @@
           || featureNames.includes(WASD.slug(n)) || pickedNames().includes(WASD.slug(n)) || (mine.includes(WASD.slug(n)) && WASD.slug(n) !== o.id));
         options = def.options.map((o) => {
           let why = '';
-          if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
+          if (def.adept && !owner && (o.level || o.needsSpell || o.pact || o.needsAny)) why = 'Has a prerequisite: only a warlock who meets it';
+          else if (o.level && ownLevel < o.level) why = `Needs ${owner ? owner.name.toLowerCase() : 'character'} level ${o.level}`;
           else if (o.subclass && !(owner && WASD.slug(owner.subclass || '') === WASD.slug(o.subclass))) why = `Needs ${o.subclass}`;
           else if (o.needsSpell && !known.includes(o.needsSpell)) why = `Needs the ${o.needsSpell.toLowerCase()} ${isCantrip(o.needsSpell) ? 'cantrip' : 'spell'}`;
           else if (o.pact && !(out.picked.pactBoon || []).includes(o.pact)) why = `Needs ${pactName(o.pact)}`;
           else if (o.needsAny && !hasAny(o)) why = `Needs ${WASD.listNames(o.needsAny, 'or')}`;
           else if (def.taken && (ctx[def.taken] || []).includes(o.name)) why = 'Already known';
+          else if (def.fromGroup && (out.picked[def.fromGroup] || []).includes(o.id)) why = 'Already chosen';
           return { id: o.id, name: o.name, summary: o.summary || '', why };
         });
       } else if (def.type === 'language') {

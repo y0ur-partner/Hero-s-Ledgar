@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Four more rules for content packs',
+    items: [
+      'A pack counter can be reset to a number by a long rest instead of filling up, and a short rest can give one back only when none are left. Use Regain when you gain one in play.',
+      'A subclass of a class that doesn’t cast can give cantrips with a spellcasting ability of their own.',
+      'A pack feat can give Eldritch Invocations. One with a prerequisite can be chosen only by a warlock who meets it. A feat can also need the Spellcasting or Pact Magic feature.',
+      'A pack feat can need a race or any Small race.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Weapon picks, other speeds and more for content packs',
     items: [
       'A subclass in your content pack can let you choose weapons (one you already know counts too, and the list can leave some out), a skill or a language, and more picks at later levels.',

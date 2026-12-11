@@ -139,7 +139,8 @@
     f.savedLists = (s.spellLists || []).slice();
     f.cantripsFrom = (s.cantripsFrom || []).join(', ');
     (s.columns || []).forEach((c) => addRow(f, 'col', { label: c.label, values: valuesText(c.values) }));
-    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r), shortRegain: r.shortRegain ? String(r.shortRegain) : '' }));
+    (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from), count: usesValue(r), die: r.die || '', rest: r.recharge, again: againValue(r), shortRegain: r.shortRegain ? String(r.shortRegain) : '',
+      shortIfEmpty: !!r.shortIfEmpty, longRestTo: typeof r.longRestTo === 'number' ? String(r.longRestTo) : '' }));
     Object.keys(s.alwaysPrepared || {}).forEach((l) => addRow(f, 'always', { level: l, names: s.alwaysPrepared[l].join(', ') }));
     f.spellList = (s.spellList || []).join(', ');
     addListPicks(f, s.listPicks);
@@ -160,7 +161,7 @@
     });
     (s.skills || []).forEach((x) => { f[`sub-skill-${slug(x)}`] = true; });
     (s.skillsFrom || []).forEach((x) => { f[`sub-from-${slug(x)}`] = true; });
-    Object.assign(f, { toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), skillExpertise: !!s.skillExpertise, toolKind: s.toolKind || '', cantripClass: s.cantripClass || '' });
+    Object.assign(f, { toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), skillExpertise: !!s.skillExpertise, toolKind: s.toolKind || '', cantripClass: s.cantripClass || '', cantripAbility: s.cantripAbility || '' });
     Object.keys(s.pick || {}).forEach((k) => { f[`pick-${k}`] = String(s.pick[k]); });
     Object.keys(s.pickLater || {}).forEach((k) => { f[`later-${k}`] = valuesText(s.pickLater[k]); });
     ((s.weaponFilter || {}).without || []).forEach((x) => { f[`wf-without-${x}`] = true; });
@@ -246,7 +247,8 @@
       ...(f.crit !== '20' ? { critOn: { level: Number(f.critFrom), roll: Number(f.crit) } } : {}),
       columns: filled(f, 'col', 'label').map((n) => ({ label: val(f, `col${n}-label`), values: parseValues(f[`col${n}-values`]).values || {} })),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesCountFrom(f, `uses${n}-`), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]),
-        ...(Number(f[`uses${n}-shortRegain`]) ? { shortRegain: Number(f[`uses${n}-shortRegain`]) } : {}) })),
+        ...(f[`uses${n}-rest`] === 'long' && Number(f[`uses${n}-shortRegain`]) ? { shortRegain: Number(f[`uses${n}-shortRegain`]), ...(f[`uses${n}-shortIfEmpty`] ? { shortIfEmpty: true } : {}) } : {}),
+        ...(f[`uses${n}-rest`] === 'long' && f[`uses${n}-longRestTo`] !== '' && f[`uses${n}-longRestTo`] !== undefined ? { longRestTo: Number(f[`uses${n}-longRestTo`]) } : {}) })),
       alwaysPrepared: always,
       spellList: casts ? realNames(f.spellList) : [],
       spellLists: casts ? listClasses(f).filter((c) => f[`class-list-${slug(c)}`]) : [],
@@ -266,7 +268,9 @@
   /** The skills, tools and languages step's answers. Cantrips only when the subclass can cast. */
   function subPicksFrom(f, casts) {
     const count = (k) => Number(f[`pick-${k}`]) || 0;
-    const pick = Object.fromEntries(PICK_KINDS.filter((k) => count(k) && (k !== 'cantrips' || casts)).map((k) => [k, count(k)]));
+    // Cantrips: with the class's spellcasting, or (a class that doesn't cast) with an ability of their own.
+    const ownAbility = !casts && f.cantripAbility;
+    const pick = Object.fromEntries(PICK_KINDS.filter((k) => count(k) && (k !== 'cantrips' || casts || ownAbility)).map((k) => [k, count(k)]));
     const later = Object.fromEntries(Object.keys(pick).filter((k) => val(f, `later-${k}`)).map((k) => [k, Object.fromEntries(Object.entries(parseValues(f[`later-${k}`]).values || {}).map(([l, v]) => [l, Number(v)]))]));
     const without = WEAPON_PROPS.filter((x) => f[`wf-without-${x}`]);
     const also = weaponIds(f.wfAlso);
@@ -279,6 +283,7 @@
       ...(pick.tools && f.toolKind ? { toolKind: f.toolKind } : {}),
       ...(pick.cantrips && f.cantripClass && !names(f.cantripsFrom).length ? { cantripClass: f.cantripClass } : {}),
       ...(pick.cantrips && names(f.cantripsFrom).length ? { cantripsFrom: realNames(f.cantripsFrom) } : {}),
+      ...(pick.cantrips && ownAbility ? { cantripAbility: f.cantripAbility } : {}),
     };
   }
   const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
@@ -310,7 +315,7 @@
       (s.spellLists || []).length ? `the whole ${WASD.listNames(s.spellLists, 'and')} spell ${s.spellLists.length === 1 ? 'list' : 'lists'} to choose from` : '',
       (s.columns || []).length ? `a table with ${WASD.listNames(s.columns.map((c) => c.label))} on the Features card` : '',
       s.critOn ? `critical hits on ${s.critOn.roll} to 20 from level ${s.critOn.level}` : '',
-      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.shortRegain ? `, ${r.shortRegain} back after a short rest` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
+      ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${typeof r.longRestTo === 'number' ? `, ${r.longRestTo} after a long rest` : ''}${r.shortRegain ? `, ${r.shortRegain} back after a short rest${r.shortIfEmpty ? ' with none left' : ''}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       n ? `${n} always prepared ${n === 1 ? 'spell' : 'spells'}` : '',
       (s.spellList || []).length ? `${s.spellList.length} more ${s.spellList.length === 1 ? 'spell' : 'spells'} to choose from` : '',
       ...listPickText(s.listPicks, subLevel(s.class)),
@@ -356,9 +361,19 @@
         + select(f, 'pick-weapons', 'Weapons', COUNTS(4), { narrow: true, hint: 'Proficiency with weapons of the player’s choice. One the class already knows can be chosen too.' })
         + (n('weapons') ? `<fieldset class="choices form-group"><legend>Leave out weapons that are (optional)</legend>${WEAPON_PROPS.map((x) => tick(f, `wf-without-${x}`, x)).join('')}</fieldset>`
           + input(f, 'wfAlso', 'But allow these weapons (optional)', { max: 300, hint: 'Weapon names with commas between them, for example: Longbow.' }) : '')
+        + (castsWith(f) ? '' : select(f, 'pick-cantrips', 'Cantrips', COUNTS(4), { narrow: true, hint: `${f.className}s don’t cast spells, so the cantrips need a spellcasting ability of their own.` })
+          + (n('cantrips') ? select(f, 'cantripAbility', 'Their spellcasting ability', [['', 'Choose'], ...ABILITY_KEYS.map((k) => [k, abilityWord(k)])], { narrow: true })
+            + input(f, 'cantripsFrom', 'The cantrips to choose from', { max: 400, hint: 'Cantrip names with commas between them, for example: Druidcraft, Prestidigitation.' }) : ''))
         + PICK_KINDS.filter((k) => n(k) && k !== 'cantrips').map((k) => input(f, `later-${k}`, `More ${PICK_WORDS[k]} at later levels (optional)`, { max: 100, hint: `The ${f.className} level, a colon and how many more, for example: 6: 1, 11: 1.` })).join(''))}`;
   }
   function skillError(f, lo) {
+    if (!castsWith(f) && Number(f['pick-cantrips'])) {
+      if (!f.cantripAbility) return { message: 'Choose the cantrips’ spellcasting ability.', field: 'cantripAbility' };
+      const notCantrip = names(f.cantripsFrom).find((x) => !spellNamed(x) || spellNamed(x).level > 0);
+      if (notCantrip) return { message: `${notCantrip} isn’t a cantrip the app knows.`, field: 'cantripsFrom' };
+      if (!names(f.cantripsFrom).length) return { message: 'Type the cantrips to choose from.', field: 'cantripsFrom' };
+      if (names(f.cantripsFrom).length < Number(f['pick-cantrips'])) return { message: `Type at least ${f['pick-cantrips']} cantrips, or leave the list empty.`, field: 'cantripsFrom' };
+    }
     const bad = badText(f, ['toolNames', 'languageNames', 'wfAlso']);
     if (bad) return bad;
     const wrong = names(f.wfAlso).find((x) => !WASD.WEAPONS.some((w) => K.same(w.name, x)));
@@ -441,7 +456,9 @@
             ${rows(f, 'uses', 'Limited use', 'name', { from: String(lo(f)), count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From level', levelsFrom(lo(f)), { narrow: true }) + select(f, `${p}count`, 'How many uses', [...columnUses(f), ...USES]) + dieField(f, p)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']])
-              + (f[`${p}rest`] === 'long' ? select(f, `${p}shortRegain`, 'A short rest gives back', [['', 'Nothing'], ...[1, 2, 3, 4].map((x) => [String(x), `${x} ${x === 1 ? 'use' : 'uses'}`])], { narrow: true }) : '') + againField(f, p))}
+              + (f[`${p}rest`] === 'long' ? select(f, `${p}shortRegain`, 'A short rest gives back', [['', 'Nothing'], ...[1, 2, 3, 4].map((x) => [String(x), `${x} ${x === 1 ? 'use' : 'uses'}`])], { narrow: true })
+                + (Number(f[`${p}shortRegain`]) ? tick(f, `${p}shortIfEmpty`, 'Only when none are left') : '')
+                + select(f, `${p}longRestTo`, 'After a long rest', [['', 'All the uses'], ...[0, 1, 2, 3].map((x) => [String(x), `${x} ${x === 1 ? 'use' : 'uses'}`])], { narrow: true, hint: 'For a counter that a long rest resets to a number, and that you gain more of in play (Regain on the Combat card).' }) : '') + againField(f, p))}
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${attackRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}

@@ -25,7 +25,7 @@
   // ---------- In words ----------
 
   const PICK_WORDS = {
-    skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], weapons: ['weapon'], cantrips: ['cantrip'], spells: ['1st-level spell'],
+    skills: ['skill'], skillsOrTools: ['skill or tool', 'skills or tools'], expertise: ['skill for expertise', 'skills for expertise'], tools: ['tool'], languages: ['language'], weapons: ['weapon'], cantrips: ['cantrip'], spells: ['1st-level spell'], invocations: ['Eldritch Invocation'],
     artisan: ['kind of artisan’s tools', 'kinds of artisan’s tools'], instruments: ['musical instrument'], gaming: ['gaming set'],
   };
   const pickText = (s) => Object.keys(s.pick || {}).map((k) => `${many(s.pick[k], ...PICK_WORDS[k])}${k === 'cantrips' && s.cantripsAttack ? ` that ${s.pick[k] === 1 ? 'needs' : 'need'} an attack roll` : ''} of your choice${s.spellClass && (k === 'cantrips' || k === 'spells') ? ` from the ${s.spellClass.toLowerCase()} list` : ''}`);
@@ -199,6 +199,8 @@
     f.needsOr = s.prerequisiteAny ? needs[1] || '' : '';
     f.needsScore = needs.length ? String(s.prerequisite[needs[0]]) : '13';
     f.needsCasts = !!s.prerequisiteCasts;
+    f.needsClassCasting = !!s.prerequisiteClassCasting;
+    f.needsSmall = s.prerequisiteSize === 'small';
     f.needsArmor = s.prerequisiteArmor || '';
     f.repeatable = !!s.repeatable;
     f.spellClass = s.spellClass || '';
@@ -235,7 +237,7 @@
   }
   const featFrom = (f, entry) => {
     return {
-      name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteArmor: f.needsArmor || '',
+      name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteClassCasting: !!f.needsClassCasting, prerequisiteSize: f.needsSmall ? 'small' : '', prerequisiteArmor: f.needsArmor || '',
       prerequisiteRace: names(f.needsRace), prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
       raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
       modifiers: bonusesFrom(f),
@@ -243,7 +245,7 @@
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
-      pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells']),
+      pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells', 'invocations']),
       unarmedDie: f.unarmedDie || '',
       powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...(f[`uses${n}-die`] ? { die: f[`uses${n}-die`] } : {}), ...againFrom(f[`uses${n}-again`]) })),
@@ -271,6 +273,8 @@
             + (f.needsAbility ? select(f, 'needsOr', 'Or this one instead', [['', 'None'], ...ABILITIES.filter((a) => a.key !== f.needsAbility).map((a) => [a.key, a.name])], { narrow: true })
               + number(f, 'needsScore', 'At least', { min: 1, max: 30 }) : '')
             + tick(f, 'needsCasts', 'The ability to cast at least one spell')
+            + tick(f, 'needsClassCasting', 'The Spellcasting or Pact Magic feature (from a class)')
+            + tick(f, 'needsSmall', 'Or any Small race (with the races above, or alone)')
             + select(f, 'needsArmor', 'Armor proficiency needed', [['', 'None'], ['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor']], { narrow: true })
             + input(f, 'needsRace', 'Race needed (optional)', { max: 400, hint: 'Races or subraces with commas between them; any one is enough. For example: Elf, Half-Elf.' })
             + input(f, 'needsText', 'Anything else', { hint: 'The app shows this but can’t check it.' }))}
@@ -344,6 +348,7 @@
           ${select(f, 'pick-cantrips', 'Cantrips the player chooses', COUNTS(4), { narrow: true })}
           ${Number(f['pick-cantrips']) ? tick(f, 'cantripsAttack', 'Only cantrips that need an attack roll') : ''}
           ${select(f, 'pick-spells', '1st-level spells the player chooses', COUNTS(4), { narrow: true })}
+          ${select(f, 'pick-invocations', 'Eldritch Invocations the player chooses', COUNTS(4), { narrow: true, hint: 'One with a prerequisite can be chosen only by a warlock who meets it.' })}
           ${Number(f['pick-cantrips']) || Number(f['pick-spells']) ? select(f, 'spellClass', 'They choose from the spell list of', [['', 'Any class'], ...Object.keys(WASD.classData).map((c) => [c, c])], { narrow: true }) : ''}
           ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
           ${tick(f, 'spellSlots', 'They can also be cast with spell slots')}`,

@@ -463,13 +463,15 @@
     const list = WASD.character.combat.resources.filter((x) => x.recharge !== 'none' && (kind === 'long' || x.recharge === 'short'));
     const back = list.filter((x) => x.used > 0).map((x) => x.name);
     // Sorcerous Restoration (Sorcerer 20): 4 sorcery points on a short rest.
-    const part = kind === 'short' ? WASD.character.combat.resources.filter((x) => x.shortRegain && x.used > 0 && x.recharge !== 'short') : [];
+    const part = kind === 'short' ? WASD.character.combat.resources.filter((x) => x.shortRegain && x.used > 0 && x.recharge !== 'short' && (!x.shortIfEmpty || x.left === 0)) : [];
     // A long rest brings everything back, so it also clears uses of spells you no longer have.
     // (Items whose charges don't come back by themselves keep their count, also while they aren't equipped.)
     const saved = raw.combat.resourcesUsed || {};
     const stay = raw.equipment.items.filter((i) => i.charges && i.charges.recharge === 'none').map((i) => `item-${i.id}`).filter((id) => saved[id]);
     const used = kind === 'long' ? Object.fromEntries(stay.map((id) => [id, saved[id]])) : saved;
     list.forEach((x) => { delete used[x.id]; });
+    // A long rest that sets a counter to a number, not to full (a pack's longRestTo: Power Surge resets to one).
+    if (kind === 'long') WASD.character.combat.resources.filter((x) => typeof x.longRestTo === 'number' && x.max > x.longRestTo).forEach((x) => { used[x.id] = x.max - x.longRestTo; });
     delete used.relentlessrage; // Relentless Rage: the DC is 10 again
     part.forEach((x) => { used[x.id] = Math.max(0, x.used - x.shortRegain); back.push(`${Math.min(x.used, x.shortRegain)} ${x.name.toLowerCase()}`); });
     raw.combat.resourcesUsed = used;

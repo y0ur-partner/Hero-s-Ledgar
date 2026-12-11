@@ -14,6 +14,7 @@
  *   prerequisite: { str: 13 }, prerequisiteAny: true      these scores (all of them, or one of them with prerequisiteAny)
  *   prerequisiteCasts: true, prerequisiteArmor: 'heavy'  can cast at least one spell; proficiency with that armor
  *   prerequisiteRace: ['Elf', 'Half-Elf']               (a pack feat) one of these races or subraces
+ *   prerequisiteSize: 'small'                             (a pack feat) or a Small race
  *   prerequisiteText                                      anything else, shown but not checked
  *   repeatable: true                                      can be taken more than once
  * What a feat can do besides its text (rules.js applies it; Grappler has none of these):
@@ -120,8 +121,8 @@ WASD.FEATS = {
     if (def.prerequisiteAny && keys.length > 1) {
       scores = [keys.every((k) => pre[k] === pre[keys[0]]) ? `${orList(keys.map(name))} ${pre[keys[0]]} or higher` : orList(keys.map((k) => `${name(k)} ${pre[k]}`)) + ' or higher'];
     }
-    const races = def.prerequisiteRace || [];
-    return [...scores, races.length ? orList(races) : '', def.prerequisiteCasts ? 'The ability to cast at least one spell' : '', def.prerequisiteArmor ? `Proficiency with ${def.prerequisiteArmor} armor` : '', def.prerequisiteText]
+    const races = [...(def.prerequisiteRace || []), ...(def.prerequisiteSize === 'small' ? ['a Small race'] : [])];
+    return [...scores, races.length ? orList(races) : '', def.prerequisiteCasts ? 'The ability to cast at least one spell' : '', def.prerequisiteClassCasting ? 'The Spellcasting or Pact Magic feature' : '', def.prerequisiteArmor ? `Proficiency with ${def.prerequisiteArmor} armor` : '', def.prerequisiteText]
       .filter(Boolean).join('; ');
   };
   /** Can this character (from rules.derive) cast at least one spell? A class that casts at its level, or any spell it has. */
@@ -139,9 +140,15 @@ WASD.FEATS = {
     }
     // A race or subrace it needs (Elf counts for a High Elf: the race is Elf).
     const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+    // Or a Small race (prerequisiteSize: 'small'): the SRD's Halfling and Gnome, or a pack race of that size.
     const races = def.prerequisiteRace || [];
-    if (races.length && ch.identity && !races.some((n) => same(n, ch.identity.race) || same(n, ch.identity.subrace))) return `needs ${orList(races)}`;
+    const small = def.prerequisiteSize === 'small';
+    const isSmall = () => { const r = ch.identity && WASD.raceDef(ch.identity.race); return !!(r && r.small); };
+    if ((races.length || small) && ch.identity && !races.some((n) => same(n, ch.identity.race) || same(n, ch.identity.subrace)) && !(small && isSmall())) {
+      return `needs ${orList([...races, ...(small ? ['a Small race'] : [])])}`;
+    }
     if (def.prerequisiteCasts && !canCast(ch)) return 'needs the ability to cast a spell';
+    if (def.prerequisiteClassCasting && !(ch.spellcasting && (ch.spellcasting.classes || []).length)) return 'needs the Spellcasting or Pact Magic feature';
     const armor = ch.equipment && ch.equipment.armorProfs; // null: a class the app doesn't know, so it can't tell
     if (def.prerequisiteArmor && armor && !armor.includes(def.prerequisiteArmor)) return `needs ${def.prerequisiteArmor} armor proficiency`;
     return '';

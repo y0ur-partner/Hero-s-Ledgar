@@ -675,9 +675,66 @@ async function smallGaps() {
   setPacks([]); await tick(100);
 }
 
+// Rulings: a counter a long rest sets to one; a cantrip for a class that doesn't cast; invocations from a feat; a Small race.
+const RULINGS = {
+  id: 'rulings', name: 'Rulings',
+  subclasses: [
+    { class: 'Wizard', name: 'School of Surges', features: { 2: [{ name: 'Test Surge', summary: 'Made up.' }] },
+      resources: [{ name: 'Test Surge', from: 2, ability: 'int', recharge: 'long', longRestTo: 1, shortRegain: 1, shortIfEmpty: true }] },
+    { class: 'Fighter', name: 'Test Archer', features: { 3: [{ name: 'Test Lore', summary: 'Made up.' }] }, pick: { cantrips: 1 }, cantripsFrom: ['Druidcraft', 'Prestidigitation'], cantripAbility: 'int' }],
+  feats: [{ name: 'Test Adept', summary: 'Made up.', prerequisiteClassCasting: true, pick: { invocations: 1 } },
+    { name: 'Test Squat', summary: 'Made up.', prerequisiteRace: ['Dwarf'], prerequisiteSize: 'small' }],
+};
+async function rulings() {
+  ok(/a count after a long rest needs uses that come back after a long rest/.test(sub({ resources: [{ name: 'X', from: 1, uses: 2, recharge: 'short', longRestTo: 1 }] }))
+    && /when none are left/.test(sub({ resources: [{ name: 'X', from: 1, uses: 2, recharge: 'long', shortIfEmpty: true }] }))
+    && /name the cantrips to choose from/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', features: { 3: [{ name: 'Y', summary: 'Y.' }] }, pick: { cantrips: 1 }, cantripAbility: 'int' }] }))
+    && /give the cantrips a spellcasting ability/.test(err({ subclasses: [{ class: 'Fighter', name: 'X', features: { 3: [{ name: 'Y', summary: 'Y.' }] }, pick: { cantrips: 1 }, cantripsFrom: ['Light'] }] }))
+    && /the size it needs/.test(err({ feats: [{ name: 'X', summary: 'X.', prerequisiteSize: 'huge' }] })) && !err({ ...RULINGS }), 'the new fields are checked');
+  setPacks([RULINGS]); await tick(100);
+  // The counter: Intelligence 16 gives 3; a long rest sets it to 1; Regain adds one; a short rest gives one only when none are left.
+  const wiz = mk('Wizard', 2, 'School of Surges'); wiz.abilityScores.int = 16;
+  WASD.addCharacter(wiz); await go('#/card/combat');
+  const id = 'pack-wizard-school-of-surges-test-surge';
+  const res = () => WASD.character.combat.resources.find((x) => x.id === id);
+  ok(res() && res().max === 3 && /A long rest sets it to 1; a short rest with none left gives 1/.test(res().note), 'max 3, said in words: ' + JSON.stringify(res()));
+  const real = WASD.confirm; WASD.confirm = async () => true;
+  try { await click('#long-rest'); } finally { WASD.confirm = real; }
+  ok(res().left === 1, 'a long rest: 1 left, not 3: ' + res().left);
+  await click(`#res-regain-${id}`); ok(res().left === 2, 'Regain: one more (a surge gained in play)');
+  await click('#short-rest'); ok(res().left === 2, 'a short rest with some left: nothing back');
+  await click(`#res-use-${id}`); await click(`#res-use-${id}`); await click('#short-rest');
+  ok(res().left === 1 && /1 test surge/.test(status()), 'a short rest with none left: one back: ' + status());
+  // A cantrip for a Fighter subclass, with Intelligence.
+  const fr = mk('Fighter', 3, 'Test Archer');
+  const gid = `${K.subGroupKey('Fighter', 'Test Archer')}-cantrips`;
+  fr.choices = { ...(fr.choices || {}), [gid]: ['Druidcraft'] };
+  const fd = WASD.rules.derive(fr);
+  const cantrip = fd.spellcasting && fd.spellcasting.spells.find((x) => x.name === 'Druidcraft');
+  ok(cantrip && cantrip.abilityKey === 'int', 'the Fighter has Druidcraft, with Intelligence: ' + JSON.stringify(cantrip));
+  // Invocations from a feat: a wizard gets those without a prerequisite only.
+  const add = (r, feat) => { WASD.addFeat(r, feat, 'Feat'); return WASD.rules.derive(r); };
+  const fighter = WASD.rules.derive(mk('Fighter', 4, 'Champion'));
+  ok(/Spellcasting or Pact Magic/.test(WASD.whyNotFeat(fighter, 'Test Adept')) && WASD.whyNotFeat(WASD.rules.derive(mk('Wizard', 4)), 'Test Adept') === '', 'Test Adept needs the Spellcasting or Pact Magic feature');
+  const w4 = mk('Wizard', 4);
+  let g = add(w4, 'Test Adept').choices.find((x) => x.id === 'feat-test-adept-invocations');
+  const why = (n) => (g.options.find((o) => o.name === n) || {}).why;
+  ok(g && g.allowed === 1 && why('Armor of Shadows') === '' && /only a warlock/.test(why('Agonizing Blast')) && /only a warlock/.test(why('Thirsting Blade')), 'a wizard: Armor of Shadows yes, Agonizing Blast and Thirsting Blade no');
+  w4.choices = { ...(w4.choices || {}), 'feat-test-adept-invocations': ['armor-of-shadows'] };
+  ok(WASD.rules.derive(w4).spellcasting.spells.some((x) => x.name === 'Mage Armor'), 'Armor of Shadows gives Mage Armor at will');
+  const lock = mk('Warlock', 4);
+  g = add(lock, 'Test Adept').choices.find((x) => x.id === 'feat-test-adept-invocations');
+  ok(g && !/only a warlock/.test(why('Agonizing Blast') || '') && /Needs/.test(why('Thirsting Blade')), 'a warlock: prerequisites are checked as usual: ' + why('Thirsting Blade'));
+  // Dwarf or a Small race.
+  const asRace = (race, subrace) => { const r = mk('Fighter', 4, 'Champion'); r.identity.race = race; r.identity.subrace = subrace; return WASD.rules.derive(r); };
+  ok(WASD.whyNotFeat(asRace('Dwarf', 'Hill Dwarf'), 'Test Squat') === '' && WASD.whyNotFeat(asRace('Halfling', 'Lightfoot Halfling'), 'Test Squat') === '' && WASD.whyNotFeat(asRace('Gnome', 'Rock Gnome'), 'Test Squat') === ''
+    && /needs Dwarf or a Small race/.test(WASD.whyNotFeat(asRace('Elf', 'High Elf'), 'Test Squat')) && WASD.featData('Test Squat').prerequisiteText === 'Dwarf or a Small race', 'Dwarf or a Small race: ' + WASD.featData('Test Squat').prerequisiteText);
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
-    && /don’t cast spells, so leave out the cantrips/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
+    && /don’t cast spells, so give the cantrips a spellcasting ability/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
   const kept = K.check(fileOf({ subclasses: [LORE, GREEN, TINKER, { ...SUB, skillsFrom: ['Arcana'], toolKind: 'gaming', cantripClass: 'Druid' }] })).pack;
   const noBlurb = ({ blurb, ...x }) => x;
   ok(kept && JSON.stringify(kept.subclasses.slice(0, 3).map(noBlurb)) === JSON.stringify([LORE, GREEN, TINKER]) && !('skillsFrom' in kept.subclasses[3]) && !('toolKind' in kept.subclasses[3]) && !('cantripClass' in kept.subclasses[3]),
@@ -846,7 +903,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

@@ -959,10 +959,11 @@
       return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item, addsTo: d.addsTo || '', savedUsed: usedMap[d.id] || 0,
         // A short rest gives back this many (a pack's shortRegain is a number, from the counter's own level).
         shortRegain: typeof d.shortRegain === 'number' ? d.shortRegain : d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
+        ...(d.shortIfEmpty ? { shortIfEmpty: true } : {}), ...(typeof d.longRestTo === 'number' ? { longRestTo: d.longRestTo } : {}),
         // Once spent, used again by spending a spell slot ({ slot: lowest level }) or a use of another counter ({ counter: name }).
         ...(d.again ? { again: d.again } : {}),
         die,
-        note: die ? `Your die: ${die}.` : d.note || '' };
+        note: [die ? `Your die: ${die}.` : d.note || '', typeof d.longRestTo === 'number' ? `A long rest sets it to ${d.longRestTo}${d.shortIfEmpty ? `; a short rest with none left gives ${d.shortRegain}` : ''}.` : ''].filter(Boolean).join(' ') };
     }).filter((x) => x.max > 0 || x.unlimited)
       // Channel Divinity from two classes (Cleric and Paladin) is one pool: the uses don't add up, the higher count is yours.
       .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i)))))
