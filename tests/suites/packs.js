@@ -741,6 +741,69 @@ async function rulings() {
   setPacks([]); await tick(100);
 }
 
+// Packs inside character files: only what the character uses goes in; import adds what is missing.
+const FILEPACK = {
+  id: 'filepack', name: 'File Pack',
+  subclasses: [{ ...SUB, alwaysPrepared: { 1: ['Test Bolt'] } }, { ...SUB, name: 'Domain of Unused' }],
+  spells: [SPELL, { ...SPELL, name: 'Unused Bolt' }],
+  feats: [{ name: 'File Feat', summary: 'Made up.', listPicks: [{ list: 'File Picks', count: 1 }] }, { name: 'Unused Feat', summary: 'Made up.' }],
+  lists: [{ name: 'File Picks', options: [{ name: 'Pick One' }, { name: 'Pick Two' }] }, { name: 'Unused Picks', options: [{ name: 'Nope' }] }],
+};
+async function packsInFiles() {
+  const said = []; const realAnnounce = WASD.announce; WASD.announce = (m) => { said.push(m); realAnnounce(m); };
+  const last = () => said[said.length - 1] || '';
+  try {
+  setPacks([FILEPACK, { id: 'other', name: 'Other', spells: [{ ...SPELL, name: 'Other Bolt' }] }]); await tick(100);
+  const f = { charName: 'Fia', className: 'Cleric', race: 'Human', subclassPick: 'Domain of Tests' };
+  Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+  const raw = WASD.newCharacter.build(f);
+  WASD.addFeat(raw, 'File Feat', 'Feat');
+  const used = K.packsFor([raw]);
+  const u = used[0] || {};
+  ok(used.length === 1 && u.id === 'filepack' && (u.subclasses || []).map((x) => x.name).join() === 'Domain of Tests' && (u.feats || []).map((x) => x.name).join() === 'File Feat'
+    && (u.lists || []).map((x) => x.name).join() === 'File Picks' && (u.spells || []).map((x) => x.name).join() === 'Test Bolt', 'only what Fia uses, and what that needs: ' + JSON.stringify(used.map((p) => Object.keys(p))));
+  ok(/File Pack: a subclass, a spell, a feat and an option list/.test(K.packsText(used)[0]), 'in words: ' + K.packsText(used)[0]);
+  ok(!K.packsFor([mk('Fighter', 1)]).length, 'a character without pack content: nothing');
+  // Export: the dialog asks; Include puts them in the file, Cancel exports nothing.
+  const id = WASD.addCharacter(raw); await go('#/characters');
+  let blob = null;
+  const realCreate = URL.createObjectURL; const realClick = HTMLAnchorElement.prototype.click;
+  URL.createObjectURL = (b) => { blob = b; return 'blob:test'; }; HTMLAnchorElement.prototype.click = () => {};
+  try {
+    await click(`#char-export-${id}`);
+    ok($('#wizard-dialog').open && /File Pack: a subclass/.test(body()) && $('#packChoice-with').checked && /book belongs to its publisher/.test(body()), 'Export asks, Include is checked: ' + body());
+    await click('#wizard-cancel');
+    ok(!blob && /Nothing exported/.test(last()), 'Cancel: nothing exported');
+    await click(`#char-export-${id}`); await next(); await tick(100);
+  } finally { URL.createObjectURL = realCreate; HTMLAnchorElement.prototype.click = realClick; }
+  const text = blob ? await blob.text() : '{}';
+  const file = JSON.parse(text);
+  ok(file.packs && file.packs.length === 1 && file.packs[0].subclasses.length === 1 && /with the content pack parts it uses \(File Pack\)/.test(said.join('|')), 'the file has the parts it uses: ' + said.join('|'));
+  // Import where the pack isn't: it is added, turned on, with those entries only.
+  setPacks([]); await tick(100);
+  let r = WASD.checkImport(text);
+  let m = K.mergeIn(r.packs);
+  const got = K.list().find((p) => p.id === 'filepack');
+  ok(!r.error && m.added.join() === 'File Pack' && got && got.on && got.subclasses.length === 1 && got.spells.length === 1, 'a pack it doesn’t have is added: ' + JSON.stringify(m));
+  // Where the pack is but lacks the feat: only the feat is added, the rest stays.
+  setPacks([{ ...FILEPACK, feats: [FILEPACK.feats[1]] }]); await tick(100);
+  m = K.mergeIn(WASD.checkImport(text).packs);
+  const mine = K.list()[0];
+  ok(m.extended.length === 1 && m.extended[0].count === 1 && mine.feats.map((x) => x.name).sort().join() === 'File Feat,Unused Feat' && mine.subclasses.length === 2 && !m.added.length, 'a pack it has gets only what is missing: ' + JSON.stringify(m));
+  ok(!K.mergeIn(WASD.checkImport(text).packs).extended.length, 'importing again adds nothing');
+  ok(/A content pack in this file/.test(WASD.checkImport(JSON.stringify({ ...file, packs: [{ id: 'x', name: 'Bad', subclasses: [{ name: 'No class' }] }] })).error || ''), 'a damaged pack in the file is refused');
+  // The whole import through the file field.
+  setPacks([]); await tick(100); await go('#/characters');
+  const input = $('#characters-import');
+  const dt = new DataTransfer(); dt.items.add(new File([text], 'fia.json', { type: 'application/json' }));
+  input.files = dt.files; input.dispatchEvent(new Event('input', { bubbles: true }));
+  for (let i = 0; i < 30 && !said.some((x) => /Imported|file/.test(x) && !/Exported/.test(x)); i++) await tick(100);
+  const msg = said.find((x) => /Imported Fia/.test(x)) || '';
+  ok(/Content packs added: File Pack/.test(msg) && WASD.character.features.some((x) => x.name === 'Checked'), 'importing the file adds the pack, and Fia has her subclass: ' + said.join('|'));
+  } finally { WASD.announce = realAnnounce; }
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so give the cantrips a spellcasting ability/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -912,7 +975,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

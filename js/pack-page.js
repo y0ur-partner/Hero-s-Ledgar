@@ -294,7 +294,7 @@
         ${K.unreadableCount() ? `<p class="callout">${WASD.icon('warning')} ${many(K.unreadableCount(), 'saved pack')} can’t be opened by this version of the app. Nothing was deleted.</p>` : ''}
         <h2>Good to know</h2>
         <ul class="plain-list plain-list--spaced">
-          <li>Character files don’t include packs. To move to another device, export both. Items are the exception: a character has its own copy.</li>
+          <li>When you export a character that uses pack content, you can put the parts it uses in the file. Importing it adds those parts here: a pack you don’t have is added, and a pack you have only gets what it is missing. To move all your packs, export them here.</li>
           <li>The app adds the bonuses, proficiencies, uses and spells you fill in. Everything else stays as text for you to read at the table.</li>
           <li>Text from a published book belongs to its publisher. Keep it for yourself and share only what you may share.</li>
           <li>Classes and subclasses that cast spells (or give a Fighter or Rogue spells) can be added as text, but the app doesn’t track their spell slots yet.</li>

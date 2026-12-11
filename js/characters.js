@@ -35,28 +35,62 @@
     return a.download;
   }
 
-  /** Export one character (the active one if no id) with its level history. */
-  function exportOne(id) {
+  /**
+   * Content packs in a character file: when the characters use pack content, ask whether to include the parts they
+   * use (WASD.packs.packsFor), then save. done(packs): [] to leave them out. Cancel exports nothing.
+   */
+  function askPacks(who, used, opener, done) {
+    if (!used.length) { done([]); return; }
+    WASD.wizard.open({
+      title: `Export ${who}`,
+      finishLabel: 'Export',
+      opener,
+      initial: { packChoice: 'with' },
+      steps: [{
+        title: 'Content packs',
+        render: ({ fields: f }) => `
+          <p>${esc(who)} ${who === 'all characters' ? 'use' : 'uses'} content from your packs:</p>
+          <ul class="plain-list">${WASD.packs.packsText(used).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          <fieldset class="choices"><legend>Put these in the file?</legend>
+            <div class="choice"><input type="radio" name="packChoice" id="packChoice-with" value="with"${f.packChoice === 'with' ? ' checked' : ''}>
+              <label for="packChoice-with">Include them, so the file works on another device or for another player</label></div>
+            <div class="choice"><input type="radio" name="packChoice" id="packChoice-without" value="without"${f.packChoice === 'without' ? ' checked' : ''}>
+              <label for="packChoice-without">Leave them out (the packs are needed where the file is opened)</label></div>
+          </fieldset>
+          <p class="hint">Only what ${who === 'all characters' ? 'they use' : 'this character uses'} goes in, not your whole packs. Text from a published book belongs to its publisher: share it only where you may.</p>`,
+      }],
+      onFinish: ({ fields: f }) => done(f.packChoice === 'without' ? [] : used),
+      onCancel: () => WASD.announce('Nothing exported.'),
+    });
+  }
+  const packWords = (packs) => (packs.length ? `, with the content pack parts it uses (${packs.map((p) => p.name).join(', ')})` : '');
+
+  /** Export one character (the active one if no id) with its level history, and if the player wants, its pack parts. */
+  function exportOne(id, opener) {
     const d = WASD.getCharacterData(id);
     if (!d) return;
-    const name = download({ app: "Hero's Ledger", format: 2, exported: today(), character: d.raw, history: d.history }, fileName(d.raw.identity.name));
-    WASD.announce(`Exported ${d.raw.identity.name} as ${name}${d.history.length ? `, with ${d.history.length} saved earlier ${d.history.length === 1 ? 'level' : 'levels'}` : ''}. Check your downloads.`);
+    askPacks(d.raw.identity.name, WASD.packs.packsFor([d.raw]), opener, (packs) => {
+      const name = download({ app: "Hero's Ledger", format: 2, exported: today(), character: d.raw, history: d.history, ...(packs.length ? { packs } : {}) }, fileName(d.raw.identity.name));
+      WASD.announce(`Exported ${d.raw.identity.name} as ${name}${d.history.length ? `, with ${d.history.length} saved earlier ${d.history.length === 1 ? 'level' : 'levels'}` : ''}${packWords(packs)}. Check your downloads.`);
+    });
   }
 
-  function exportAll() {
+  function exportAll(opener) {
     const list = WASD.listCharacters();
     if (!list.length) { WASD.announce('No characters to export.'); return; }
     const characters = list.map((c) => {
       const d = WASD.getCharacterData(c.id);
       return { character: d.raw, history: d.history };
     });
-    const name = download({ app: "Hero's Ledger", format: 2, exported: today(), characters }, `heroes-ledger-backup-${today()}.json`);
-    WASD.announce(`Exported all ${list.length} ${list.length === 1 ? 'character' : 'characters'} as ${name}. Check your downloads.`);
+    askPacks('all characters', WASD.packs.packsFor(characters.map((c) => c.character)), opener, (packs) => {
+      const name = download({ app: "Hero's Ledger", format: 2, exported: today(), characters, ...(packs.length ? { packs } : {}) }, `heroes-ledger-backup-${today()}.json`);
+      WASD.announce(`Exported all ${list.length} ${list.length === 1 ? 'character' : 'characters'} as ${name}${packWords(packs)}. Check your downloads.`);
+    });
   }
 
-  WASD.actions['export-character'] = () => exportOne();
-  WASD.actions['char-export'] = (el) => exportOne(el.dataset.id);
-  WASD.actions['export-all'] = () => exportAll();
+  WASD.actions['export-character'] = (el) => exportOne(undefined, el);
+  WASD.actions['char-export'] = (el) => exportOne(el.dataset.id, el);
+  WASD.actions['export-all'] = (el) => exportAll(el);
 
   // ---------- Import ----------
 
@@ -73,19 +107,24 @@
     const file = el.files && el.files[0];
     const fieldId = el.id;
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { showImportError(fieldId, 'That file is too big to be a character file (over 2 MB).'); return; }
+    if (file.size > 5 * 1024 * 1024) { showImportError(fieldId, 'That file is too big to be a character file (over 5 MB).'); return; }
     const reader = new FileReader();
     reader.onerror = () => showImportError(fieldId, 'That file could not be read.');
     reader.onload = () => {
       const result = WASD.checkImport(String(reader.result));
       if (result.error) { showImportError(fieldId, result.error); return; }
       importError = '';
+      // Content packs in the file first, so the characters are read with them.
+      const merged = WASD.packs.mergeIn(result.packs || []);
+      if (!merged) { showImportError(fieldId, 'The content packs in this file could not be saved in this browser (storage is full). Nothing was imported.'); return; }
       const names = WASD.importCharacters(result.entries);
       WASD.router.go('#/');
       const ch = WASD.character;
-      WASD.announce(names.length === 1
+      const packNote = [merged.added.length ? `Content packs added: ${WASD.listNames(merged.added)}.` : '',
+        ...merged.extended.map((x) => `${x.count} ${x.count === 1 ? 'entry' : 'entries'} added to your pack ${x.name}.`)].filter(Boolean).join(' ');
+      WASD.announce(`${names.length === 1
         ? `Imported ${names[0]}, a level ${ch.identity.level} ${ch.identity.raceLabel} ${ch.identity.classLabel}. HP ${ch.combat.hp.current} of ${ch.combat.hp.max}.`
-        : `Imported ${names.length} characters: ${names.join(', ')}. Now showing ${names[0]}.`);
+        : `Imported ${names.length} characters: ${names.join(', ')}. Now showing ${names[0]}.`}${packNote ? ` ${packNote}` : ''}`);
     };
     reader.readAsText(file);
   };
@@ -178,7 +217,7 @@
           <a href="#/content" class="btn" id="characters-content">Content packs</a>
         </div>
         <h2>Back up</h2>
-        <p>Save every character, with their earlier levels, in one file. Content packs are exported on their own page.</p>
+        <p>Save every character, with their earlier levels, in one file. If they use content from your packs, you choose whether those parts go in too.</p>
         <div class="button-row">
           <button type="button" class="btn" id="export-all" data-action="export-all"${list.length ? '' : ' aria-disabled="true"'}>Export all characters</button>
         </div>`;

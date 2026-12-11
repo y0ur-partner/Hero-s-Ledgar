@@ -1620,6 +1620,102 @@
     return true;
   }
 
+  // ---------- Packs inside character files ----------
+
+  /**
+   * The pack entries some characters use, and what those need, as small packs: [{ id, name, classes, subclasses, ... }]
+   * (the pack format, each with only those entries). Used: the class, subclass, optional class features turned on,
+   * race, subrace, feats, background; then the option lists picked from or named, and the spells named or on a pack
+   * class's list. An entry comes from the first pack that is on and has it, or else any pack. Items are copied to a
+   * character already, so they are left out.
+   */
+  function packsFor(raws) {
+    const picked = new Map(); // pack id -> { kind -> Set of entries }
+    const pack = (p) => { if (!picked.has(p.id)) picked.set(p.id, { p, kinds: {} }); return picked.get(p.id); };
+    const ordered = () => [...packs.filter((p) => p.on), ...packs.filter((p) => !p.on)];
+    const take = (kind, test) => {
+      const p = ordered().find((x) => (x[kind] || []).some(test));
+      if (!p) return null;
+      const s = p[kind].find(test);
+      const k = pack(p).kinds;
+      (k[kind] = k[kind] || new Set()).add(s);
+      return s;
+    };
+    const has = (kind, s) => [...picked.values()].some((x) => x.kinds[kind] && x.kinds[kind].has(s));
+    const chosen = new Set();
+    raws.forEach((raw) => {
+      const id = raw.identity || {};
+      Object.values(raw.choices || {}).forEach((v) => [].concat(v).forEach((x) => { if (typeof x === 'string') chosen.add(x); }));
+      (WASD.classesOf ? WASD.classesOf(raw) : []).forEach((c) => {
+        take('classes', (x) => same(x.name, c.name));
+        if (c.subclass) take('subclasses', (x) => same(x.class, c.name) && same(x.name, c.subclass));
+        const on = (raw.choices || {})[`optional-${slug(c.name)}`];
+        if (Array.isArray(on)) on.forEach((o) => take('classOptions', (x) => same(x.class, c.name) && slug(x.name) === o));
+      });
+      if (id.race) take('races', (x) => same(x.name, id.race));
+      if (id.subrace) take('subraces', (x) => same(x.name, id.subrace) && (!id.race || same(x.race, id.race)));
+      (raw.feats || []).forEach((f) => take('feats', (x) => same(x.name, f.name)));
+      if (id.background) take('backgrounds', (x) => same(x.name, id.background));
+      chosen.add(JSON.stringify(raw.spellcasting || {}));
+    });
+    // What they need: option lists (named in listPicks, added to, or picked from) and spells (named, or on a pack class's list).
+    const classNames = [...picked.values()].flatMap((x) => [...(x.kinds.classes || [])].map((c) => c.name));
+    for (let round = 0; round < 3; round++) {
+      const text = [...picked.values()].map((x) => JSON.stringify(Object.values(x.kinds).map((set) => [...set]))).join('') + [...chosen].join('|');
+      const quoted = (n) => text.includes(JSON.stringify(n));
+      packs.forEach((p) => (p.lists || []).forEach((l) => {
+        if (has('lists', l)) return;
+        const byName = quoted(l.name) || (l.addsTo && [...picked.values()].some((x) => [...(x.kinds.lists || [])].some((y) => same(y.name, l.addsTo))));
+        const byPick = (l.options || []).some((o) => chosen.has(slug(o.name)) || chosen.has(o.name));
+        if (byName || byPick) take('lists', (x) => x === l);
+      }));
+      packs.forEach((p) => (p.spells || []).forEach((sp) => {
+        if (has('spells', sp)) return;
+        if (quoted(sp.name) || (sp.classes || []).some((c) => classNames.includes(c))) take('spells', (x) => x === sp);
+      }));
+    }
+    return [...picked.values()].map(({ p, kinds }) => ({ id: p.id, name: p.name, ...Object.fromEntries(KIND_NAMES.map((k) => [k, [...(kinds[k] || [])].map((x) => clone(x))])) }))
+      .map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => !Array.isArray(v) || v.length)));
+  }
+  /** What a list of small packs holds, in words: "Blood Hunter (2020): a class, a subclass and 2 option lists". */
+  const packsText = (list) => list.map((p) => `${p.name}: ${WASD.listNames(KIND_NAMES.filter((k) => (p[k] || []).length).map((k) => (p[k].length === 1 ? `a${/^[aeiou]/.test(KINDS[k].one) ? 'n' : ''} ${KINDS[k].one}` : `${p[k].length} ${KINDS[k].many}`)))}`);
+  /** Check the packs in a character file (untrusted): { packs } or { error }. */
+  function checkPacks(list) {
+    if (list === undefined || list === null) return { packs: [] };
+    if (!Array.isArray(list) || list.length > MAX.packs) return { error: 'The content packs in this file can’t be read.' };
+    const out = [];
+    for (const p of list) {
+      const r = attempt(() => (isObject(p) ? cleanPack(p) : fail('A content pack in this file can’t be read.')));
+      if (r.error) return { error: `A content pack in this file: ${r.error}` };
+      out.push(r.value);
+    }
+    return { packs: out };
+  }
+  /**
+   * Add a character file's packs: a pack this browser has (the same id) keeps what it has and gets only the entries
+   * it doesn't have; one it doesn't have is added, turned on. -> { added: [names], extended: [{ name, count }] } or null
+   * if the browser couldn't save.
+   */
+  function mergeIn(list) {
+    const added = [];
+    const extended = [];
+    if (!list.length) return { added, extended };
+    const ok = change((all) => {
+      list.forEach((q) => {
+        const mine = all.find((x) => x.id === q.id);
+        if (!mine) { all.push({ ...clone(q), on: true }); added.push(q.name); return; }
+        let count = 0;
+        KIND_NAMES.forEach((k) => (q[k] || []).forEach((s) => {
+          if ((mine[k] || []).some((x) => sameEntry(x, s))) return;
+          mine[k] = [...(mine[k] || []), clone(s)];
+          count++;
+        }));
+        if (count) extended.push({ name: mine.name, count });
+      });
+    });
+    return ok ? { added, extended } : null;
+  }
+
   /** The spell names in a subclass, feat, race or subrace that no spell in use has. */
   function missingSpells(s) {
     const have = new Set(WASD.spells.map((x) => slug(x.name)));
@@ -1678,6 +1774,7 @@
     /** The same for a subclass whose class isn't (or has no subclasses). */
     classMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
+    packsFor, packsText, checkPacks, mergeIn, // packs inside character files (js/characters.js, js/character-store.js)
     ruleFrom, // (rule) -> the names of the packs that are on with that optional rule
     PACK_RULES,
     /** The optional class features in use for a class (each with id, the slug of its name), and their picks' group ids. */

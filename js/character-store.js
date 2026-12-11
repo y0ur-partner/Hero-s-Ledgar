@@ -356,7 +356,10 @@
       }
       entries.push({ raw, history: history.map((h) => ({ level: h.level, savedAt: String(h.savedAt || ''), raw: h.raw })) });
     }
-    return { entries };
+    // The content pack parts the characters use, if the file has them (checked like a pack file).
+    const checked = WASD.packs ? WASD.packs.checkPacks(data.packs) : { packs: [] };
+    if (checked.error) return { error: checked.error };
+    return { entries, packs: checked.packs };
   };
 
   /** Add every checked entry from an import; the first one becomes active. Returns the names. */

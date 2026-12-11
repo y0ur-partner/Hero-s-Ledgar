@@ -226,8 +226,20 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
 - Spells a feat gives by name (`spells`) all use its one `spellAbility`.
 - A character file doesn't include its packs.
 
-### Next: packs inside character files
+### Packs inside character files (built 2026-12-11)
 
-A character file could carry the pack entries it uses (its class, subclass, race, feats, spells), so a shared character
-works on another device without importing the pack first. Test content is typed in from the player's own book and never
-goes into this repository.
+The user decided: a file carries only what the character uses, the player is asked at each export, and an import adds
+only what is missing.
+
+- **What goes in** (`WASD.packs.packsFor(raws)`): the class, subclass, optional class features turned on, race, subrace,
+  feats and background that come from packs; then, in a few rounds, the option lists named by those entries, added to by
+  them or picked from in the character's choices, and the spells named anywhere in them or in the character's
+  spellcasting, plus the spells on a pack class's own list. Items are left out (a character has its own copy). Pack-level
+  `rules` are left out. Each entry comes from the first pack that is on and has it, or any pack. The result is small packs
+  in the pack format (`packs` in the file, next to `character` or `characters`).
+- **Export** (`js/characters.js`): when there is pack content, a dialog lists it in words (`packsText`) and asks Include
+  (checked) or Leave out, with a note about book text; Cancel exports nothing. Export all asks once for all characters.
+- **Import** (`WASD.checkImport`, then `WASD.packs.mergeIn` before the characters are added): the packs are checked like a
+  pack file (`checkPacks`); a damaged one refuses the whole file. A pack this browser has (same id) keeps what it has and
+  gets only the entries it lacks (same name, and class or race); one it doesn't have is added, turned on. The message says
+  what was added. The file can be up to 5 MB.

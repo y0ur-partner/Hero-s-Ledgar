@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Content packs inside character files',
+    items: [
+      'When you export a character who uses content from your packs, the app asks whether to put those parts in the file. Only what the character uses goes in: their class, subclass, race, feats, background, optional features, the option lists and the spells they need, not your whole packs.',
+      'Importing such a file adds those parts on the Content packs page: a pack you don’t have is added, and a pack you have only gets what it is missing. So a shared character works on another device or for another player.',
+      'Export all characters asks the same question once.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'A tidier Content packs page',
     items: [
       'Import a pack is now near the top of the Content packs page, under the Add buttons.',
