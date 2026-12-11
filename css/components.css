@@ -301,6 +301,19 @@
 /* ---- Content packs page and its dialogs ---- */
 .pack { margin: 0 0 var(--space-4); padding: var(--space-3); border: 0.0625rem solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
 .pack h3 { margin-top: 0; overflow-wrap: anywhere; }
+/* A pack's name is a button that shows or folds its contents; the chevron points down when folded, up when shown. */
+.pack__heading { margin-bottom: var(--space-1); }
+.pack__toggle {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.pack__toggle::before {
+  content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin: 0 0.4rem;
+  border-right: 0.15rem solid currentColor; border-bottom: 0.15rem solid currentColor; transform: rotate(45deg) translate(-0.15rem, -0.15rem);
+}
+.pack__toggle[aria-expanded="true"]::before { transform: rotate(-135deg) translate(-0.15rem, -0.15rem); }
+.pack__toggle:hover span { text-decoration: underline; }
+.pack__toggle:focus-visible { outline: 0.1875rem solid var(--color-focus, currentColor); outline-offset: 0.125rem; border-radius: var(--radius); }
 .pack h4 { margin: var(--space-3) 0 var(--space-1); }
 .pack-entry { flex-wrap: wrap; }
 .pack-entry > span:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }

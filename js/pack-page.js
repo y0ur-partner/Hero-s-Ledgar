@@ -221,19 +221,45 @@
         </span>
       </li>`;
   }
-  function packSection(p) {
+  // Which packs are open (shown in full). Not set yet: open when there is only one pack. Kept while the app is open.
+  const shown = new Map();
+  const isOpen = (p, count) => (shown.has(p.id) ? shown.get(p.id) : count < 2);
+  // Show or hide a pack's contents in place, so focus stays on the button (it says whether it is open: aria-expanded).
+  WASD.actions['pack-open'] = (el) => {
+    const open = el.getAttribute('aria-expanded') !== 'true';
+    shown.set(el.dataset.pack, open);
+    el.setAttribute('aria-expanded', String(open));
+    const body = document.getElementById(el.getAttribute('aria-controls'));
+    if (body) body.hidden = !open;
+  };
+  WASD.actions['packs-all'] = (el) => {
+    const open = el.dataset.open === 'true';
+    K.list().forEach((p) => shown.set(p.id, open));
+    document.querySelectorAll('[data-action="pack-open"]').forEach((b) => {
+      b.setAttribute('aria-expanded', String(open));
+      const body = document.getElementById(b.getAttribute('aria-controls'));
+      if (body) body.hidden = !open;
+    });
+    WASD.announce(open ? 'All packs shown in full.' : 'All packs folded.');
+  };
+
+  function packSection(p, i, all) {
     const id = esc(p.id);
+    const open = isOpen(p, all.length);
     const btn = (action, label, more) => `<button type="button" class="btn btn--small" id="${action}-${id}" data-action="${action}" data-pack="${id}" aria-label="${esc(`${label}: ${p.name}`)}"${more || ''}>${label}</button>`;
     const dialog = ' aria-haspopup="dialog"';
     const list = (kind) => (p[kind].length ? `<h4>${cap(K.KINDS[kind].many)}</h4><ul class="item-list">${p[kind].map((s) => entryRow(p, kind, s)).join('')}</ul>` : '');
     return `
       <section class="pack" aria-labelledby="pack-${id}">
-        <h3 id="pack-${id}">${esc(p.name)}</h3>
+        <h3 id="pack-${id}" class="pack__heading"><button type="button" class="pack__toggle" id="pack-open-${id}" data-action="pack-open" data-pack="${id}" aria-expanded="${open}" aria-controls="pack-body-${id}">
+          <span>${esc(p.name)}</span></button></h3>
         <p><span class="tag${p.on ? ' tag--on' : ''}">${p.on ? 'On' : 'Off'}</span> <span class="muted">${esc(countText(p))}</span></p>
+        <div class="pack__body" id="pack-body-${id}"${open ? '' : ' hidden'}>
         ${K.KIND_NAMES.map(list).join('')}
         <h4>Optional rules</h4>
         <ul class="plain-list">${Object.keys(K.PACK_RULES).map((r) => `<li><button type="button" class="btn btn--small btn--toggle" id="pack-rule-${r}-${id}" data-action="pack-rule" data-rule="${r}" data-pack="${id}"
           aria-pressed="${!!(p.rules && p.rules[r])}">${esc(K.PACK_RULES[r].split(':')[0])}</button> <span class="hint">${esc(K.PACK_RULES[r].split(': ').slice(1).join(': '))}${p.on ? '' : ' (when the pack is on)'}</span></li>`).join('')}</ul>
+        </div>
         <div class="button-row">
           ${btn('pack-toggle', p.on ? 'Turn off' : 'Turn on')}
           ${btn('pack-rename', 'Rename', dialog)}
@@ -253,9 +279,6 @@
         <div class="button-row">
           ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${idOf(k)}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${/^[aeiou]/.test(K.KINDS[k].one) ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
         </div>
-        <h2>Your packs</h2>
-        ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. The first thing you add makes one.</p>'}
-        ${K.unreadableCount() ? `<p class="callout">${WASD.icon('warning')} ${many(K.unreadableCount(), 'saved pack')} can’t be opened by this version of the app. Nothing was deleted.</p>` : ''}
         <h2>Import a pack</h2>
         <div class="field">
           <label for="pack-import">Content pack file (.json)</label>
@@ -264,6 +287,11 @@
           <p class="hint" id="pack-import-hint">A file saved with Export on this page. It is read in your browser; nothing is uploaded.</p>
         </div>
         ${importError ? `<p class="field-error" id="pack-import-error">${WASD.icon('warning')} ${esc(importError)}</p>` : ''}
+        <h2>Your packs</h2>
+        ${packs.length > 1 ? `<div class="button-row"><button type="button" class="btn btn--small" id="packs-open-all" data-action="packs-all" data-open="true">Show all in full</button>
+          <button type="button" class="btn btn--small" id="packs-fold-all" data-action="packs-all" data-open="false">Fold all</button></div>` : ''}
+        ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. The first thing you add makes one.</p>'}
+        ${K.unreadableCount() ? `<p class="callout">${WASD.icon('warning')} ${many(K.unreadableCount(), 'saved pack')} can’t be opened by this version of the app. Nothing was deleted.</p>` : ''}
         <h2>Good to know</h2>
         <ul class="plain-list plain-list--spaced">
           <li>Character files don’t include packs. To move to another device, export both. Items are the exception: a character has its own copy.</li>

@@ -5,6 +5,14 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'A tidier Content packs page',
+    items: [
+      'Import a pack is now near the top of the Content packs page, under the Add buttons.',
+      'With two or more packs, each one is folded: you see its name, whether it is on, what it holds and its buttons. Press its name to show everything in it, or use Show all in full and Fold all.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Four more rules for content packs',
     items: [
       'A pack counter can be reset to a number by a long rest instead of filling up, and a short rest can give one back only when none are left. Use Regain when you gain one in play.',

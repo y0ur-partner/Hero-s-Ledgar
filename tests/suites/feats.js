@@ -569,7 +569,7 @@ async function powerRows() {
 
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
-  await go('#/content');
+  await go('#/content'); await click('#packs-open-all');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 3 && (page().match(/Not used: this name is already in the free rules/g) || []).length === 1 && /Spell not found: Nowhere Spell/.test(page()), 'the first pack wins a name, and a missing spell is named');
   ok(Object.keys(WASD.FEATS).sort().join() === 'Grappler,Lost,Tested' && !WASD.FEATS.Grappler.pack && K.items().length === 1, 'what is in use');
   const everything = K.check(fileOf({

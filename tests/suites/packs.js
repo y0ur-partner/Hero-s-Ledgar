@@ -254,6 +254,15 @@ async function namesAndFiles() {
     { id: 'b', name: 'B', subclasses: [SUB, { ...SUB, name: 'Life domain' }, { ...SUB, name: 'Domain of Gaps', alwaysPrepared: { 1: ['Nowhere Spell', 'Bless'] } }], spells: [{ ...SPELL, name: 'TEST bolt' }] },
   ]);
   await go('#/content');
+  // Two packs: each starts folded (its name, On or Off and its buttons stay); the name button shows it in full.
+  ok($('#pack-open-a').getAttribute('aria-expanded') === 'false' && $('#pack-body-a').hidden && !/Domain of Tests/.test(page()) && $('#pack-toggle-a') && $('#pack-import'), 'two packs start folded, with the import box on top');
+  ok(document.querySelector('#pack-import').compareDocumentPosition($('#pack-open-a')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the import box comes before the packs');
+  $('#pack-open-a').focus(); await click('#pack-open-a');
+  ok($('#pack-open-a').getAttribute('aria-expanded') === 'true' && !$('#pack-body-a').hidden && /Domain of Tests/.test(page()) && focusId() === 'pack-open-a', 'its name button shows it, focus stays');
+  await go('#/'); await go('#/content');
+  ok($('#pack-open-a').getAttribute('aria-expanded') === 'true' && $('#pack-body-b').hidden, 'remembered on the way back');
+  await click('#packs-open-all');
+  ok(!$('#pack-body-b').hidden && /All packs shown in full/.test(status()), 'Show all in full');
   ok(WASD.subclassesFor('Cleric').map((s) => s.name).join() === 'Life Domain,Domain of Tests,Domain of Gaps' && WASD.spells.length === 320, 'the SRD, then the first pack, wins a name');
   ok((page().match(/Not used: this name is already in the pack A/g) || []).length === 2 && /Not used: this name is already in the free rules/.test(page()) && /Spell not found: Nowhere Spell/.test(page()), 'the page says what isn’t used or found');
   ok(WASD.subclassOf('Cleric', 'Domain of Gaps').alwaysPrepared[1].join() === 'Bless', 'an unknown spell is left out of the rules');
