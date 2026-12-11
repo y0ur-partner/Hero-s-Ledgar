@@ -119,6 +119,33 @@ async function levelUp() {
     await click('#wizard-next');
     ok(heading() === 'Step 7 of 8: Spells' && /4 of 4 chosen/.test(body()) && /Up to 1st level/.test(body()), 'Spells step: 4 known, up to 1st level');
     ok(!document.querySelector('#pickSpells-fireball'), 'no spells above your highest slot are offered');
+    // Filters: dropdowns narrow the list in place, the count says how many are shown, empty level headings hide, Clear resets.
+    const shownNames = () => [...document.querySelectorAll('[data-spell-row="pickSpells"]')].filter((li) => !li.hidden).map((li) => li.dataset.spellFull);
+    const all = shownNames().length;
+    const setF = async (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); await tick(); };
+    ok($('#pickSpellsSchool') && $('#pickSpellsDoes') && $('#pickSpellsShow') && $('label[for="pickSpellsSchool"]') && new RegExp(`Showing all ${all} spells`).test(body()), 'filters with labels, and a count: ' + all);
+    await setF('#pickSpellsDoes', 'heal');
+    ok(shownNames().length > 0 && shownNames().every((n) => { const r = WASD.rules.spellData(n).roll || {}; return r.heal || r.tempHp; }) && shownNames().includes('Healing Word')
+      && new RegExp(`Showing ${shownNames().length} of ${all} spells`).test($('#pickSpells-shown').textContent), 'What it does: heals: ' + shownNames().join());
+    await setF('#pickSpellsShow', 'chosen');
+    ok(shownNames().every((n) => $(`[data-spell="${n}"]`).checked), 'Only chosen, with the other filter too');
+    // Not chosen: checking one keeps it in view with focus on it (it would hide otherwise).
+    await setF('#pickSpellsShow', 'open'); await setF('#pickSpellsDoes', '');
+    const first = shownNames()[0]; const cb = $(`[data-spell="${first}"]`);
+    if ($('#pickSpells-count') && /4 of 4/.test($('#pickSpells-count').textContent)) { const off = [...document.querySelectorAll('[data-pick="pickSpells"]:checked')][0]; off.focus(); off.click(); await tick(); }
+    $(`[data-spell="${first}"]`).focus(); $(`[data-spell="${first}"]`).click(); await tick();
+    ok($(`[data-spell="${first}"]`) && $(`[data-spell="${first}"]`).checked && !$(`[data-spell="${first}"]`).closest('li').hidden && document.activeElement === $(`[data-spell="${first}"]`), 'Not chosen: the one just checked stays, with focus: ' + first);
+    $('#pickSpellsDoes').focus(); await click('#pickSpells-clear');
+    ok(shownNames().length === all && !$('#pickSpellsDoes').value && !$('#pickSpellsShow').value && document.activeElement.id === 'pickSpellsFilter', 'Clear filters: every spell again, focus on the name box');
+    const school = $('#pickSpellsSchool').options[1].value;
+    await setF('#pickSpellsSchool', school);
+    ok(shownNames().length && shownNames().every((n) => WASD.rules.spellData(n).school === school), `School: ${school} only`);
+    await click('#pickSpells-clear');
+    // Wide screens: spells in two columns in the dialog (the test window is 1280 wide, 80rem); never sideways scrolling.
+    const ul = document.querySelector('#wizard-body .spell-list');
+    const cols = getComputedStyle(ul).gridTemplateColumns.split(' ').length;
+    const dlgS = $('#wizard-dialog');
+    ok((window.innerWidth >= 1280 ? cols === 2 : cols === 1) && dlgS.scrollWidth <= dlgS.clientWidth + 1, `spell rows: ${cols} columns at ${window.innerWidth}px, no sideways scrolling`);
     await click('#wizard-next');
     ok(heading() === 'Step 8 of 8: Review' && /Minor Illusion/.test(body()) && /Healing Word/.test(body()), 'review lists the picked spells');
     await click('#wizard-next'); await tick(150);

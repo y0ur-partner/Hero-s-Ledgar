@@ -212,6 +212,10 @@
   .class-choice { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: var(--space-2); align-items: start; }
   .class-choice > :not(.choice) { grid-column: 1 / -1; }
   .class-choice > .choice { margin-bottom: 0; }
+  .choice-locked__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: var(--space-2); align-items: start; }
+  .choice-locked__list > .choice { margin-bottom: 0; }
+  /* The spell picker in the dialog too (not the Spellcasting card): a spell's About text opens in its own column. */
+  .modal--wide .spell-picker .spell-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); align-items: start; }
 }
 @media (min-width: 100rem) {
   .modal--wide { width: min(72rem, calc(100% - 4rem)); }
@@ -241,10 +245,13 @@
 .choice--locked { border-style: dashed; background: transparent; }
 .choice--locked label { cursor: not-allowed; color: var(--color-muted); }
 .choice--locked strong { font-weight: 600; }
-.choice-locked-head { margin: var(--space-4) 0 var(--space-1); font-size: 1rem; }
+.choice-locked { margin-top: var(--space-3); }
+.choice-locked-head { margin: 0 0 var(--space-1); font-weight: 700; cursor: pointer; width: fit-content; min-height: 2.75rem; display: flex; align-items: center; }
+.choice-locked-head:focus-visible { outline: 0.1875rem solid var(--color-focus); outline-offset: 0.125rem; border-radius: var(--radius); }
+.choice-locked__list > .choice:last-child { margin-bottom: 0; }
 /* A long description: its start in the label, the whole text behind Read all (below the label, lined up with it). */
 .choice--long { flex-wrap: wrap; }
-.choice__more { flex: 1 0 100%; margin: 0 0 0 calc(1.25rem + var(--space-2)); }
+.choice__more { flex: 1 0 calc(100% - 1.25rem - var(--space-2)); min-width: 0; margin: 0 0 0 calc(1.25rem + var(--space-2)); }
 .choice__more summary { cursor: pointer; width: fit-content; min-height: 2rem; display: flex; align-items: center; font-weight: 700; font-size: 0.9375rem; }
 .choice__more summary:focus-visible { outline: 0.1875rem solid var(--color-focus); outline-offset: 0.125rem; border-radius: var(--radius); }
 .choice__more p { margin: var(--space-1) 0 0; }
@@ -370,6 +377,10 @@
 .check-result { margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); border-left: 0.25rem solid var(--color-accent); background: var(--color-bg); }
 
 /* ---- Spells: picker (dialogs) and the Spellcasting card list ---- */
+/* Filters above the list: dropdowns side by side as room allows, Clear filters at the end of the row. */
+.spell-filters { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: end; margin: var(--space-2) 0; }
+.spell-filter { flex: 1 1 11rem; max-width: 16rem; margin: 0; }
+.spell-filters__clear { min-height: 2.75rem; }
 .spell-picker { border: 0; margin: 0; padding: 0; }
 .spell-picker legend { font-weight: 700; margin-bottom: var(--space-2); padding: 0; }
 .spell-group { margin: var(--space-3) 0 var(--space-2); font-size: 1rem; }

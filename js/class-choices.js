@@ -157,14 +157,26 @@
     };
     const open = opt.filter((o) => !locked(o));
     const shut = opt.filter(locked);
+    // The locked ones are folded away (opened by the player, and kept open while the dialog redraws: lockedOpen).
     const rows = open.map(row).join('') + (shut.length ? `
-      <h3 class="choice-locked-head">Not available yet (${shut.length})</h3>
-      <p class="hint">These need something first, like a higher level. They can be chosen once they don’t.</p>${shut.map(row).join('')}` : '');
+      <details class="choice-locked" data-locked-group="${esc(g.id)}"${lockedOpen.has(g.id) ? ' open' : ''}>
+        <summary class="choice-locked-head">Not available yet (${shut.length})</summary>
+        <p class="hint">These need something first, like a higher level. They can be chosen once they don’t.</p>
+        <div class="choice-locked__list">${shut.map(row).join('')}</div>
+      </details>` : '');
     const count = single(g) ? '' : `<p class="hint" id="${keyOf(g)}-count"><strong>${g.optional ? `${chosen.length} turned on` : `${chosen.length} of ${g.allowed} chosen`}</strong></p>`;
     return `<fieldset class="choices class-choice">
       <legend>${esc(legend)}</legend>
       ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${count}${rows}</fieldset>`;
   }
+
+  // Which "Not available yet" sections the player opened (by group), so a redraw after a pick keeps them open.
+  const lockedOpen = new Set();
+  document.addEventListener('toggle', (event) => {
+    const d = event.target;
+    if (!(d instanceof HTMLElement) || !d.dataset || !d.dataset.lockedGroup) return;
+    if (d.open) lockedOpen.add(d.dataset.lockedGroup); else lockedOpen.delete(d.dataset.lockedGroup);
+  }, true);
 
   /** Check or uncheck one option of a list group; never more than the limit. */
   function toggleChoice(state, el) {

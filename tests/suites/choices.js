@@ -58,6 +58,15 @@ async function levelUp(onChoices) {
     await click('#level-up-btn'); await click('#hp-method-average');
     for (let i = 0; i < 4 && heading() !== 'Class choices'; i++) await click('#wizard-next');
     ok(heading() === 'Class choices' && /Eldritch Invocations: choose 2/.test(body()), 'Level 2: a Class choices step for 2 invocations');
+    // The locked ones start folded under "Not available yet (N)"; opening it shows them, and it stays open after a pick.
+    const fold = document.querySelector('details.choice-locked');
+    ok(fold && !fold.open && /Not available yet \(\d+\)/.test(fold.querySelector('summary').textContent) && !$('#choice-invocations-thirsting-blade').checkVisibility(), 'locked options start folded: ' + (fold && fold.querySelector('summary').textContent));
+    fold.querySelector('summary').click(); await tick();
+    ok(document.querySelector('details.choice-locked').open && $('#choice-invocations-thirsting-blade').checkVisibility(), 'opening shows them');
+    await click('#choice-invocations-agonizing-blast'); await click('#choice-invocations-agonizing-blast');
+    ok(document.querySelector('details.choice-locked').open, 'still open after picking (the dialog redraws)');
+    const dlg = $('#wizard-dialog'); const inner = dlg.querySelector('.modal__inner') || dlg;
+    ok(inner.scrollWidth <= inner.clientWidth + 1 && dlg.scrollWidth <= dlg.clientWidth + 1, 'no sideways scrolling in the dialog: ' + inner.scrollWidth + '/' + inner.clientWidth);
     ok($('#choice-invocations-thirsting-blade').disabled && /Locked: needs warlock level 5/.test($('label[for="choice-invocations-thirsting-blade"]').textContent)
       && $('#choice-invocations-book-of-ancient-secrets').disabled && /Locked: needs Pact of the Tome/.test(body()) && !$('#choice-invocations-agonizing-blast').disabled,
       'prerequisites: Thirsting Blade needs level 5, Book of Ancient Secrets needs the Tome; Agonizing Blast open (knows eldritch blast)');

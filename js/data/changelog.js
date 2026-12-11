@@ -5,11 +5,21 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Spell filters',
+    items: [
+      'When you choose spells (New character, Level Up, Change spells), dropdowns next to “Find a spell by name” narrow the list: spell level, school, casting time, what it does (damage, healing, an attack roll or a saving throw), concentration, rituals, where it comes from (the free rules or one of your packs), and chosen or not.',
+      'The list says how many spells are shown, and Clear filters brings them all back.',
+      'On a wide screen the spells are in two columns, so you scroll less.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Clearer choices you can’t take yet',
     items: [
       'A choice with a long description, like Homunculus Servant, shows its first lines and Read all for the rest, so long ones don’t push the others far down.',
       'Step counts are honest: while a choice could still add steps (like a class that casts spells), the heading says so, for example “Step 1 of 6 to 9”. It becomes exact once you choose.',
       'On a wide screen, Level Up, New character and other step-by-step dialogs are wider, and choices like invocations and infusions are shown in two columns, so you scroll less.',
+      'The options you can’t take yet are folded under “Not available yet (48)”. Open it to see them; it stays open while you choose.',
       'When you choose invocations, infusions, maneuvers or other options, the ones you can’t take yet come last, under “Not available yet”. Each says why with a lock, such as “Locked: needs artificer level 14”, and is dimmed. The ones you can take come first.',
     ],
   },
