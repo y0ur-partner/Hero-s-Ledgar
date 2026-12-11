@@ -75,8 +75,12 @@
     return {
       subrace: f.subrace, ancestry: f.ancestry,
       abilityPicks: numbered(f, 'racePick', picks.abilities ? picks.abilities.count : 0), skillPicks: numbered(f, 'raceSkill', picks.skills),
+      ...(moving(f) ? { moves: numbered(f, 'raceMove', increases(f).length) } : {}),
     };
   };
+  /** The race's own increases, and whether the player moves them (an optional rule from a pack that is on). */
+  const increases = (f) => (f.race ? WASD.raceIncreases(f.race, (WASD.splitRace(f.race, f.subrace) || {}).subrace || f.subrace) : []);
+  const moving = (f) => f.raceMoveOn === 'move' && WASD.packs.ruleFrom('moveRaceIncreases').length > 0;
   const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
   /** Safe id from a value with spaces ("High Elf" -> "High-Elf"). */
   const slug = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '-');
@@ -221,6 +225,8 @@
     const base = baseScores(f);
     const abilityScores = {};
     ABILITIES.forEach((a) => { abilityScores[a.key] = base[a.key] + (race.bonuses[a.key] || 0); });
+    // Moved increases (an optional rule from a pack) can't take a score above 20.
+    if (moving(f)) ABILITIES.forEach((a) => { abilityScores[a.key] = Math.min(Math.max(20, base[a.key]), abilityScores[a.key]); });
     const conMod = WASD.rules.abilityMod(abilityScores.con);
     // Level 1: the full hit die + Con modifier. The floor of 1 is a common table
     // ruling, not SRD text (it only matters with a negative Con modifier).
@@ -371,6 +377,19 @@
       const abil = ABILITIES.filter((a) => !exclude.includes(a.key)).map((a) => ({ value: a.key, label: a.name }));
       for (let i = 1; i <= count; i++) html += picker(`racePick${i}`, `${count > 1 ? `${ORDINAL[i - 1]} ability` : 'Ability'} +${value}`, abil, f[`racePick${i}`]);
     }
+    // An optional rule from a pack: the race's own increases can go to other ability scores.
+    const rulePacks = WASD.packs.ruleFrom('moveRaceIncreases');
+    const inc = increases(f);
+    if (rulePacks.length && inc.length) {
+      html += picker('raceMoveOn', `Ability score increases (an optional rule from ${WASD.listNames(rulePacks)})`,
+        [{ value: 'keep', label: 'Keep them as the race has them' }, { value: 'move', label: 'Move them to other ability scores' }], f.raceMoveOn || 'keep');
+      if (f.raceMoveOn === 'move') {
+        const abil = ABILITIES.map((a) => ({ value: a.key, label: a.name }));
+        inc.forEach((x, i) => { if (!f[`raceMove${i + 1}`]) f[`raceMove${i + 1}`] = x.key; });
+        inc.forEach((x, i) => { html += picker(`raceMove${i + 1}`, `+${x.value} (${x.from}’s ${WASD.rules.abilityName(x.key)} increase) goes to`, abil, f[`raceMove${i + 1}`]); });
+        html += '<p class="hint">Two increases can’t go to the same ability score, and no score can go above 20.</p>';
+      }
+    }
     if (picks.skills) {
       // Any skills; the Skills step that follows leaves these out of the class list.
       const skills = WASD.rules.SKILLS.map((s) => ({ value: s.name, label: s.name }));
@@ -442,6 +461,13 @@
           }
           return null;
         };
+        if (moving(f)) {
+          // Each increase to a different ability score, the moved ones and the ones picked.
+          const n = increases(f).length;
+          const targets = [...numbered(f, 'raceMove', n), ...(picks.abilities ? numbered(f, 'racePick', picks.abilities.count) : [])];
+          const twice = targets.findIndex((k, i) => k && targets.indexOf(k) < i);
+          if (twice >= 0) return { message: 'Two increases can’t go to the same ability score. Choose different ones.', field: twice < n ? `raceMove${twice + 1}` : `racePick${twice - n + 1}` };
+        }
         return (picks.abilities && all('racePick', picks.abilities.count, 'ability to raise'))
           || (picks.skills && all('raceSkill', picks.skills, 'skill')) || null;
       },

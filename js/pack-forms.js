@@ -26,7 +26,7 @@
     ['weapon', 'simple', 'Simple weapons'], ['weapon', 'martial', 'Martial weapons']];
 
   const { val, names, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, USES, usesFrom, usesValue, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
-  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText, subBonusRows, addSubBonuses, subBonusesFrom, subBonusText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText } = WASD.formParts;
+  const { parseValues, valuesText, columnRows, columnsError, columnUses, dieField, usesCountFrom, attackRows, addAttacks, attacksFrom, attackError, attackText, powerRows, addPowers, powersFrom, powerError, powerText, companionRows, addCompanions, companionsFrom, companionError, companionText, subBonusRows, addSubBonuses, subBonusesFrom, subBonusText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
 
   // ---------- Which pack it goes in ----------
 
@@ -148,17 +148,23 @@
     addCompanions(f, s.companions);
     addSubBonuses(f, s.modifiers);
     addExtraDamage(f, s.extraDamage);
+    addSpeeds(f, s.speeds);
     f.kindTitle = s.kinds ? s.kinds.title : '';
     f.kindLevel = String(s.kinds ? s.kinds.level : subLevel(s.class));
     ((s.kinds && s.kinds.options) || []).forEach((k) => {
       const parts = Object.keys(k.features || {}).flatMap((l) => k.features[l].map((x) => ({ level: l, ...x }))).slice(0, KIND_PARTS);
-      addRow(f, 'kind', { name: k.name, summary: k.summary || '', always: Object.values(k.alwaysPrepared || {}).flat().join(', '), extra: (k.spellList || []).join(', '),
+      const sp = {};
+      addSpeeds(sp, k.speeds);
+      addRow(f, 'kind', { ...sp, name: k.name, summary: k.summary || '', always: Object.values(k.alwaysPrepared || {}).flat().join(', '), extra: (k.spellList || []).join(', '),
         ...Object.fromEntries(parts.flatMap((x, i) => [[`p${i + 1}level`, String(x.level)], [`p${i + 1}name`, x.name], [`p${i + 1}text`, x.summary]])) });
     });
     (s.skills || []).forEach((x) => { f[`sub-skill-${slug(x)}`] = true; });
     (s.skillsFrom || []).forEach((x) => { f[`sub-from-${slug(x)}`] = true; });
     Object.assign(f, { toolNames: (s.tools || []).join(', '), languageNames: (s.languages || []).join(', '), skillExpertise: !!s.skillExpertise, toolKind: s.toolKind || '', cantripClass: s.cantripClass || '' });
     Object.keys(s.pick || {}).forEach((k) => { f[`pick-${k}`] = String(s.pick[k]); });
+    Object.keys(s.pickLater || {}).forEach((k) => { f[`later-${k}`] = valuesText(s.pickLater[k]); });
+    ((s.weaponFilter || {}).without || []).forEach((x) => { f[`wf-without-${x}`] = true; });
+    f.wfAlso = ((s.weaponFilter || {}).also || []).map((x) => (WASD.WEAPONS.find((w) => w.id === x) || { name: x }).name).join(', ');
     return { ...f, ...artificeValues(s), ...WASD.castingForm.fields(s.casting) };
   }
   /** Start the Features and Spells steps for a class: one empty group per level its subclasses usually get something. */
@@ -203,7 +209,7 @@
         (features[l] = features[l] || []).push({ name: val(f, `${p}p${i}name`), summary: val(f, `${p}p${i}text`) });
       }
       return {
-        name: val(f, `${p}name`), summary: val(f, `${p}summary`), features,
+        name: val(f, `${p}name`), summary: val(f, `${p}summary`), features, speeds: speedsFrom(f, { from: Number(f.kindLevel) || subLevel(f.className), p }),
         ...(casts && names(f[`${p}always`]).length ? { alwaysPrepared: { [f.kindLevel]: realNames(f[`${p}always`]) } } : {}),
         ...(casts && names(f[`${p}extra`]).length ? { spellList: realNames(f[`${p}extra`]) } : {}),
       };
@@ -218,7 +224,7 @@
     for (const n of rowIds(f, 'kind')) {
       const p = `kind${n}-`;
       for (let i = 1; i <= KIND_PARTS; i++) if (val(f, `${p}p${i}name`) && !val(f, `${p}p${i}text`)) return { message: `Write what ${val(f, `${p}p${i}name`)} does.`, field: `${p}p${i}text` };
-      const e = spellError(f, `${p}always`) || spellError(f, `${p}extra`) || badText(f, [`${p}name`, `${p}summary`, ...[1, 2, 3].flatMap((i) => [`${p}p${i}name`, `${p}p${i}text`])]);
+      const e = speedError(f, p) || spellError(f, `${p}always`) || spellError(f, `${p}extra`) || badText(f, [`${p}name`, `${p}summary`, ...[1, 2, 3].flatMap((i) => [`${p}p${i}name`, `${p}p${i}text`])]);
       if (e) return e;
     }
     return badText(f, ['kindTitle']);
@@ -250,6 +256,7 @@
       companions: companionsFrom(f),
       modifiers: subBonusesFrom(f),
       extraDamage: extraDamageFrom(f),
+      speeds: speedsFrom(f, { from: subLevel(f.className) }),
       ...kindsFrom(f, casts),
       casting: classInfo(f.className).casting ? null : WASD.castingForm.from(f),
       ...subPicksFrom(f, casts),
@@ -259,10 +266,16 @@
   /** The skills, tools and languages step's answers. Cantrips only when the subclass can cast. */
   function subPicksFrom(f, casts) {
     const count = (k) => Number(f[`pick-${k}`]) || 0;
-    const pick = Object.fromEntries(['skills', 'languages', 'tools', 'cantrips'].filter((k) => count(k) && (k !== 'cantrips' || casts)).map((k) => [k, count(k)]));
+    const pick = Object.fromEntries(PICK_KINDS.filter((k) => count(k) && (k !== 'cantrips' || casts)).map((k) => [k, count(k)]));
+    const later = Object.fromEntries(Object.keys(pick).filter((k) => val(f, `later-${k}`)).map((k) => [k, Object.fromEntries(Object.entries(parseValues(f[`later-${k}`]).values || {}).map(([l, v]) => [l, Number(v)]))]));
+    const without = WEAPON_PROPS.filter((x) => f[`wf-without-${x}`]);
+    const also = weaponIds(f.wfAlso);
     return {
+      ...(Object.keys(later).length ? { pickLater: later } : {}),
+      ...(pick.weapons && (without.length || also.length) ? { weaponFilter: { ...(without.length ? { without } : {}), ...(also.length ? { also } : {}) } } : {}),
       skills: SKILLS.filter((n) => f[`sub-skill-${slug(n)}`]), tools: names(f.toolNames), languages: names(f.languageNames), pick,
-      ...(pick.skills ? { skillsFrom: SKILLS.filter((n) => f[`sub-from-${slug(n)}`]), ...(f.skillExpertise ? { skillExpertise: true } : {}) } : {}),
+      ...(pick.skills || pick.skillOrLanguage ? { skillsFrom: SKILLS.filter((n) => f[`sub-from-${slug(n)}`]) } : {}),
+      ...(pick.skills && f.skillExpertise ? { skillExpertise: true } : {}),
       ...(pick.tools && f.toolKind ? { toolKind: f.toolKind } : {}),
       ...(pick.cantrips && f.cantripClass && !names(f.cantripsFrom).length ? { cantripClass: f.cantripClass } : {}),
       ...(pick.cantrips && names(f.cantripsFrom).length ? { cantripsFrom: realNames(f.cantripsFrom) } : {}),
@@ -280,6 +293,9 @@
       p.skills ? `${many(p.skills, 'skill')} of the player’s choice${(s.skillsFrom || []).length ? ` from ${WASD.listNames(s.skillsFrom)}` : ''}${s.skillExpertise ? ', with expertise' : ''}` : '',
       p.languages ? `${many(p.languages, 'language')} of the player’s choice` : '',
       p.tools ? `${many(p.tools, 'tool')} of the player’s choice${kind ? ` (${kind.toLowerCase()})` : ''}` : '',
+      p.skillOrLanguage ? `${many(p.skillOrLanguage, 'skill or language', 'skills or languages')} of the player’s choice${!p.skills && (s.skillsFrom || []).length ? ` (skills from ${WASD.listNames(s.skillsFrom)})` : ''}` : '',
+      p.weapons ? `${many(p.weapons, 'weapon')} of the player’s choice${s.weaponFilter && (s.weaponFilter.without || []).length ? `, without the ${WASD.listNames(s.weaponFilter.without, 'or')} property` : ''}${s.weaponFilter && (s.weaponFilter.also || []).length ? ` (and ${WASD.listNames(s.weaponFilter.also)})` : ''}` : '',
+      ...Object.keys(s.pickLater || {}).map((k) => `more ${k === 'skillOrLanguage' ? 'skills or languages' : k} at level ${WASD.listNames(Object.keys(s.pickLater[k]).map((l) => `${l} (${s.pickLater[k][l]})`))}`),
       p.cantrips ? `${many(p.cantrips, 'cantrip')} of the player’s choice ${(s.cantripsFrom || []).length ? `from ${WASD.listNames(s.cantripsFrom, 'or')}` : `from the ${(s.cantripClass || s.class).toLowerCase()} list`}` : '',
     ].filter(Boolean);
   }
@@ -303,6 +319,7 @@
       ...companionText(s.companions, subLevel(s.class)),
       ...subBonusText(s.modifiers, subLevel(s.class)),
       ...extraText(s.extraDamage, subLevel(s.class)),
+      ...speedText(s.speeds, subLevel(s.class)),
       s.kinds ? `a choice of ${s.kinds.title.toLowerCase()} at level ${s.kinds.level}: ${WASD.listNames(s.kinds.options.map((k) => k.name), 'or')}, each with its own features${s.kinds.options.some((k) => k.alwaysPrepared || k.spellList) ? ' and spells' : ''}` : '',
       ...subPickText(s),
       ...artificeText(s),
@@ -317,6 +334,9 @@
   };
   const realNames = (s) => names(s).map((x) => (spellNamed(x) || { name: x }).name);
 
+  const PICK_KINDS = ['skills', 'skillOrLanguage', 'languages', 'tools', 'weapons', 'cantrips'];
+  const PICK_WORDS = { skills: 'skills', skillOrLanguage: 'skills or languages', languages: 'languages', tools: 'tools', weapons: 'weapons', cantrips: 'cantrips' };
+  const WEAPON_PROPS = ['ammunition', 'finesse', 'heavy', 'light', 'loading', 'reach', 'special', 'thrown', 'two-handed', 'versatile'];
   /** The subclass's skills, tools and languages, and the player's picks of them (on the Rules step). */
   function skillFields(f, lo) {
     const n = (k) => Number(f[`pick-${k}`]) || 0;
@@ -328,13 +348,27 @@
       ${input(f, 'toolNames', 'Tools it gives', { max: 400, hint: 'Names with commas between them, for example: Disguise kit, Poisoner’s kit.' })}
       ${input(f, 'languageNames', 'Languages it gives', { max: 400, hint: 'Names with commas between them.' })}
       ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(4), { narrow: true })
-        + (n('skills') ? boxes('sub-from', 'Only from these skills', 'Tick none for any skill.') + tick(f, 'skillExpertise', 'The chosen skills also get expertise (double proficiency bonus)') : '')
+        + select(f, 'pick-skillOrLanguage', 'A skill or a language', COUNTS(4), { narrow: true, hint: 'Each pick can be either, like “one skill, or one language”.' })
+        + (n('skills') || n('skillOrLanguage') ? boxes('sub-from', 'Only from these skills', 'Tick none for any skill.') : '')
+        + (n('skills') ? tick(f, 'skillExpertise', 'The chosen skills also get expertise (double proficiency bonus)') : '')
         + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-tools', 'Tools', COUNTS(4), { narrow: true })
-        + (n('tools') ? select(f, 'toolKind', 'Tools to choose from', TOOL_KINDS, { narrow: true }) : ''))}`;
+        + (n('tools') ? select(f, 'toolKind', 'Tools to choose from', TOOL_KINDS, { narrow: true }) : '')
+        + select(f, 'pick-weapons', 'Weapons', COUNTS(4), { narrow: true, hint: 'Proficiency with weapons of the player’s choice. One the class already knows can be chosen too.' })
+        + (n('weapons') ? `<fieldset class="choices form-group"><legend>Leave out weapons that are (optional)</legend>${WEAPON_PROPS.map((x) => tick(f, `wf-without-${x}`, x)).join('')}</fieldset>`
+          + input(f, 'wfAlso', 'But allow these weapons (optional)', { max: 300, hint: 'Weapon names with commas between them, for example: Longbow.' }) : '')
+        + PICK_KINDS.filter((k) => n(k) && k !== 'cantrips').map((k) => input(f, `later-${k}`, `More ${PICK_WORDS[k]} at later levels (optional)`, { max: 100, hint: `The ${f.className} level, a colon and how many more, for example: 6: 1, 11: 1.` })).join(''))}`;
   }
-  function skillError(f) {
-    const bad = badText(f, ['toolNames', 'languageNames']);
+  function skillError(f, lo) {
+    const bad = badText(f, ['toolNames', 'languageNames', 'wfAlso']);
     if (bad) return bad;
+    const wrong = names(f.wfAlso).find((x) => !WASD.WEAPONS.some((w) => K.same(w.name, x)));
+    if (wrong) return { message: `“${wrong}” isn’t a weapon the app knows. Check the spelling.`, field: 'wfAlso' };
+    for (const k of PICK_KINDS.filter((x) => Number(f[`pick-${x}`]) && val(f, `later-${x}`))) {
+      const r = parseValues(f[`later-${k}`]);
+      if (r.error) return { message: r.error.replace('1: d4', '6: 1'), field: `later-${k}` };
+      const badL = Object.entries(r.values).find(([l, v]) => Number(l) <= lo || !/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 10);
+      if (badL) return { message: `More ${PICK_WORDS[k]}: use levels after ${lo}, each with a number from 1 to 10.`, field: `later-${k}` };
+    }
     const want = Number(f['pick-skills']) || 0;
     const from = SKILLS.filter((x) => f[`sub-from-${slug(x)}`]);
     return want && from.length && from.length < want ? { message: `Tick at least ${want} skills to choose from, or none for any skill.`, field: `sub-from-${slug(SKILLS.find((x) => !from.includes(x)))}` } : null;
@@ -413,13 +447,14 @@
             ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${subBonusRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${extraRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${speedFields(f, { from: lo(f), unit: `${f.className} level` })}
             ${companionRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${artificeFields(f, lo(f), `${f.className} level`)}
             ${skillFields(f, lo(f))}`,
           validate: ({ fields: f }) => {
             const wrong = names(f.weaponNames).find((n) => !WASD.WEAPONS.some((w) => K.same(w.name, n)));
             if (wrong) return { message: `“${wrong}” isn’t a weapon the app knows. Check the spelling (the weapon tables are on the Equipment card).`, field: 'weaponNames' };
-            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || extraError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f);
+            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || extraError(f) || speedError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f, lo(f));
           },
         },
         {
@@ -434,7 +469,8 @@
               + [1, 2, 3].map((i) => select(f, `${p}p${i}level`, `Feature ${i}: ${f.className} level`, levelsFrom(Number(f.kindLevel) || lo(f)), { narrow: true })
                 + input(f, `${p}p${i}name`, `Feature ${i}: name (optional)`, { max: K.MAX.name }) + area(f, `${p}p${i}text`, `Feature ${i}: what it does`, { rows: 2 })).join('')
               + (castsWith(f) ? input(f, `${p}always`, 'Spells always prepared (optional)', { max: 400, hint: `Names with commas between them, from ${f.className} level ${f.kindLevel || lo(f)}.` })
-                + input(f, `${p}extra`, 'Spells added to the list (optional)', { max: 1000 }) : ''))}`,
+                + input(f, `${p}extra`, 'Spells added to the list (optional)', { max: 1000 }) : '')
+              + speedFields(f, { from: Number(f.kindLevel) || lo(f), unit: `${f.className} level`, p }))}`,
           validate: ({ fields: f }) => kindsError(f),
         },
         {

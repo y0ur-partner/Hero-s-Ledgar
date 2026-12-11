@@ -964,7 +964,7 @@
             ? `<span class="initiative__total"><span class="visually-hidden">This fight: </span>${c.initiativeRoll.total}</span>` : ''}</dd>${c.initiativeRoll
             ? `<dd class="stat__note initiative">Rolled ${c.initiativeRoll.roll} <button type="button" class="btn btn--small" id="initiative-clear" data-action="initiative-clear" aria-label="Clear initiative">Clear</button></dd>`
             : '<dd class="stat__note"><button type="button" class="btn btn--small" id="initiative-enter" data-action="initiative-enter" aria-haspopup="dialog" aria-label="Enter a roll for initiative">Enter a roll</button></dd>'}</div>
-          <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}</div>
+          <div class="stat"><dt>Speed</dt><dd>${c.speed} ft</dd>${c.speedNote ? `<dd class="stat__note">${esc(c.speedNote)}</dd>` : ''}${(c.otherSpeeds || []).map((x) => `<dd class="stat__note">${esc(x.name)} ${x.feet} ft${x.note ? ` (${esc(x.note)})` : ''}</dd>`).join('')}</div>
           <div class="stat"><dt>Proficiency</dt><dd>${signed(ch.proficiencyBonus)}</dd></div>
         </dl>
         <div class="inspiration-row">

@@ -52,7 +52,11 @@
  *       spellLists: ['Cleric'],                                        whole class lists to choose from too (a class that casts)
  *       listPicks: [{ list: 'Maneuvers', count: 3, level: 3 }],        choices from an option list, by class level
  *       skills: ['Arcana'], tools: ['Disguise kit'], languages: ['Draconic'],   given at the level the subclass comes
- *       pick: { skills: 2, languages: 2, tools: 1, cantrips: 1 },     chosen at that level, each in a choice group of its own
+ *       pick: { skills: 2, languages: 2, tools: 1, cantrips: 1,       chosen at that level, each in a choice group of its own
+ *         weapons: 2, skillOrLanguage: 1 },                            weapons (one already known can be chosen); a skill or a language
+ *       pickLater: { weapons: { 6: 1, 11: 1 } },                       more of a pick at later class levels
+ *       weaponFilter: { without: ['heavy', 'special'], also: ['longbow'] },   the weapons to pick from
+ *       speeds: [SPEEDS],
  *       skillsFrom: ['Arcana', 'History'], skillExpertise: true,       only these skills (none: any); they get expertise too
  *       toolKind: 'artisan',                                           a key of WASD.TOOLS (none: any tool)
  *       cantripClass: 'Druid',                                         the list the cantrips come from (none: the class's own)
@@ -67,7 +71,10 @@
  *     POWER, switched on and off on the Combat card: { name, level, text, spends: 'a counter's name', armor: 'none' | 'light',
  *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }] }   counted while it is on
  *     EXTRA, damage added to a hit, a row on the Combat card: { name, level, dice: '1d6' | die: a column of its table, count,
- *       bonus: 2 | 'prof' | 'level' | 'halfLevel' | 'cha' (an ability modifier), type: 'fire' | 'weapon' (the weapon's), note }
+ *       bonus: 2 | 'prof' | 'level' | 'halfLevel' | 'cha' (an ability modifier), type: 'fire' | 'weapon' (the weapon's)
+ *       | types: ['necrotic', 'radiant'] (the player chooses one, choice group <subclass or option key>-type-<name>), note }
+ *     SPEEDS: { kind: 'climb' | 'swim' | 'fly', feet: 30 | 'walk' (equal to the walking speed), level, note }; also for races,
+ *       subraces (by character level), feats (no level), optional class features and kinds
  *     BONUS, a subclass's: { stat (not an ability score), value: 10 | ability: 'cha' (the modifier), level: 9,
  *       armor: 'none' | 'light' (light or none) | 'heavy' }       counted from that class level, only in that armor
  *     COMPANION, a creature beside you with its own hit points on the Combat card (two or more: the player picks one):
@@ -114,7 +121,8 @@
  *       equipment: ['Rope'], consumables: [{ name, qty }], gold: 10,
  *       characteristics: { personality: [], ideal: [], bond: [], flaw: [] } }],
  *     items: [{ name, kind: 'weapon' | 'armor' | 'shield' | 'accessory' | 'gear', text, weight,
- *       base: 'longsword' (an id in js/data/equipment.js), or stats: { ... } with its own numbers,
+ *       base: 'longsword' (an id in js/data/equipment.js), or bases: ['longsword', 'scimitar'] | 'any' (the player picks one
+ *       when adding it to a character), or stats: { ... } with its own numbers,
  *       modifiers: [{ stat: 'ac', value: 1 }, { stat: 'str', set: 19 }], extra: [{ dice: '2d6', type: 'fire' }],
  *       attunement: true, charges: { max: 7, recharge: 'long' | 'short' | 'none' }, consumable }],
  *     races: [{ name, blurb, size: 'small' (or left out: medium), speed: 30,
@@ -128,6 +136,7 @@
  *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
  *     subraces: [{ race: 'Elf', name, ...the same as a race but no size, abilityPicks or pick.skills;
  *       speed, when given, replaces the race's }],
+ *     rules: { moveRaceIncreases: true },        optional rules for every character while the pack is on (PACK_RULES)
  *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary, level }] }] }      option lists; level: the level in the
  *                                                                                      class (character level for a race or feat) it needs
  *       addsTo: 'Eldritch Invocations',          its options join a class's own picks instead (ADDABLE_LISTS); then an option can have
@@ -203,7 +212,8 @@
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
   // A subclass's picks each get a choice group of their own (rebuild): ids sub-<class>--<subclass>-<kind>.
-  const SUBCLASS_PICKS = { skills: 1, languages: 1, tools: 1, cantrips: 1 };
+  const SUBCLASS_PICKS = { skills: 1, languages: 1, tools: 1, cantrips: 1, weapons: 1, skillOrLanguage: 1 };
+  const WEAPON_PROPS = ['ammunition', 'finesse', 'heavy', 'light', 'loading', 'reach', 'special', 'thrown', 'two-handed', 'versatile'];
   // An optional class feature's picks: a choice group each (rebuild), ids opt-<class>--<feature>-<kind>.
   const OPTION_PICKS = { skills: 'skill', expertise: 'expertise', languages: 'language', tools: 'tool' };
   const HIT_DICE = [6, 8, 10, 12];
@@ -399,11 +409,34 @@
         bonus = typeof x.bonus === 'number' ? int(x.bonus, 1, 20, `${n}: the bonus`) : oneOf(x.bonus, [...EXTRA_BONUS, ...ABILITIES], `${n}: the bonus`);
       }
       if (!dice.dice && !dice.die && !bonus) fail(`${n}: give it dice, a bonus or both.`);
+      // types: the player chooses one of these (a choice group); otherwise one type.
+      const types = x.types === undefined || x.types === null ? [] : known(x.types, DAMAGE, `${n}: a damage type to choose from`);
+      if (x.types !== undefined && x.types !== null && types.length < 2) fail(`${n}: give at least two damage types to choose from, or one type.`);
       return filled({
         name: n, level: int(x.level === undefined ? lo : x.level, lo, 20, `${n}: the level`), ...dice, bonus,
-        type: x.type === 'weapon' ? 'weapon' : oneOf(x.type, DAMAGE, `${n}: the damage type`), note: text(x.note, `${n}: the note`, 200, true),
+        ...(types.length ? { types } : { type: x.type === 'weapon' ? 'weapon' : oneOf(x.type, DAMAGE, `${n}: the damage type`) }), note: text(x.note, `${n}: the note`, 200, true),
       });
     });
+  }
+  /**
+   * Other speeds (SPEEDS in the comment at the top): climb, swim or fly, in feet or equal to the walking speed ('walk'),
+   * from a level (a class level; a character level for a race; none for a feat), with a note on when it works.
+   */
+  const SPEED_KINDS = ['climb', 'swim', 'fly'];
+  const SPEED_WORD = { climb: 'climbing', swim: 'swimming', fly: 'flying' };
+  function speedsOf(v, name, lo) {
+    const list = listOf(v, `${name}: other speeds`, 3).map((x) => {
+      if (!isObject(x)) fail(`${name}: a speed can’t be read.`);
+      const kind = oneOf(x.kind, SPEED_KINDS, `${name}: the kind of speed (climb, swim or fly)`);
+      return filled({
+        kind, feet: x.feet === 'walk' ? 'walk' : int(x.feet, 5, 120, `${name}: the ${SPEED_WORD[kind]} speed`),
+        ...(lo === null ? {} : { level: int(x.level === undefined ? lo : x.level, lo, 20, `${name}: the level of the ${SPEED_WORD[kind]} speed`) }),
+        note: text(x.note, `${name}: the note on the ${SPEED_WORD[kind]} speed`, 100, true),
+      });
+    });
+    const twice = list.find((x, i) => list.findIndex((y) => y.kind === x.kind && (y.level || 0) === (x.level || 0)) !== i);
+    if (twice) fail(`${name}: two ${SPEED_WORD[twice.kind]} speeds.`);
+    return list;
   }
   /** { 3: value } with class levels (or, for a race, character levels) as keys. */
   function byLevel(v, lo, what, each, unit) {
@@ -613,6 +646,8 @@
     if (extraDamage.length) out.extraDamage = extraDamage;
     const modifiers = subBonusesOf(s.modifiers, name, from);
     if (modifiers.length) out.modifiers = modifiers;
+    const speeds = speedsOf(s.speeds, name, from);
+    if (speeds.length) out.speeds = speeds;
     // A kind the player picks (a patron's element, a storm's place): each brings its own features and spells.
     if (s.kinds !== undefined && s.kinds !== null) {
       if (!isObject(s.kinds)) fail(`${name}: the kinds can’t be read.`);
@@ -630,6 +665,7 @@
           }),
           alwaysPrepared: byLevel(k.alwaysPrepared, kLevel, `${kn}: always prepared spells`, (x, where) => nameOf(x, `${where}: a spell name`)),
           spellList: namesOf(k.spellList, `${kn}: a spell`, 40),
+          speeds: speedsOf(k.speeds, kn, kLevel),
         });
       });
       if (options.length < 2) fail(`${name}: add at least two kinds to choose from.`);
@@ -668,6 +704,31 @@
       if (s.skillExpertise) out.skillExpertise = true;
     }
     if (pick.tools && s.toolKind) out.toolKind = oneOf(s.toolKind, Object.keys(WASD.TOOLS), `${name}: the kind of tools to choose from`);
+    // One skill or one language for each pick (the skills from skillsFrom, if given).
+    if (pick.skillOrLanguage && !pick.skills) {
+      const only = known(s.skillsFrom, SKILLS, `${name}: the skills to choose from`);
+      if (only.length) out.skillsFrom = only;
+    }
+    // Weapons: any weapon, even one the class is proficient with already; optionally without some properties.
+    if (pick.weapons && s.weaponFilter !== undefined && s.weaponFilter !== null) {
+      if (!isObject(s.weaponFilter)) fail(`${name}: the weapons to choose from can’t be read.`);
+      const without = known(s.weaponFilter.without, WEAPON_PROPS, `${name}: a weapon property to leave out`);
+      const also = known(s.weaponFilter.also, WASD.WEAPONS.map((w) => w.id), `${name}: a weapon to allow`);
+      if (without.length || also.length) out.weaponFilter = filled({ without, also });
+    }
+    // More picks at later class levels: { weapons: { 6: 1, 11: 1 } } (added to the same choice).
+    if (s.pickLater !== undefined && s.pickLater !== null) {
+      if (!isObject(s.pickLater)) fail(`${name}: the later picks can’t be read.`);
+      const later = {};
+      Object.keys(s.pickLater).forEach((k) => {
+        if (!(k in SUBCLASS_PICKS)) fail(`${name}: “${String(k).slice(0, 20)}” can’t be picked later.`);
+        if (!pick[k]) fail(`${name}: later picks of ${k} need a first pick at level ${from}.`);
+        const counts = numbersByLevel(s.pickLater[k], `${name}: later picks of ${k}`, 1, 10);
+        Object.keys(counts).forEach((l) => { if (Number(l) <= from) fail(`${name}: later picks of ${k} come after level ${from}.`); });
+        if (Object.keys(counts).length) later[k] = counts;
+      });
+      if (Object.keys(later).length) out.pickLater = later;
+    }
     if (pick.cantrips) {
       if (cls && !cls.casting && !out.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the cantrips, or give the subclass spellcasting.`);
       // Any class name: a pack class's list works once its pack is on.
@@ -714,6 +775,8 @@
     if (companions.length) out.companions = companions;
     const extraDamage = extraDamageOf(s.extraDamage, name, level, columns);
     if (extraDamage.length) out.extraDamage = extraDamage;
+    const speeds = speedsOf(s.speeds, name, level);
+    if (speeds.length) out.speeds = speeds;
     const extra = namesOf(s.spellList, `${name}: a spell for the class’s list`, 100);
     const spellsAt = byLevel(s.spellsAt, level, `${name}: spells it gives`, (x, where) => nameOf(x, `${where}: a spell name`));
     if ((extra.length || Object.keys(spellsAt).length) && cls && !cls.casting) fail(`${name}: ${className}s don’t cast spells, so leave out the spells.`);
@@ -903,7 +966,7 @@
       prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
       prerequisiteRace: namesOf(s.prerequisiteRace, `${name}: a race it needs`, 6),             // a race or subrace name, any one
       prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
-      raise, modifiers: modifiersOf(s.modifiers, name), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
+      raise, modifiers: modifiersOf(s.modifiers, name), speeds: speedsOf(s.speeds, name, null), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick,
       // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
@@ -964,7 +1027,11 @@
     const table = kind === 'weapon' ? WASD.WEAPONS : kind === 'armor' ? WASD.ARMOR.filter((a) => a.cat !== 'shield') : null;
     const out = { name, kind };
     if (table && s.stats) out.stats = (kind === 'weapon' ? cleanWeapon : cleanArmor)(s.stats, name);
-    else if (table) out.base = oneOf(s.base, table.map((x) => x.id), `${name}: the ${kind} it is based on`);
+    else if (table && s.bases !== undefined && s.bases !== null) {
+      // Any of these (or 'any'): the player picks one when the item is added to a character (js/items.js).
+      out.bases = s.bases === 'any' ? 'any' : known(s.bases, table.map((x) => x.id), `${name}: a ${kind} it can be`);
+      if (out.bases !== 'any' && out.bases.length < 2) fail(`${name}: give two or more ${kind === 'weapon' ? 'weapons' : 'kinds of armor'} it can be, or any.`);
+    } else if (table) out.base = oneOf(s.base, table.map((x) => x.id), `${name}: the ${kind} it is based on`);
     const { weight } = s;
     if (weight !== undefined && !(Number.isFinite(weight) && weight >= 0 && weight <= 9999)) fail(`${name}: the weight should be a number from 0 to 9999.`);
     if (s.charges && !isObject(s.charges)) fail(`${name}: the charges can’t be read.`);
@@ -1013,6 +1080,7 @@
       features, resources: usesList(s.resources, name, (r, n) => (r.from ? { from: int(r.from, 1, 20, `${n}: the level`) } : {})),
       cantrips, spellsAt, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '',
       listPicks: listPicksOf(s.listPicks, name, 1),
+      speeds: speedsOf(s.speeds, name, 1),
     };
   }
   function cleanRace(s, label) {
@@ -1118,8 +1186,21 @@
       const twice = out[k].find((s, i) => out[k].findIndex((x) => sameEntry(x, s)) !== i);
       if (twice) fail(`${twice.name} is in the pack twice.`);
     });
+    // Optional rules the pack turns on for every character while it is on (PACK_RULES).
+    if (p.rules !== undefined && p.rules !== null) {
+      if (!isObject(p.rules)) fail('The pack’s rules can’t be read.');
+      Object.keys(p.rules).forEach((k) => { if (!(k in PACK_RULES)) fail(`“${String(k).slice(0, 30)}” isn’t a rule the app knows.`); });
+      const rules = Object.fromEntries(Object.keys(PACK_RULES).filter((k) => p.rules[k] === true).map((k) => [k, true]));
+      if (Object.keys(rules).length) out.rules = rules;
+    }
     return out;
   }
+  /** Optional rules a pack can turn on, with what they let a player do (shown on the Content packs page). */
+  const PACK_RULES = {
+    moveRaceIncreases: 'Move race ability score increases: in New character, each increase from the race or subrace can go to another ability score (two increases never to the same one).',
+  };
+  /** The packs that are on with this rule: [pack names]. */
+  const ruleFrom = (rule) => (packs || []).filter((p) => p.on && p.rules && p.rules[rule]).map((p) => p.name);
   /** Run a check: { value } or { error }. Anything unexpected also counts as an error. */
   function attempt(fn) {
     try { return { value: fn() }; } catch (e) { return { error: e instanceof Problem ? e.message : 'This can’t be read.' }; }
@@ -1393,6 +1474,14 @@
         };
       }
       if (pick.languages) mine.languages = { name: `Languages (${s.name})`, type: 'language', summary: `Languages of your choice, from ${s.name}.` };
+      if (pick.skillOrLanguage) {
+        mine.skillOrLanguage = { name: `Skill or language (${s.name})`, type: 'skillOrLanguage', ...(s.skillsFrom && !pick.skills ? { list: s.skillsFrom.slice() } : {}),
+          summary: `A skill or a language of your choice, from ${s.name}.` };
+      }
+      if (pick.weapons) {
+        mine.weapons = { name: `Weapons (${s.name})`, type: 'weapon', allowKnown: true, ...(s.weaponFilter ? { filter: s.weaponFilter } : {}),
+          summary: `Weapons of your choice, from ${s.name}. You become proficient with them.` };
+      }
       if (pick.tools) {
         const kind = s.toolKind && WASD.TOOLS[s.toolKind] ? s.toolKind : '';
         mine.tools = { name: `${kind ? TOOL_WORDS[kind] || 'Tools' : 'Tools'} (${s.name})`, type: 'tool', pool: () => (kind ? WASD.TOOLS[kind] : Object.values(WASD.TOOLS).flat()), summary: `Tools of your choice, from ${s.name}.` };
@@ -1411,11 +1500,15 @@
       }
       // The companion to pick, when it has two or more (js/rules.js reads it).
       if ((s.companions || []).length > 1) mine.companion = companionGroup(s.name, s.companions);
+      // A damage type to choose for extra damage (js/rules.js reads it), at that damage's level.
+      const when = {};
+      (s.extraDamage || []).filter((x) => x.types).forEach((x) => { mine[`type-${slug(x.name)}`] = typeGroup(x, s.name); when[`type-${slug(x.name)}`] = x.level; });
       Object.keys(mine).forEach((k) => { subGroups[`${key}-${k}`] = { ...mine[k], pack: p.name }; });
       list.push({
         ...s, level: srd.level, title: srd.title, pack: p.name,
         alwaysPrepared: always, spellList: names(s.spellList),
-        choices: [...Object.keys(mine).map((k) => ({ group: `${key}-${k}`, level: k === 'save' ? s.save.level || srd.level : k === 'kind' ? s.kinds.level || srd.level : k === 'companion' ? companionLevel(s.companions, srd.level) : srd.level, count: ['save', 'kind', 'companion'].includes(k) ? 1 : pick[k] })), ...listChoices(s)],
+        choices: [...Object.keys(mine).map((k) => ({ group: `${key}-${k}`, level: when[k] ? when[k] : k === 'save' ? s.save.level || srd.level : k === 'kind' ? s.kinds.level || srd.level : k === 'companion' ? companionLevel(s.companions, srd.level) : srd.level, count: when[k] || ['save', 'kind', 'companion'].includes(k) ? 1 : pick[k] })),
+          ...Object.keys(s.pickLater || {}).filter((k) => mine[k]).flatMap((k) => Object.keys(s.pickLater[k]).map((l) => ({ group: `${key}-${k}`, level: Number(l), count: s.pickLater[k][l] }))), ...listChoices(s)],
         // Its own spellcasting counts only for a class that doesn't cast (WASD.castingOf).
         casting: cd.casting ? null : castingData(s.casting),
         track: subTrack,
@@ -1445,6 +1538,10 @@
           summary: `${k === 'expertise' ? 'Expertise in skills you are proficient in' : `${words} of your choice`}, from ${s.name}.`,
         };
         Object.keys(s.pick[k]).forEach((l) => choices.push({ group: id, level: Number(l), count: s.pick[k][l] }));
+      });
+      (s.extraDamage || []).filter((x) => x.types).forEach((x) => {
+        optGroups[`${key}-type-${slug(x.name)}`] = { ...typeGroup(x, s.name), pack: p.name };
+        choices.push({ group: `${key}-type-${slug(x.name)}`, level: x.level || s.level, count: 1 });
       });
       if ((s.companions || []).length > 1) {
         optGroups[`${key}-companion`] = { ...companionGroup(s.name, s.companions), pack: p.name };
@@ -1478,6 +1575,9 @@
     // The groups to turn features on come first: what they turn on is read from the save (WASD.classOptionsOf).
     WASD.CHOICE_ORDER = [...Object.keys(optIn), ...WASD.CHOICE_ORDER];
   }
+  /** The damage type of extra damage, chosen once (js/rules.js uses it). */
+  const typeGroup = (x, from) => ({ name: `${x.name}: damage type (${from})`, type: 'option', options: x.types.map((t) => ({ id: t, name: t[0].toUpperCase() + t.slice(1), summary: '' })),
+    summary: `Choose the damage type of ${x.name}.` });
   /** The choice of one companion of several (js/rules.js shows the chosen one). */
   const companionGroup = (from, list) => ({ name: `Companion (${from})`, type: 'option', options: list.map((c) => ({ id: slug(c.name), name: c.name, summary: c.kind || '' })),
     summary: `Choose the creature that fights beside you, from ${from}.` });
@@ -1559,6 +1659,8 @@
     /** The same for a subclass whose class isn't (or has no subclasses). */
     classMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
+    ruleFrom, // (rule) -> the names of the packs that are on with that optional rule
+    PACK_RULES,
     /** The optional class features in use for a class (each with id, the slug of its name), and their picks' group ids. */
     classOptionsFor: (className) => (own(optionsInUse, className) ? optionsInUse[className] : []),
     optionGroupKey,

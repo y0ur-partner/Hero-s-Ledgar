@@ -314,7 +314,19 @@
         options = def.pool().map((n) => ({ id: n, name: n, summary: '', why: fixedTools.includes(n) || out.tools.includes(n) ? 'Already proficient' : '' }));
       } else if (def.type === 'weapon') {
         const known = (w) => !weaponProfs || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id) || out.weapons.includes(w.id);
-        options = WASD.WEAPONS.map((w) => ({ id: w.id, name: w.name, summary: `${w.cat === 'simple' ? 'Simple' : 'Martial'} ${w.kind} weapon`, why: known(w) ? 'Already proficient' : '' }));
+        // def.filter: { without: [properties], also: [weapon ids] } (a pack subclass's, like weapons it trains with).
+        // def.allowKnown: a weapon you are already proficient with can be chosen (it becomes one of the subclass's weapons).
+        const f = def.filter;
+        const fits = (w) => !f || (f.also || []).includes(w.id) || !(f.without || []).some((p) => (w.props || []).includes(p));
+        const mine = Array.isArray(saved[id]) ? saved[id] : [];
+        options = WASD.WEAPONS.filter(fits).map((w) => ({ id: w.id, name: w.name, summary: `${w.cat === 'simple' ? 'Simple' : 'Martial'} ${w.kind} weapon${def.allowKnown && known(w) && !mine.includes(w.id) ? ', already proficient' : ''}`,
+          why: def.allowKnown ? '' : known(w) ? 'Already proficient' : '' }));
+      } else if (def.type === 'skillOrLanguage') {
+        // A skill (from def.list, or any) or a language: either counts as one pick.
+        options = [
+          ...(def.list || SKILL_NAMES()).map((n) => ({ id: n, name: n, summary: 'Skill', why: baseSkills[n] || out.skills[n] ? 'Already proficient' : '' })),
+          ...[...WASD.LANGUAGES.standard, ...WASD.LANGUAGES.exotic].map((n) => ({ id: n, name: n, summary: 'Language', why: fixedLangs.includes(n) || out.languages.includes(n) ? 'Already known' : '' })),
+        ];
       } else if (def.type === 'skill') {
         // def.list: only these skills (a pack subclass's). def.expertise: they get expertise too, so one you are
         // already proficient in can be chosen (Knowledge Domain style); one with expertise can't.
@@ -359,6 +371,7 @@
       if (def.type === 'tool') out.tools.push(...picks);
       if (def.type === 'weapon') out.weapons.push(...picks);
       if (def.type === 'skillOrTool') picks.forEach((n) => { if (SKILL_NAMES().includes(n)) out.skills[n] = 'proficient'; else out.tools.push(n); });
+      if (def.type === 'skillOrLanguage') picks.forEach((n) => { if (SKILL_NAMES().includes(n)) out.skills[n] = 'proficient'; else out.languages.push(n); });
       if (def.type === 'expertise') picks.forEach((n) => { out.skills[n] = 'expertise'; });
       if (def.type === 'spell' && def.fromKnown) picks.forEach((n) => { out.marks[n] = { mark: def.mark, source: def.source, cls: owner.name }; });
       else if (def.type === 'spell') picks.forEach((n) => out.spells.push({ name: n, source: def.source, counted: !!def.counted, ability: def.ability || (def.feat && ctx.featCaster.spellAbility), arcanum: !!def.arcanum,

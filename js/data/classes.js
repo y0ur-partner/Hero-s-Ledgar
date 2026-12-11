@@ -963,6 +963,15 @@ WASD.racePicks = function (name) {
   return { abilities: (r && r.abilityPicks) || null, skills: (r && r.skillPicks) || 0 };
 };
 
+/** The race's and subrace's own ability score increases, in order: [{ from, key, value }] (not the ones the player picks). */
+WASD.raceIncreases = function (race, subrace) {
+  const r = WASD.raceDef(race);
+  if (!r) return [];
+  const sub = r.subraces.find((s) => s.name === subrace) || null;
+  return [...Object.keys(r.bonuses).map((k) => ({ from: race, key: k, value: r.bonuses[k] })),
+    ...(sub ? Object.keys(sub.bonuses).map((k) => ({ from: sub.name, key: k, value: sub.bonuses[k] })) : [])];
+};
+
 /**
  * A race as the sheet uses it, with the chosen subrace and choices folded in.
  *   WASD.raceInfo('Elf', { subrace: 'High Elf' })
@@ -986,8 +995,8 @@ WASD.raceInfo = function (name, opts) {
     bonuses[key] = (bonuses[key] || 0) + value;
     (bonusParts[key] = bonusParts[key] || []).push({ from, value });
   };
-  Object.keys(r.bonuses).forEach((k) => addBonus(split.race, k, r.bonuses[k]));
-  if (sub) Object.keys(sub.bonuses).forEach((k) => addBonus(sub.name, k, sub.bonuses[k]));
+  // o.moves: where each fixed increase goes instead (an optional rule from a pack: WASD.raceIncreases lists them in order).
+  WASD.raceIncreases(split.race, sub ? sub.name : '').forEach((x, i) => addBonus(x.from, (o.moves || [])[i] || x.key, x.value));
   if (r.abilityPicks) (o.abilityPicks || []).filter(Boolean).slice(0, r.abilityPicks.count || 2).forEach((k) => addBonus(split.race, k, r.abilityPicks.value));
 
   const skills = { ...(r.skills || {}), ...((sub && sub.skills) || {}) };

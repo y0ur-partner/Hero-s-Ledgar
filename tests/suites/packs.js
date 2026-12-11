@@ -595,6 +595,86 @@ async function bonusesAndExtras() {
   setPacks([]); await tick(100);
 }
 
+// Weapon and skill-or-language picks, later picks, a chosen damage type, other speeds, any-base items, moving race increases.
+const SMALL = {
+  id: 'small', name: 'Small Gaps',
+  subclasses: [{ class: 'Monk', name: 'Way of Tests', features: { 3: [{ name: 'Test Weapons', summary: 'Made up.' }] },
+    pick: { weapons: 2, skillOrLanguage: 1 }, pickLater: { weapons: { 6: 1 } }, weaponFilter: { without: ['heavy', 'special'], also: ['longbow'] }, skillsFrom: ['History', 'Insight'],
+    extraDamage: [{ name: 'Test Wrath', dice: '1d6', types: ['necrotic', 'radiant'] }], speeds: [{ kind: 'swim', feet: 'walk', level: 6, note: 'in calm water' }] }],
+  items: [{ name: 'Test Blade', kind: 'weapon', bases: ['longsword', 'scimitar'], modifiers: [{ stat: 'toHit', value: 1 }] }, { name: 'Test Mail', kind: 'armor', bases: 'any' }],
+  rules: { moveRaceIncreases: true },
+};
+async function smallGaps() {
+  ok(/later picks of weapons need a first pick/.test(sub({ pickLater: { weapons: { 3: 1 } } })) && /come after level 1/.test(sub({ pick: { weapons: 1 }, pickLater: { weapons: { 1: 1 } } }))
+    && /weapon property/.test(sub({ pick: { weapons: 1 }, weaponFilter: { without: ['sharp'] } })) && /at least two damage types/.test(sub({ extraDamage: [{ name: 'X', dice: '1d4', types: ['fire'] }] }))
+    && /kind of speed/.test(sub({ speeds: [{ kind: 'dig', feet: 10 }] })) && /two or more/.test(err({ items: [{ name: 'X', kind: 'weapon', bases: ['longsword'] }] }))
+    && /isn’t a rule the app knows/.test(err({ rules: { flanking: true } })) && !err({ ...SMALL }), 'the new fields are checked');
+  setPacks([SMALL]); await tick(100);
+  const key = K.subGroupKey('Monk', 'Way of Tests');
+  const raw = mk('Monk', 3, 'Way of Tests');
+  let d = WASD.rules.derive(raw);
+  const wg = d.choices.find((g) => g.id === `${key}-weapons`);
+  const ids = wg ? wg.options.map((o) => o.id) : [];
+  ok(wg && wg.allowed === 2 && ids.includes('longbow') && !ids.includes('greatsword') && !ids.includes('lance') && ids.includes('quarterstaff') && !wg.options.find((o) => o.id === 'quarterstaff').why,
+    'weapons: two, without heavy or special weapons but the longbow, and a monk weapon can be chosen: ' + ids.join());
+  ok(WASD.rules.derive(mk('Monk', 6, 'Way of Tests')).choices.find((g) => g.id === `${key}-weapons`).allowed === 3, 'one more at Monk 6');
+  const sl = d.choices.find((g) => g.id === `${key}-skillOrLanguage`);
+  ok(sl && sl.options.some((o) => o.id === 'History') && !sl.options.some((o) => o.id === 'Arcana') && sl.options.some((o) => o.id === 'Elvish'), 'a skill (History or Insight) or a language');
+  raw.choices = { ...(raw.choices || {}), [`${key}-weapons`]: ['longbow', 'quarterstaff'], [`${key}-skillOrLanguage`]: ['Elvish'] };
+  d = WASD.rules.derive(raw);
+  ok(d.equipment.weaponProfs.includes('longbow') && d.languages.includes('Elvish'), 'picked: the longbow, and Elvish');
+  let wrath = d.combat.attacks.find((a) => a.name === 'Test Wrath');
+  ok(wrath && wrath.damage[0].type === 'necrotic or radiant' && /Choose its damage type/.test(wrath.note), 'the damage type is asked for: ' + JSON.stringify(wrath));
+  raw.choices[`${key}-type-test-wrath`] = ['radiant'];
+  wrath = WASD.rules.derive(raw).combat.attacks.find((a) => a.name === 'Test Wrath');
+  ok(wrath.damage[0].type === 'radiant' && !/Choose/.test(wrath.note), 'radiant once chosen');
+  ok(!d.combat.otherSpeeds.length, 'no swimming speed before 6');
+  const d6 = WASD.rules.derive(mk('Monk', 6, 'Way of Tests'));
+  const swim = d6.combat.otherSpeeds[0];
+  ok(swim && swim.kind === 'swim' && swim.feet === d6.combat.speed && /in calm water/.test(swim.note), 'Monk 6: swim equal to walking: ' + JSON.stringify(swim));
+  WASD.addCharacter(mk('Monk', 6, 'Way of Tests')); await go('#/card/combat');
+  ok(new RegExp(`Swim ${d6.combat.speed} ft \\(in calm water`).test(page()), 'shown under Speed');
+  // An item that can be any of several weapons: the player picks one when adding it.
+  await go('#/card/equipment'); await click('#item-new'); await click('#itemKind-pack'); await put('#packItem', 'Test Blade');
+  ok($('#packBase') && [...$('#packBase').options].map((o) => o.value).join() === ',longsword,scimitar' && /Weapon: Longsword or Scimitar, chosen when you add it/.test(body()), 'which weapon is it: ' + body());
+  await next();
+  ok(/Choose which weapon it is/.test(error()) && focusId() === 'packBase', 'it has to be chosen');
+  await put('#packBase', 'scimitar'); await next();
+  const blade = WASD.raw.equipment.items.find((i) => i.name === 'Test Blade');
+  ok(blade && blade.srd === 'scimitar' && WASD.raw.combat.attacks.find((a) => a.itemId === blade.id).damage[0].dice === '1d6', 'a scimitar: ' + JSON.stringify(blade));
+  // Moving race increases: an optional rule from a pack.
+  ok(K.ruleFrom('moveRaceIncreases').join() === 'Small Gaps', 'the rule is on with the pack');
+  const moved = WASD.raceInfo('Dwarf', { subrace: 'Hill Dwarf', moves: ['int', 'cha'] }).bonuses;
+  ok(moved.int === 2 && moved.cha === 1 && !moved.con && !moved.wis, 'Hill Dwarf: +2 and +1 moved to Intelligence and Charisma: ' + JSON.stringify(moved));
+  const f = { charName: 'Tess', className: 'Wizard', race: 'Dwarf', subrace: 'Hill Dwarf', raceMoveOn: 'move', raceMove1: 'int', raceMove2: 'cha' };
+  Object.entries(WASD.classData.Wizard.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+  const plain = WASD.newCharacter.build({ ...f, raceMoveOn: '' }).abilityScores;
+  const built = WASD.newCharacter.build(f).abilityScores;
+  ok(built.int === plain.int + 2 && built.con === plain.con - 2 && built.cha === plain.cha + 1 && built.wis === plain.wis - 1, 'New character uses them: ' + JSON.stringify([plain, built]));
+  await go('#/content');
+  const btnId = '#pack-rule-moveRaceIncreases-small';
+  ok($(btnId) && $(btnId).getAttribute('aria-pressed') === 'true', 'the Content page shows the rule, on');
+  await click(btnId);
+  ok(!K.list()[0].rules && !K.ruleFrom('moveRaceIncreases').length && WASD.newCharacter.build(f).abilityScores.int === plain.int && /off in Small Gaps/.test(status()), 'turned off: ' + status());
+  // The subclass form: weapon picks with a filter and a later pick, skill or language, a chosen damage type, a speed. Editing keeps them.
+  setPacks([{ id: 'p1', name: 'Form Pack', subclasses: [SMALL.subclasses[0]], spells: [] }]); await go('#/content');
+  const before = JSON.stringify(K.list()[0].subclasses[0]);
+  await click('[data-action="pack-edit"]');
+  while (!/Rules the app applies/.test(heading())) await next();
+  ok($('#pick-weapons').value === '2' && $('#wf-without-heavy').checked && /Longbow/.test($('#wfAlso').value) && $('#later-weapons').value === '6: 1' && $('#pick-skillOrLanguage').value === '1'
+    && $('#xd1-type2').value === 'radiant' && $('#spd-swim').value === 'walk' && $('#spd-swim-level').value === '6', 'the form shows them');
+  await put('#later-weapons', '2: 1'); await next();
+  ok(/levels after 3/.test(error()) && focusId() === 'later-weapons', 'later picks come after the subclass level: ' + error());
+  await put('#later-weapons', '6: 1'); await put('#wfAlso', 'Longbow, Laser'); await next();
+  ok(/Laser/.test(error()), 'allowed weapons are checked: ' + error());
+  await put('#wfAlso', 'Longbow');
+  while (!/Review/.test(heading())) await next();
+  ok(/2 weapons of the player’s choice, without the heavy or special property \(and longbow\)/.test(body()) && /a swimming speed equal to the walking speed from level 6/.test(body()) && /skill or language/.test(body()), 'review: ' + body());
+  await next();
+  ok(JSON.stringify(K.list()[0].subclasses[0]) === before, 'editing keeps them: ' + JSON.stringify(K.list()[0].subclasses[0]));
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so leave out the cantrips/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -766,7 +846,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

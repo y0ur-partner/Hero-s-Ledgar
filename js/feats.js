@@ -14,7 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
@@ -37,6 +37,7 @@
     return [
       s.raise ? `+${s.raise.by} ${orList(s.raise.from.map(abilityName))} (to 20 at most)${s.raise.save ? `, and proficiency in ${s.raise.from.length > 1 ? 'that ability’s' : 'its'} saving throws` : ''}` : '',
       ...bonusText(s.modifiers),
+      ...WASD.formParts.speedText(s.speeds, null),
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
       mediumText(s.mediumArmor),
       s.unarmedDie ? `unarmed strikes deal 1${s.unarmedDie} + Strength (a row on the Combat card)` : '',
@@ -202,6 +203,7 @@
     f.repeatable = !!s.repeatable;
     f.spellClass = s.spellClass || '';
     f.cantripsAttack = !!s.cantripsAttack;
+    addSpeeds(f, s.speeds);
     f.mediumDex = s.mediumArmor && s.mediumArmor.maxDex ? String(s.mediumArmor.maxDex) : '';
     f.mediumStealth = !!(s.mediumArmor && s.mediumArmor.stealth);
     f.unarmedDie = s.unarmedDie || '';
@@ -237,6 +239,7 @@
       prerequisiteRace: names(f.needsRace), prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
       raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
       modifiers: bonusesFrom(f),
+      speeds: speedsFrom(f),
       armorProf: F.PROFS.filter(([k, v]) => k === 'armor' && f[`prof-armor-${v}`]).map(([, v]) => v),
       weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
@@ -289,10 +292,11 @@
           ${Number(f.raiseBy) ? boxes(f, 'raise', 'Which one? Check several if the player chooses', ABILITIES.map((a) => [a.key, a.name]), 'No score can go above 20.')
             + tick(f, 'raiseSave', 'Also gives proficiency in saving throws with that ability') : ''}
           <h3>Bonuses</h3>
-          ${bonusRows(f)}`,
+          ${bonusRows(f)}
+          ${speedFields(f)}`,
         validate({ fields: f }) {
           if (Number(f.raiseBy) && !KEYS.some((k) => f[`raise-${k}`])) return { message: 'Check which ability score goes up.', field: 'raise-str' };
-          return bonusError(f);
+          return bonusError(f) || speedError(f);
         },
       },
       {

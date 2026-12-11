@@ -33,7 +33,17 @@
     ...bonusText(def.modifiers), ...(def.extra || []).map((d) => `+${d.dice} ${d.type} damage`),
     def.attunement ? 'needs attunement' : '', def.charges ? `${def.charges.max} ${def.charges.max === 1 ? 'charge' : 'charges'} (${CHARGES[def.charges.recharge]})` : '',
   ].filter(Boolean);
+  /** The weapons or armors an item can be (bases: ids or 'any'; armor without shields). */
+  const basesOf = (def) => {
+    const table = def.kind === 'weapon' ? WASD.WEAPONS : WASD.ARMOR.filter((a) => a.cat !== 'shield');
+    return def.bases === 'any' ? table : table.filter((x) => (def.bases || []).includes(x.id));
+  };
   function describe(def) {
+    if (def.bases) {
+      const what = def.kind === 'weapon' ? 'weapon' : 'armor';
+      const magic = magicText(def);
+      return `${def.bases === 'any' ? `Any ${what}` : `${cap(what)}: ${WASD.listNames(basesOf(def).map((x) => x.name), 'or')}`}, chosen when you add it.${magic.length ? ` ${cap(magic.join(', '))}.` : ''}`;
+    }
     const s = statsOf(def);
     const base = !s ? (def.kind === 'shield' ? 'Shield. +2 AC while you hold it.' : def.kind === 'accessory' ? 'Worn or held.' : def.consumable ? 'Gear that is used up.' : 'Gear.')
       : `${def.base && !K.same(s.name, def.name) ? `${s.name}. ` : ''}${def.kind === 'weapon' ? weaponText(s) : `${cap(s.cat)} armor. ${armorText(s)}`}`;
@@ -140,7 +150,8 @@
     const [plus, rest] = splitPlus(def.kind, def.modifiers || []);
     const s = def.stats || {};
     const f = {
-      ...START, itemKind: def.kind === 'shield' ? 'armor' : def.kind, weaponId: def.kind === 'weapon' ? def.base || 'own' : '', armorId: def.kind === 'shield' ? 'shield' : def.kind === 'armor' ? def.base || 'own' : '',
+      ...START, itemKind: def.kind === 'shield' ? 'armor' : def.kind, weaponId: def.kind === 'weapon' ? (def.bases ? 'any' : def.base || 'own') : '', armorId: def.kind === 'shield' ? 'shield' : def.kind === 'armor' ? (def.bases ? 'any' : def.base || 'own') : '',
+      ...(Array.isArray(def.bases) ? Object.fromEntries(def.bases.map((x) => [`anyBase-${x}`, true])) : {}),
       itemMagic: true, entryName: def.name, itemName: def.name, gearName: def.name, gearUse: def.consumable ? 'consumable' : 'gear', gearQty: String(def.qty || 1), plus,
       attunement: !!def.attunement, chargesMax: def.charges ? String(def.charges.max) : '', chargesRest: (def.charges || { recharge: 'long' }).recharge, itemText: def.text || '', itemWeight: def.weight === undefined ? '' : String(def.weight),
       extraDice: ((def.extra || [])[0] || { dice: '' }).dice, extraType: ((def.extra || [])[0] || { type: 'fire' }).type,
@@ -160,8 +171,10 @@
     const stats = kind === 'weapon' ? ['toHit', 'damage'] : ['ac'];
     const magic = f.itemMagic || kind === 'accessory' || f[`${kind}Id`] === 'own';
     const def = { name, kind };
-    if (kind === 'weapon' && f.weaponId !== 'own') def.base = f.weaponId;
-    if (kind === 'armor' && f.armorId !== 'own') def.base = f.armorId;
+    if (kind === 'weapon' && f.weaponId === 'any') def.bases = anyBases(f);
+    else if (kind === 'weapon' && f.weaponId !== 'own') def.base = f.weaponId;
+    if (kind === 'armor' && f.armorId === 'any') def.bases = anyBases(f);
+    else if (kind === 'armor' && f.armorId !== 'own') def.base = f.armorId;
     if (isOwn(f, 'weapon')) def.stats = { cat: f['w-cat'], kind: f['w-kind'], dice: val(f, 'w-dice'), type: f['w-type'], props: PROPS.filter((p) => f[`w-prop-${p}`]), range: val(f, 'w-range'), versatile: val(f, 'w-versatile') };
     if (isOwn(f, 'armor')) def.stats = { cat: f['a-cat'], base: whole(f, 'a-base'), str: whole(f, 'a-str') || 0, stealth: !!f['a-stealth'] };
     if (kind === 'gear' && f.gearUse === 'consumable') def.consumable = true;
@@ -263,18 +276,32 @@
     <p class="hint" id="gearUse-hint">Ammunition is counted down as you attack: arrows for a bow, bolts for a crossbow, bullets for a sling. You can choose other ammunition under the attack on the Combat card.</p>
   </fieldset>`;
   /** The kind of item and the list for a weapon or armor. facts(kind, data): the text under the list. */
-  function kindFields(f, { packs, facts }) {
+  /** In the pack form: the weapons or armors an "any" item can be, ticked (none ticked: any). */
+  const anyFields = (f) => {
+    const table = f.itemKind === 'weapon' ? WASD.WEAPONS : WASD.ARMOR.filter((a) => a.cat !== 'shield');
+    return `<fieldset class="choices form-group"><legend>Which ${f.itemKind === 'weapon' ? 'weapons' : 'armor'} it can be</legend><p class="hint">Tick none for any. The player picks one when adding the item.</p>
+      ${table.map((x) => tick(f, `anyBase-${x.id}`, x.name)).join('')}</fieldset>`;
+  };
+  const anyBases = (f) => {
+    const table = f.itemKind === 'weapon' ? WASD.WEAPONS : WASD.ARMOR.filter((a) => a.cat !== 'shield');
+    const ticked = table.filter((x) => f[`anyBase-${x.id}`]).map((x) => x.id);
+    return ticked.length ? ticked : 'any';
+  };
+  function kindFields(f, { packs, facts, any }) {
     const radio = (v, label) => `<div class="choice choice--inline"><input type="radio" name="itemKind" id="itemKind-${v}" value="${v}"${f.itemKind === v ? ' checked' : ''}><label for="itemKind-${v}">${label}</label></div>`;
-    const list = { weapon: [WASD.weaponData(f.weaponId), 'Weapon', 'weaponId', weaponOptions(f.weaponId) + ownOption(f.weaponId, 'Another weapon (enter its numbers)'), 'Weapons from the free rules (SRD). Its attack appears on the Combat card while it is equipped.'],
-      armor: [WASD.armorData(f.armorId), 'Armor or shield', 'armorId', armorOptions(f.armorId) + ownOption(f.armorId, 'Other armor (enter its numbers)'), 'Armor from the free rules (SRD). Only one suit of armor can be equipped at a time.'] }[f.itemKind];
+    const anyOption = (current, what) => (any ? `<option value="any"${current === 'any' ? ' selected' : ''}>Any of several ${what} (the player picks when adding it)</option>` : '');
+    const list = { weapon: [WASD.weaponData(f.weaponId), 'Weapon', 'weaponId', weaponOptions(f.weaponId) + ownOption(f.weaponId, 'Another weapon (enter its numbers)') + anyOption(f.weaponId, 'weapons'), 'Weapons from the free rules (SRD). Its attack appears on the Combat card while it is equipped.'],
+      armor: [WASD.armorData(f.armorId), 'Armor or shield', 'armorId', armorOptions(f.armorId) + ownOption(f.armorId, 'Other armor (enter its numbers)') + anyOption(f.armorId, 'armors'), 'Armor from the free rules (SRD). Only one suit of armor can be equipped at a time.'] }[f.itemKind];
     return `<fieldset class="choices"><legend>Kind of item</legend>${radio('weapon', 'Weapon')}${radio('armor', 'Armor or shield')}${radio('accessory', 'Worn or held item (ring, cloak, wand)')}${radio('gear', 'Other item')}${packs ? radio('pack', 'From your content packs') : ''}</fieldset>
       ${list ? `<div class="field"><label for="${list[2]}">${list[1]}</label>
         <select class="input" id="${list[2]}" name="${list[2]}" aria-describedby="item-facts"><option value="">Choose</option>${list[3]}</select></div>
-        <p class="hint" id="item-facts">${esc(f[list[2]] === 'own' ? 'You enter its numbers on the next step.' : list[0] ? facts(f.itemKind, list[0]) : list[4])}</p>` : ''}`;
+        <p class="hint" id="item-facts">${esc(f[list[2]] === 'own' ? 'You enter its numbers on the next step.' : f[list[2]] === 'any' ? 'Its numbers come from the one the player picks.' : list[0] ? facts(f.itemKind, list[0]) : list[4])}</p>
+        ${f[list[2]] === 'any' ? anyFields(f) : ''}` : ''}`;
   }
   const kindError = (f) => {
-    if (f.itemKind === 'weapon' && f.weaponId !== 'own' && !WASD.weaponData(f.weaponId)) return { message: 'Choose a weapon.', field: 'weaponId' };
-    if (f.itemKind === 'armor' && f.armorId !== 'own' && !WASD.armorData(f.armorId)) return { message: 'Choose armor or a shield.', field: 'armorId' };
+    if (f.itemKind === 'weapon' && !['own', 'any'].includes(f.weaponId) && !WASD.weaponData(f.weaponId)) return { message: 'Choose a weapon.', field: 'weaponId' };
+    if (f.itemKind === 'armor' && !['own', 'any'].includes(f.armorId) && !WASD.armorData(f.armorId)) return { message: 'Choose armor or a shield.', field: 'armorId' };
+    if (f[`${f.itemKind}Id`] === 'any' && Array.isArray(anyBases(f)) && anyBases(f).length === 1) return { message: 'Tick two or more, or none for any.', field: `anyBase-${anyBases(f)[0]}` };
     return null;
   };
   const baseFacts = (kind, s) => (kind === 'weapon' ? weaponText(s) : armorText(s));
@@ -306,12 +333,18 @@
               ${f.itemKind === 'gear' ? qtyField(f) + useRadios(f) : ''}
               ${f.itemKind === 'pack' ? `<div class="field"><label for="packItem">Item</label>
                 <select class="input" id="packItem" name="packItem" aria-describedby="item-facts"><option value="">Choose</option>${K.items().map((x) => `<option value="${esc(x.name)}"${f.packItem === x.name ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-                <p class="hint pre-line" id="item-facts">${esc(def ? `${describe(def)}${def.text ? `\n${def.text}` : ''} From your pack ${def.pack}.` : 'Items you added on the Content packs page.')}</p>` : ''}
+                <p class="hint pre-line" id="item-facts">${esc(def ? `${describe(def)}${def.text ? `\n${def.text}` : ''} From your pack ${def.pack}.` : 'Items you added on the Content packs page.')}</p>
+                ${def && def.bases ? `<div class="field"><label for="packBase">Which ${def.kind === 'weapon' ? 'weapon' : 'armor'} is it?</label>
+                  <select class="input" id="packBase" name="packBase"><option value="">Choose</option>${basesOf(def).map((x) => `<option value="${x.id}"${f.packBase === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}` : ''}
               ${['weapon', 'armor'].includes(f.itemKind) && f[`${f.itemKind}Id`] !== 'own' ? tick(f, 'itemMagic', 'It is magic, or has its own name') : ''}
               ${f.itemKind === 'gear' ? tick(f, 'itemMagic', 'It has charges or a description') : ''}`;
           },
           validate({ fields: f }) {
-            if (f.itemKind === 'pack') return packItem(f) ? null : { message: 'Choose an item.', field: 'packItem' };
+            if (f.itemKind === 'pack') {
+              const d = packItem(f);
+              if (!d) return { message: 'Choose an item.', field: 'packItem' };
+              return d.bases && !basesOf(d).some((x) => x.id === f.packBase) ? { message: `Choose which ${d.kind === 'weapon' ? 'weapon' : 'armor'} it is.`, field: 'packBase' } : null;
+            }
             const e = kindError(f) || (named(f) && nameCheck(f, 'gearName')) || (f.itemKind === 'gear' && qtyError(f)) || null;
             // The name starts as the weapon's or armor's own.
             if (!e && special(f) && !named(f) && f.namedFor !== baseName(f)) { f.itemName = baseName(f); f.namedFor = baseName(f); }
@@ -328,7 +361,8 @@
         }),
       ],
       onFinish({ fields: f }) {
-        const def = f.itemKind === 'pack' ? packItem(f) : K.checkEntry('items', defFrom(f, nameOf(f))).value;
+        let def = f.itemKind === 'pack' ? packItem(f) : K.checkEntry('items', defFrom(f, nameOf(f))).value;
+        if (def.bases) { def = { ...def, base: f.packBase }; delete def.bases; } // the one the player picked
         WASD.updateCharacter((raw) => give(raw, def, f.itemKind === 'gear' ? whole(f, 'gearQty') : 1));
         const where = def.kind === 'gear' ? (def.consumable ? ' It is on the Currency & consumables tab.' : '') : ` Press Equip to use it${def.attunement ? ', and Attune for its magic' : ''}.`;
         WASD.announce(`${def.name} added to your items.${where}`);
@@ -396,10 +430,11 @@
         {
           title: 'Name and kind',
           rerenderOnChange: onSelect,
+          actions: { toggle: rowActions.toggle }, // the weapons or armors an "any" item can be
           render: ({ fields: f }) => `
             ${entry ? '<p>Characters that already have this item keep their own copy. Change those with Edit on the Equipment card.</p>' : E.packFields(f)}
             ${input(f, 'entryName', 'Item name', { max: K.MAX.name })}
-            ${kindFields(f, { facts: baseFacts })}
+            ${kindFields(f, { facts: baseFacts, any: true })}
             ${f.itemKind === 'gear' ? useRadios(f) : ''}`,
           validate: ({ fields: f }) => (!entry && E.packError(f)) || E.nameError(f, 'items', '', entry) || kindError(f),
         },

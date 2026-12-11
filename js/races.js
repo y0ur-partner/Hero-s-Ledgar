@@ -45,6 +45,7 @@
       s.heavyArmorNoSlow ? 'heavy armor doesn’t lower your speed' : '',
       s.unarmored ? `natural armor: Armor Class ${s.unarmored.base}${s.unarmored.dex ? ' + your Dexterity modifier' : ''} when you wear no armor` : '',
       ...bonusText(s.modifiers),
+      ...WASD.formParts.speedText(s.speeds, 1),
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.from > 1 ? `, from level ${r.from}` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       (s.cantrips || []).length ? `the ${s.cantrips.length === 1 ? 'cantrip' : 'cantrips'} ${WASD.listNames(s.cantrips)}` : '',
       ...Object.keys(s.spellsAt || {}).map((l) => `${WASD.listNames(s.spellsAt[l])} once per long rest from level ${l}`),
@@ -76,6 +77,7 @@
     (s.weaponProf || []).filter(isCategory).forEach((x) => { f[`prof-weapon-${x}`] = true; });
     (s.features || []).forEach((x) => addRow(f, 'trait', { name: x.name, text: x.summary }));
     addBonuses(f, s.modifiers);
+    WASD.formParts.addSpeeds(f, s.speeds);
     (s.resources || []).forEach((r) => addRow(f, 'uses', { name: r.name, from: String(r.from || 1), count: usesValue(r), rest: r.recharge, again: againValue(r) }));
     Object.keys(s.spellsAt || {}).forEach((l) => addRow(f, 'spellAt', { level: l, names: s.spellsAt[l].join(', ') }));
     addListPicks(f, s.listPicks);
@@ -96,6 +98,7 @@
       heavyArmorNoSlow: !!f.heavyNoSlow, feat: !!f.raceFeat, unarmored: f.armorBase ? { base: Number(f.armorBase), dex: !!f.armorDex } : null,
       features: filled(f, 'trait', 'name').map((n) => ({ name: val(f, `trait${n}-name`), summary: val(f, `trait${n}-text`) })),
       modifiers: bonusesFrom(f),
+      speeds: WASD.formParts.speedsFrom(f, { from: 1 }),
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), from: Number(f[`uses${n}-from`]), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], ...againFrom(f[`uses${n}-again`]) })),
       cantrips: E.realNames(f.cantripNames), spellsAt, spellAbility: f.spellAbility,
       listPicks: listPicksFrom(f, true),
@@ -197,13 +200,14 @@
               + '<p class="hint">It counts when you wear no armor, and the best way to work out your Armor Class is used. A shield still adds its bonus.</p>')}
             <h3>Bonuses</h3>
             ${bonusRows(f, { scores: false })}
+            ${WASD.formParts.speedFields(f, { from: 1, unit: 'character level' })}
             <h3>Limited uses</h3>
             <p class="hint">For something you can do a number of times before a rest, like a breath weapon. It gets a counter on the Combat card.</p>
             ${rows(f, 'uses', 'Limited use', 'name', { from: '1', count: '1', rest: 'long' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
               + select(f, `${p}from`, 'From character level', levelsFrom(1), { narrow: true }) + select(f, `${p}count`, 'How many uses', USES)
               + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p))}
             ${listRows(f, { from: 1, unit: 'character level' })}`,
-          validate: ({ fields: f }) => bonusError(f) || usesError(f),
+          validate: ({ fields: f }) => bonusError(f) || WASD.formParts.speedError(f) || usesError(f),
         },
         {
           title: 'Spells (optional)',

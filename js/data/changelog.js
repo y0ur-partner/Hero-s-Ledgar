@@ -5,6 +5,17 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Weapon picks, other speeds and more for content packs',
+    items: [
+      'A subclass in your content pack can let you choose weapons (one you already know counts too, and the list can leave some out), a skill or a language, and more picks at later levels.',
+      'Climbing, swimming and flying speeds from a pack race, subrace, feat, subclass or optional feature are shown under Speed on the Combat card.',
+      'Extra damage can let you choose its damage type once, on the Features card or in Level Up.',
+      'A pack magic item can be any of several weapons or armors. You pick which one when you add it to your character.',
+      'A pack can turn on an optional rule on the Content packs page: moving your race’s ability score increases to other ability scores in New character.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Bonuses and extra damage for your own subclasses',
     items: [
       'A subclass in your content pack can now add bonuses for you, such as your Charisma modifier to initiative or +10 speed from 9th level. A bonus can count only in heavy armor, in light armor, or without armor.',

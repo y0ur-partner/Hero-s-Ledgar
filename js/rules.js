@@ -109,6 +109,7 @@
   ];
 
   /** Speed after conditions and exhaustion: { speed, note }. */
+  const SPEED_KINDS = ['climb', 'swim', 'fly'];
   function speedRule(base, conditions, exhaustion) {
     const zero = conditions.find((c) => c === 'grappled' || c === 'restrained');
     if (zero) return { speed: 0, note: `${CONDITIONS.find((c) => c.id === zero).name}: speed 0` };
@@ -171,7 +172,8 @@
     const join = (a, b2) => { const out = { ...(a || {}) }; Object.keys(b2 || {}).forEach((l) => { out[l] = [...(out[l] || []), ...b2[l]]; }); return out; };
     const named = (list) => list.map((n) => (WASD.spells.find((x) => x.name.toLowerCase() === n.toLowerCase()) || {}).name).filter(Boolean);
     const always = Object.fromEntries(Object.keys(k.alwaysPrepared || {}).map((l) => [l, named(k.alwaysPrepared[l])]));
-    return { ...sub, kind: k.name, features: join(sub.features, k.features), alwaysPrepared: join(sub.alwaysPrepared, always), spellList: [...(sub.spellList || []), ...named(k.spellList || [])] };
+    return { ...sub, kind: k.name, features: join(sub.features, k.features), alwaysPrepared: join(sub.alwaysPrepared, always), spellList: [...(sub.spellList || []), ...named(k.spellList || [])],
+      speeds: [...(sub.speeds || []), ...(k.speeds || [])] };
   }
 
   function derive(raw) {
@@ -744,8 +746,17 @@
         const dice = x.dice || (face ? (/^\d/.test(face) ? face : `${x.count || 1}${face.startsWith('d') ? face : `d${face}`}`) : '');
         const bonus = typeof x.bonus === 'number' ? x.bonus : x.bonus === 'prof' ? pb : x.bonus === 'level' ? c.level : x.bonus === 'halfLevel' ? Math.floor(c.level / 2) : x.bonus ? mods[x.bonus] : 0;
         if (!dice && !bonus) return;
-        attacks.push({ id: `extra-${WASD.slug(c.name)}-${WASD.slug(x.name)}`, name: x.name, toHit: null, note: [x.note, src.name].filter(Boolean).join('. '),
-          damage: [{ dice, bonus, type: x.type === 'weapon' ? 'same type as the weapon' : x.type }] });
+        // A type the player chooses: saved in the choice group <subclass or option key>-type-<name>.
+        let type = x.type === 'weapon' ? 'same type as the weapon' : x.type;
+        let ask = '';
+        if (x.types) {
+          const key = `${src === c.sub ? WASD.packs.subGroupKey(c.name, src.name) : WASD.packs.optionGroupKey(c.name, src.name)}-type-${WASD.slug(x.name)}`;
+          const picked = [].concat((raw.choices || {})[key] || [])[0];
+          type = x.types.includes(picked) ? picked : x.types.join(' or ');
+          if (!x.types.includes(picked)) ask = 'Choose its damage type on the Features card';
+        }
+        attacks.push({ id: `extra-${WASD.slug(c.name)}-${WASD.slug(x.name)}`, name: x.name, toHit: null, note: [x.note, ask, src.name].filter(Boolean).join('. '),
+          damage: [{ dice, bonus, type }] });
       })));
     if (sacred && equippedWeapons.length) {
       const held = attacks.find((a) => a.id === sacred);
@@ -967,6 +978,20 @@
       return sum + (applies ? sb.values[Math.min(c.level, sb.values.length) - 1] || 0 : 0);
     }, 0);
     const speed = speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed, conditions, exhaustion);
+    // Other speeds (climb, swim, fly) from a pack race, feat, subclass, kind or optional feature: the highest of each kind.
+    // 'walk': equal to your walking speed (as it is now). Conditions and exhaustion change them like walking.
+    const speedSources = [
+      ...raceParts.map((p) => ({ list: p.speeds, lv: level, from: p === raceSub ? split.subrace : split.race })),
+      ...featDefs.map((d) => ({ list: d.speeds, lv: 20, from: d.name })),
+      ...classes.flatMap((c) => [c.sub, ...c.opts].filter(Boolean).map((src) => ({ list: src.pack ? src.speeds : null, lv: c.level, from: src.name }))),
+    ];
+    const otherSpeeds = SPEED_KINDS.map((kind) => {
+      const all = speedSources.flatMap((x) => (x.list || []).filter((y) => y.kind === kind && x.lv >= (y.level || 1)).map((y) => ({ ...y, from: x.from })));
+      if (!all.length) return null;
+      const feetOf = (y) => (y.feet === 'walk' ? speed.speed : speedRule(y.feet, conditions, exhaustion).speed);
+      const best = all.reduce((a, y) => (feetOf(y) > feetOf(a) ? y : a));
+      return { kind, name: kind[0].toUpperCase() + kind.slice(1), feet: feetOf(best), note: [best.note, best.from].filter(Boolean).join('. ') };
+    }).filter(Boolean);
     // Hit Dice, one pool per die size: paladin 5 / fighter 5 is 10d10, paladin 5 / cleric 5 is 5d10 + 5d8.
     const hitDicePools = [];
     classes.forEach((c) => {
@@ -1100,6 +1125,7 @@
         rollSources: sources, // what changes your d20 rolls now: [{ name, text, ... }]
         speed: speed.speed,
         speedNote: speed.note,
+        otherSpeeds, // [{ kind: 'climb' | 'swim' | 'fly', name, feet, note }] from packs
         hitDice: hitDicePools.map((p) => `${p.max}d${p.die}`).join(' + '),
         hitDie: raw.combat.hitDie,
         hitDicePools, // [{ die, max, used, left }], the starting class's die first

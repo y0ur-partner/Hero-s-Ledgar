@@ -384,6 +384,27 @@
   }
   const powerText = (list, lo) => (list || []).map((q) => `${q.name} (a power to switch on, on the Combat card${q.level > (lo || 1) ? ` from level ${q.level}` : ''})`);
 
+  // ---------- Other speeds: climb, swim, fly (SPEEDS in js/packs.js) ----------
+
+  const SPEED_KINDS = ['climb', 'swim', 'fly'];
+  const SPEED_FEET = [['', 'None'], ['walk', 'Equal to the walking speed'], ...[5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 80, 90, 120].map((n) => [String(n), `${n} feet`])];
+  const cap = (k) => k[0].toUpperCase() + k.slice(1);
+  const SPEED_WORD = { climb: 'climbing', swim: 'swimming', fly: 'flying' };
+  /** Fill the fields from saved speeds (one of each kind; p: a row's prefix, for a kind). */
+  const addSpeeds = (f, list, p = '') => (list || []).forEach((x) => {
+    if (f[`${p}spd-${x.kind}`]) return;
+    f[`${p}spd-${x.kind}`] = String(x.feet); f[`${p}spd-${x.kind}-level`] = x.level ? String(x.level) : ''; f[`${p}spd-${x.kind}-note`] = x.note || '';
+  });
+  /** from: the first level (with unit), or null for a feat. */
+  const speedFields = (f, { from, unit, p = '' } = {}) => group('Other speeds (optional)', `<p class="hint">Shown under Speed on the Combat card. Say when it works in the note, for example: while your wings are out.</p>${SPEED_KINDS.map((k) => select(f, `${p}spd-${k}`, `${cap(SPEED_WORD[k])} speed`, SPEED_FEET, { narrow: true })
+    + (f[`${p}spd-${k}`] ? (from ? select(f, `${p}spd-${k}-level`, `From ${unit}`, levelsFrom(from), { narrow: true }) : '') + input(f, `${p}spd-${k}-note`, `${cap(SPEED_WORD[k])} speed: when (optional)`, { max: 100 }) : '')).join('')}`);
+  const speedsFrom = (f, { from, p = '' } = {}) => SPEED_KINDS.filter((k) => f[`${p}spd-${k}`]).map((k) => ({
+    kind: k, feet: f[`${p}spd-${k}`] === 'walk' ? 'walk' : Number(f[`${p}spd-${k}`]),
+    ...(from ? { level: Math.max(from, Number(f[`${p}spd-${k}-level`]) || from) } : {}), ...(val(f, `${p}spd-${k}-note`) ? { note: val(f, `${p}spd-${k}-note`) } : {}),
+  }));
+  const speedError = (f, p = '') => badText(f, SPEED_KINDS.map((k) => `${p}spd-${k}-note`));
+  const speedText = (list, lo) => (list || []).map((x) => `a ${SPEED_WORD[x.kind]} speed ${x.feet === 'walk' ? 'equal to the walking speed' : `of ${x.feet} feet`}${x.level > (lo || 1) ? ` from level ${x.level}` : ''}`);
+
   // ---------- A subclass's bonuses (BONUS in js/packs.js): a number or an ability modifier, from a level, in some armor ----------
 
   const SUB_BY = [...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier`]), ...[1, 2, 3, 4, 5, 10, 15, 20, -1, -2].map((n) => [String(n), WASD.signed(n)])];
@@ -407,7 +428,8 @@
   const EXTRA_BY = [['', 'No bonus'], ['prof', 'Your proficiency bonus'], ['level', 'Your class level'], ['halfLevel', 'Half your class level'],
     ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier`]), ...[1, 2, 3, 4, 5].map((n) => [String(n), `+${n}`])];
   const addExtraDamage = (f, list) => (list || []).forEach((x) => addRow(f, 'xd', {
-    name: x.name, level: String(x.level), dice: x.dice || '', die: x.die || '', count: String(x.count || 1), by: x.bonus === undefined ? '' : String(x.bonus), type: x.type, note: x.note || '' }));
+    name: x.name, level: String(x.level), dice: x.dice || '', die: x.die || '', count: String(x.count || 1), by: x.bonus === undefined ? '' : String(x.bonus),
+    type: x.types ? x.types[0] : x.type, type2: x.types ? x.types[1] : '', note: x.note || '' }));
   const extraRows = (f, { from, unit }) => `
       <h3>Extra damage</h3>
       <p class="hint">Damage added to a hit, like a smite or a curse: a row on the Combat card with its own Roll damage button. Say when it applies in the note.</p>
@@ -417,6 +439,7 @@
         + (f[`${p}die`] ? select(f, `${p}count`, 'How many of that die', COUNT10, { narrow: true }) : input(f, `${p}dice`, 'Dice (optional)', { max: 6, hint: 'For example: 1d6. Leave empty for a bonus only.' }))
         + select(f, `${p}by`, 'Plus', EXTRA_BY, { narrow: true })
         + select(f, `${p}type`, 'Damage type', [['weapon', 'The weapon’s type'], ...DAMAGE_TYPES.map((t) => [t, t])], { narrow: true })
+        + (f[`${p}type`] && f[`${p}type`] !== 'weapon' ? select(f, `${p}type2`, 'Or the player chooses between it and', [['', 'No other type'], ...DAMAGE_TYPES.filter((t) => t !== f[`${p}type`]).map((t) => [t, t])], { narrow: true }) : '')
         + input(f, `${p}note`, 'When (optional)', { max: 200, hint: 'For example: once on each of your turns, when a weapon attack hits.' }))}`;
   const extraDamageFrom = (f) => filled(f, 'xd', 'name').map((n) => {
     const p = `xd${n}-`;
@@ -424,7 +447,8 @@
     return {
       name: val(f, `${p}name`), level: Number(f[`${p}level`]),
       ...(f[`${p}die`] && dieColumns(f).some(([l]) => l === f[`${p}die`]) ? { die: f[`${p}die`], count: Number(f[`${p}count`]) || 1 } : val(f, `${p}dice`) ? { dice: val(f, `${p}dice`).toLowerCase() } : {}),
-      ...(by ? { bonus: /^\d+$/.test(by) ? Number(by) : by } : {}), type: f[`${p}type`] || 'weapon', ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
+      ...(by ? { bonus: /^\d+$/.test(by) ? Number(by) : by } : {}),
+      ...(f[`${p}type2`] && f[`${p}type`] !== 'weapon' && f[`${p}type2`] !== f[`${p}type`] ? { types: [f[`${p}type`], f[`${p}type2`]] } : { type: f[`${p}type`] || 'weapon' }), ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
     };
   });
   function extraError(f) {
@@ -556,5 +580,5 @@
   /** In words: "Test Hound (a companion on the Combat card from level 3)". */
   const companionText = (list, lo) => (list || []).map((c) => `${c.name} (a companion on the Combat card${c.level > (lo || 1) ? ` from level ${c.level}` : ''}${(list || []).length > 1 ? '; the player chooses one' : ''})`);
 
-  WASD.formParts = { subBonusRows, addSubBonuses, subBonusesFrom, subBonusText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText, companionRows, addCompanions, companionsFrom, companionError, companionText, powerRows, addPowers, powersFrom, powerError, powerText, attackRows, addAttacks, attacksFrom, attackError, attackText, parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText };
+  WASD.formParts = { addSpeeds, speedFields, speedsFrom, speedError, speedText, subBonusRows, addSubBonuses, subBonusesFrom, subBonusText, extraRows, addExtraDamage, extraDamageFrom, extraError, extraText, companionRows, addCompanions, companionsFrom, companionError, companionText, powerRows, addPowers, powersFrom, powerError, powerText, attackRows, addAttacks, attacksFrom, attackError, attackText, parseValues, valuesText, columnsFrom, numericColumn, columnRows, columnsError, columnUses, dieColumns, dieField, usesCountFrom, listRows, listPicksFrom, addListPicks, listPickText, val, names, whole, input, number, area, select, tick, group, toggle, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, artificeValues, artificeFields, artificeError, artificeFrom, artificeText };
 })(window.WASD);

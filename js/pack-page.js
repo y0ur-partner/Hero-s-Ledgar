@@ -71,7 +71,22 @@
     WASD.announce(!done ? F.SAVE_FAILED : p.on ? `${p.name} is off. ${usedBy(users)}`.trim() : `${p.name} is on.`);
   };
 
-  WASD.actions['pack-rename'] = (el) => {
+  // An optional rule for every character while the pack is on (WASD.packs.PACK_RULES).
+  WASD.actions['pack-rule'] = (el) => {
+    const p = packOf(el);
+    const rule = el.dataset.rule;
+    if (!p || !(rule in K.PACK_RULES)) return;
+    const on = !(p.rules && p.rules[rule]);
+    const done = K.change((packs) => {
+      const x = packs.find((y) => y.id === p.id);
+      x.rules = { ...(x.rules || {}) };
+      if (on) x.rules[rule] = true; else delete x.rules[rule];
+      if (!Object.keys(x.rules).length) delete x.rules;
+    });
+    WASD.announce(!done ? F.SAVE_FAILED : `${K.PACK_RULES[rule].split(':')[0]}: ${on ? 'on' : 'off'} in ${p.name}.`);
+  };
+
+    WASD.actions['pack-rename'] = (el) => {
     const p = packOf(el);
     if (!p) return;
     WASD.wizard.open({
@@ -216,6 +231,9 @@
         <h3 id="pack-${id}">${esc(p.name)}</h3>
         <p><span class="tag${p.on ? ' tag--on' : ''}">${p.on ? 'On' : 'Off'}</span> <span class="muted">${esc(countText(p))}</span></p>
         ${K.KIND_NAMES.map(list).join('')}
+        <h4>Optional rules</h4>
+        <ul class="plain-list">${Object.keys(K.PACK_RULES).map((r) => `<li><button type="button" class="btn btn--small btn--toggle" id="pack-rule-${r}-${id}" data-action="pack-rule" data-rule="${r}" data-pack="${id}"
+          aria-pressed="${!!(p.rules && p.rules[r])}">${esc(K.PACK_RULES[r].split(':')[0])}</button> <span class="hint">${esc(K.PACK_RULES[r].split(': ').slice(1).join(': '))}${p.on ? '' : ' (when the pack is on)'}</span></li>`).join('')}</ul>
         <div class="button-row">
           ${btn('pack-toggle', p.on ? 'Turn off' : 'Turn on')}
           ${btn('pack-rename', 'Rename', dialog)}
