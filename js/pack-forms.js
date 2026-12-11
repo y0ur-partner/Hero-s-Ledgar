@@ -67,6 +67,7 @@
         packs.flatMap((x) => [...(x.subclasses || []), ...(x.feats || []), ...(x.races || []), ...(x.subraces || [])])
           .forEach((s) => (s.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
         packs.flatMap((x) => x.lists || []).forEach((s) => { if (s.addsTo && K.same(s.addsTo, was.name)) s.addsTo = value.name; }); // and the lists that add to it
+        packs.flatMap((x) => (x.lists || []).flatMap((l) => l.options || [])).forEach((o) => (o.listPicks || []).forEach((x) => { if (K.same(x.list, was.name)) x.list = value.name; }));
       }
       // A class's new name is followed by its subclasses, the spells made for it and the classes that choose from its list.
       if (kind === 'classes' && was && was.name !== value.name) {
@@ -74,6 +75,7 @@
         packs.flatMap((x) => [...(x.subclasses || []), ...(x.classOptions || [])]).forEach((s) => { if (s.class === was.name) s.class = value.name; });
         packs.flatMap((x) => x.spells || []).forEach((s) => { if (Array.isArray(s.classes)) s.classes = s.classes.map(swap); });
         packs.flatMap((x) => [...(x.classes || []), ...(x.subclasses || [])]).forEach((s) => { if (s.casting && s.casting.lists) s.casting.lists = s.casting.lists.map(swap); });
+        packs.flatMap((x) => (x.lists || []).flatMap((l) => l.options || [])).forEach((o) => { if (o.cantrips) o.cantrips.from = swap(o.cantrips.from); });
       }
       // A race's new name is followed by the subraces that belong to it.
       if (kind === 'races' && was && was.name !== value.name) packs.flatMap((x) => x.subraces || []).forEach((s) => { if (K.same(s.race, was.name)) s.race = value.name; });

@@ -108,7 +108,11 @@
  *         pact: 'blade', needsSpell: 'Eldritch Blast',   a Pact Boon, a spell you know,
  *         needsAny: ['Hex', 'Sign of Ill Omen'],          one of: a spell you know, a feature you have or an option you chose,
  *         spell: 'Invisibility', cast: 'atWill' | 'once' | 'free',   a spell it gives: at will, once per long rest with a slot, or without one
- *         uses: 1, recharge: 'short' | 'long'             a counter (any option)
+ *         cantrips: { count: 2, from: 'Cleric' },          cantrips to pick from that class's list, as spells of the class
+ *                                                            that chose the option; with the free rules' lists only (ADDABLE_LISTS),
+ *         listPicks: [{ list: 'Maneuvers', count: 1 }],    like this one: choices from an option list
+ *         uses: 1 | prof: true (2: twice it), recharge: 'short' | 'long',   a counter (any option)
+ *         joins: 'Superiority Dice'                        its uses join that counter when the character has it
  * The free rules' lists that listPicks can name too: Metamagic and Fighting Style (SRD_LISTS).
  * The stats in modifiers are STAT_LABELS in js/rules.js.
  *
@@ -817,10 +821,25 @@
         const classes = namesOf(o.classes, `${n}: a class that can choose it`, 12);
         if (classes.length) out.classes = classes;
       }
-      if (o.uses) {
-        out.uses = int(o.uses, 1, 20, `${n}: the uses`);
-        out.recharge = oneOf(o.recharge, ['short', 'long'], `${n}: when the uses come back`);
+      // What a free-rules class pick can let you choose next: cantrips from a class's list (they count as spells of the
+      // class that chose the option), and options from a list (a fighting style that teaches a maneuver).
+      if (ADDABLE_LISTS[addsTo]) {
+        if (o.cantrips !== undefined) {
+          if (!isObject(o.cantrips)) fail(`${n}: the cantrips can’t be read.`);
+          out.cantrips = { count: int(o.cantrips.count, 1, 4, `${n}: how many cantrips`), from: nameOf(o.cantrips.from, `${n}: the class list the cantrips come from`) };
+        }
+        const lists = listPicksOf(o.listPicks, n, null);
+        if (lists.length) out.listPicks = lists;
       }
+      // A counter: a number of uses, or the proficiency bonus (prof: 2 is twice it). joins: it adds to that counter
+      // from another source when the character has one (a superiority die joins Superiority Dice).
+      if (o.uses && o.prof) fail(`${n}: give the uses or the proficiency bonus, not both.`);
+      if (o.uses || o.prof) {
+        if (o.uses) out.uses = int(o.uses, 1, 20, `${n}: the uses`);
+        else out.prof = o.prof === 2 ? 2 : oneOf(o.prof, [true], `${n}: the uses (true: the proficiency bonus, 2: twice it)`);
+        out.recharge = oneOf(o.recharge, ['short', 'long'], `${n}: when the uses come back`);
+        if (o.joins) out.joins = nameOf(o.joins, `${n}: the counter its uses join`);
+      } else if (o.joins) fail(`${n}: a counter to join needs uses.`);
       return out;
     });
     if (!options.length) fail(`${name}: add at least one option.`);
@@ -931,7 +950,7 @@
       ...(o.needsAny ? { needsAny: o.needsAny.slice() } : {}),
       // A spell that isn't in use gives nothing. 'free': once per long rest without a slot (like a feat's spells).
       ...(o.spell && names([o.spell]).length ? { spell: names([o.spell])[0], atWill: o.cast === 'atWill', once: o.cast === 'once', innate: o.cast === 'free' } : {}),
-      ...(o.uses ? { uses: o.uses, recharge: o.recharge } : {}),
+      ...(o.uses || o.prof ? { ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { joins: o.joins } : {}) } : {}),
     });
     const listFrom = new Map(); // list slug -> where its name is taken
     const adding = []; // lists that add to another: after every list of its own is in
@@ -953,7 +972,17 @@
       const g = groups[id] || { ...SRD_GROUPS[id], options: SRD_GROUPS[id].options.slice() };
       s.options.forEach((o) => {
         if (g.options.some((x) => x.id === slug(o.name))) return;
-        g.options.push({ ...optionOf(o), pack: p.name });
+        // What choosing it lets you pick (js/data/choices.js grants these to the class that chose it). Its cantrips are a
+        // group of its own; these groups come after the free rules' ones in CHOICE_ORDER, so they are granted in time.
+        const grants = [];
+        if (o.cantrips) {
+          const cg = `${id}--${slug(o.name)}-cantrips`;
+          groups[cg] = { name: `Cantrips (${o.name})`, type: 'spell', className: o.cantrips.from, maxLevel: 0, source: o.name, pack: p.name,
+            summary: `Cantrips of your choice from the ${o.cantrips.from} spell list, from ${o.name}.` };
+          grants.push({ group: cg, count: o.cantrips.count });
+        }
+        (o.listPicks || []).filter((x) => listGroups[slug(x.list)]).forEach((x) => grants.push({ group: listGroups[slug(x.list)], count: x.count }));
+        g.options.push({ ...optionOf(o), pack: p.name, ...(grants.length ? { grants } : {}) });
         if (id === 'extraFightingStyle') styles.push({ ...o, pack: p.name });
       });
       groups[id] = g;
@@ -1213,8 +1242,8 @@
       ...(s.cantrips || []), ...Object.values(s.spellsAt || {}).flat(), ...((s.casting || {}).spells || [])].filter((n) => !have.has(slug(n)));
   }
 
-  /** The list names in a subclass, feat, race or subrace that no list in use has. */
-  const missingLists = (s) => (s.listPicks || []).map((x) => x.list).filter((n, i, all) => !listGroups[slug(n)] && all.indexOf(n) === i);
+  /** The list names in a subclass, feat, race or subrace (or a list's options) that no list in use has. */
+  const missingLists = (s) => [...(s.listPicks || []), ...(s.options || []).flatMap((o) => o.listPicks || [])].map((x) => x.list).filter((n, i, all) => !listGroups[slug(n)] && all.indexOf(n) === i);
 
   /**
    * Where a name is already used, for the forms ('' = free). Packs that are off count too. `except` is the entry being edited.

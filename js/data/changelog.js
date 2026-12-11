@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-10',
+    title: 'Options that teach more',
+    items: [
+      'An option your content pack adds to Fighting Style, Eldritch Invocations, Metamagic or Pact Boons can teach cantrips from a class’s spell list. They count as spells of the class that chose the option, with its spellcasting ability.',
+      'It can also let you choose from an option list, such as one maneuver.',
+      'An option’s uses can now be your proficiency bonus (or twice it), and they can be added to another counter you have, such as Superiority Dice.',
+      'This works for a fighting style you chose for your class too: its new choices are listed with the others on the Features card.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'Optional class features',
     items: [
       'Your content pack can have optional class features: extra features for a class that each player turns on or not, with their DM. Add them on the Content packs page with “Add an optional class feature”.',

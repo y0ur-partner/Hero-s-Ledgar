@@ -186,7 +186,7 @@
     const lost = p.on && ['classes', 'subclasses', 'classOptions', 'feats', 'races', 'subraces'].includes(kind) ? K.missingSpells(s) : [];
     // A subclass's own spellcasting counts only when its class doesn't cast (a pack class can gain spellcasting later).
     const castsTwice = p.on && kind === 'subclasses' && s.casting && !noClass && !K.clashOf(s) && !!(WASD.classData[s.class] || {}).casting;
-    const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : p.on && kind === 'lists' && K.addsToMissing(s) ? [K.addsToMissing(s)] : [];
+    const noList = p.on && ['subclasses', 'feats', 'races', 'subraces'].includes(kind) ? K.missingLists(s) : p.on && kind === 'lists' ? [...(K.addsToMissing(s) ? [K.addsToMissing(s)] : []), ...K.missingLists(s)] : [];
     return `
       <li class="item-row pack-entry">
         <span><strong>${esc(s.name)}</strong><br><span class="muted">${esc(about)}</span>

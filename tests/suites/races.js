@@ -442,10 +442,73 @@ async function addingMore() {
   ok(WASD.CHOICE_GROUPS.metamagic.options.length === 8 && !WASD.FIGHTING_STYLES['Net Fighting'] && WASD.classData.Fighter.fightingStyle.options.length === 6, 'pack off: all back to the free rules');
 }
 
+// Options that teach more (cantrips, a pick from a list) and counters of the proficiency bonus or joining another (all made up).
+const GRANTPACK = {
+  id: 'gp', name: 'Grant Pack',
+  races: [{ name: 'Juggler', speed: 30, resources: [{ name: 'Trick Dice', uses: 2, recharge: 'short' }] }],
+  lists: [
+    { name: 'Tricks', options: [{ name: 'Spin' }, { name: 'Hop' }] },
+    { name: 'Grant Styles', addsTo: 'Fighting Style', options: [
+      { name: 'Chant Fighting', summary: 'Chants.', classes: ['Paladin'], cantrips: { count: 2, from: 'Wizard' } },
+      { name: 'Trick Fighting', summary: 'Tricks.', classes: ['Fighter'], listPicks: [{ list: 'Tricks', count: 1 }], uses: 1, recharge: 'short', joins: 'Trick Dice' },
+      { name: 'Lost Fighting', summary: 'Lost.', classes: ['Fighter'], listPicks: [{ list: 'Nowhere Tricks', count: 1 }] },
+    ] },
+    { name: 'Owl Pacts', addsTo: 'Pact Boon', options: [{ name: 'Pact of the Owl', summary: 'An owl.', prof: true, recharge: 'long' }] },
+  ],
+};
+async function optionGrants() {
+  const opt = (o, addsTo = 'Fighting Style') => err({ lists: [{ name: 'L', addsTo, options: [{ name: 'A', ...o }] }] });
+  const own = K.check(fileOf({ lists: [{ name: 'L', options: [{ name: 'A', cantrips: { count: 1, from: 'Wizard' }, listPicks: [{ list: 'X', count: 1 }], prof: 2, recharge: 'long' }] }] })).pack.lists[0].options[0];
+  ok(!own.cantrips && !own.listPicks && own.prof === 2, 'a list of its own keeps a counter but teaches nothing');
+  ok(/how many cantrips/.test(opt({ cantrips: { count: 9, from: 'Wizard' } })) && /class list the cantrips/.test(opt({ cantrips: { count: 1 } })) && /not both/.test(opt({ uses: 1, prof: true, recharge: 'long' }))
+    && /needs uses/.test(opt({ joins: 'X' })) && /proficiency bonus/.test(opt({ prof: 3, recharge: 'long' })) && !opt({ listPicks: [{ list: 'Tricks', count: 1 }] }, 'Metamagic'),
+  'what an option teaches and its counter are checked');
+  setPacks([K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, ...GRANTPACK })).pack]); await tick(100);
+  // Chant Fighting: two wizard cantrips for a Paladin, as Paladin spells.
+  const pal = raise(mk('Paladin', 'Human'), 'Paladin', 2); pal.choices = { ...(pal.choices || {}), fightingStyles: ['Chant Fighting'] };
+  let g = WASD.rules.derive(pal).choices.find((x) => x.id === 'extraFightingStyle--chant-fighting-cantrips');
+  ok(g && g.allowed === 2 && g.left === 2 && g.cls === 'Paladin', 'Chant Fighting: 2 cantrips to pick: ' + JSON.stringify(g && [g.allowed, g.left, g.cls]));
+  pal.choices['extraFightingStyle--chant-fighting-cantrips'] = ['Fire Bolt', 'Sacred Flame'];
+  let ch = WASD.rules.derive(pal);
+  ok(ch.spellcasting.spells.some((x) => x.name === 'Fire Bolt' && x.cls === 'Paladin') && !ch.spellcasting.spells.some((x) => x.name === 'Sacred Flame'), 'Fire Bolt is a Paladin cantrip; a cleric one isn’t taken');
+  // Trick Fighting: a pick from Tricks, and a counter that joins the Juggler's Trick Dice.
+  const fig = (race) => { const r = mk('Fighter', race); r.choices = { ...(r.choices || {}), fightingStyles: ['Trick Fighting'] }; return WASD.rules.derive(r); };
+  ch = fig('Human');
+  g = ch.choices.find((x) => x.id === 'list-tricks');
+  const own1 = ch.combat.resources.find((x) => x.name === 'Trick Fighting');
+  ok(g && g.allowed === 1 && g.cls === 'Fighter' && own1 && own1.max === 1 && own1.recharge === 'short', 'Trick Fighting: 1 trick, and a counter of its own');
+  ch = fig('Juggler');
+  const dice = ch.combat.resources.find((x) => x.name === 'Trick Dice');
+  ok(dice && dice.max === 3 && /Includes 1 from Trick Fighting/.test(dice.note) && !ch.combat.resources.some((x) => x.name === 'Trick Fighting'), 'a Juggler: it joins Trick Dice: ' + JSON.stringify(dice));
+  // Pact of the Owl: proficiency bonus uses.
+  const wl = raise(mk('Warlock', 'Human'), 'Warlock', 5); wl.choices = { ...(wl.choices || {}), pactBoon: ['pact-of-the-owl'] };
+  const owl = WASD.rules.derive(wl).combat.resources.find((x) => x.name === 'Pact of the Owl');
+  ok(owl && owl.max === 3 && owl.recharge === 'long', 'Pact of the Owl: 3 uses at level 5');
+  ok(/List not found: Nowhere Tricks/.test((await go('#/content'), page())), 'a list an option chooses from that isn’t there: the page says so');
+  // The form.
+  await click('#pack-new-option-list');
+  await put('#entryName', 'Styles Three'); await put('#addsTo', 'Fighting Style'); await next();
+  ok($('#opt1-cantrips') && $('#opt1-cantripClass') && $('#opt1-pickList') && $('#opt1-joins') && [...$('#opt1-uses').options].some((o) => o.value === 'pb'), 'Options step: cantrips, a list to choose from, proficiency bonus uses, a counter to join');
+  await put('#opt1-name', 'Song Fighting'); await put('#opt1-cantrips', '1'); await next();
+  ok(/class list/.test(error()) && focusId() === 'opt1-cantripClass', 'the class list is needed: ' + error());
+  await put('#opt1-cantripClass', 'Wizard'); await put('#opt1-pickList', 'Tricks'); await put('#opt1-joins', 'Trick Dice'); await next();
+  ok(/its uses/.test(error()) && focusId() === 'opt1-uses', 'a counter to join needs uses: ' + error());
+  await put('#opt1-uses', 'pb'); await put('#opt1-recharge', 'long'); await next();
+  ok(/Song Fighting \(gives 1 Wizard cantrip; 1 from Tricks; proficiency bonus uses, added to Trick Dice\)/.test(body()), 'review: ' + body()); await next(); await tick(150);
+  const song = WASD.CHOICE_GROUPS.extraFightingStyle.options.find((o) => o.id === 'song-fighting');
+  ok(song && song.prof === true && song.joins === 'Trick Dice' && song.grants.map((x) => `${x.group} ${x.count}`).join() === 'extraFightingStyle--song-fighting-cantrips 1,list-tricks 1', 'saved and in use: ' + JSON.stringify(song));
+  const lists = () => document.querySelectorAll('[data-action="pack-edit"][data-kind="lists"]');
+  lists()[lists().length - 1].click(); await tick(); await next();
+  ok($('#opt1-cantrips').value === '1' && $('#opt1-cantripClass').value === 'Wizard' && $('#opt1-pickList').value === 'Tricks' && $('#opt1-uses').value === 'pb' && $('#opt1-joins').value === 'Trick Dice', 'editing shows what was saved');
+  await click('#wizard-cancel');
+  setPacks([]); await tick(100);
+  ok(!WASD.CHOICE_GROUPS['extraFightingStyle--chant-fighting-cantrips'] && !WASD.rules.derive(pal).choices.some((x) => /chant/.test(x.id)), 'pack off: the pick is gone');
+}
+
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists, addingLists, addingMore]) {
+    for (const part of [checkingFiles, inUse, packOff, raceForm, renameAndEdit, optionLists, addingLists, addingMore, optionGrants]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

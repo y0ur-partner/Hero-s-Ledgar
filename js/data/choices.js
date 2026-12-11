@@ -219,7 +219,8 @@
    *   ctx: { level, classes: [{ name, level, first, cd, sub }], raceDef, raceSub, maxSpellOf(class),
    *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots } (for the
    *          shared featCantrips and featSpells groups; a pack feat's own group has its ability and withSlots),
-   *          groupDefs: { group id: fields that replace the group's own } }
+   *          groupDefs: { group id: fields that replace the group's own },
+   *          styleOwners: [{ name, owner }] (each class's own fighting style: a pack style can give picks and a counter) }
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
    *                 cls (the class it comes from, '' = race or background), maxSpell (that class's highest spell level) }],
    *      skills: { name: 'proficient' | 'expertise' }   (added on top of the saved skills),
@@ -261,6 +262,17 @@
       .concat((c.opts || []).map((o) => WASD.slug(o.name))));
     const pickedNames = () => out.groups.filter((g) => g.type === 'option').flatMap((g) => g.picks.map((p) => WASD.slug(p.name)));
     const isCantrip = (n) => { const s = WASD.spells.find((x) => x.name === n); return !s || s.level === 0; };
+    /** What a pack option gives once chosen: picks it lets the class choose next (grants), a counter. */
+    const optionGives = (o, gid, owner) => {
+      (o.grants || []).forEach((g) => grant({ group: g.group, count: g.count }, owner));
+      // A pack option's uses (Cloak of Flies style: once per short rest) are a counter on the Combat card.
+      if (o.uses || o.prof) out.resources.push({ id: `choice-${gid}-${o.id}`, name: o.name, ...(o.uses ? { uses: o.uses } : { prof: o.prof }), recharge: o.recharge, ...(o.joins ? { addsTo: o.joins } : {}) });
+    };
+    // A class's own fighting style from a pack (saved with the class, not in a choice group) gives the same.
+    (ctx.styleOwners || []).forEach(({ name, owner }) => {
+      const o = ((WASD.CHOICE_GROUPS.extraFightingStyle || {}).options || []).find((x) => x.name === name);
+      if (o) optionGives(o, 'extraFightingStyle', owner);
+    });
 
     WASD.CHOICE_ORDER.forEach((id) => {
       const allowed = allowedOf[id] || 0;
@@ -351,8 +363,7 @@
           const o = def.options.find((x) => x.id === v);
           if (o.skills) o.skills.forEach((n) => { if (!baseSkills[n]) out.skills[n] = 'proficient'; });
           if (o.spell) out.spells.push({ name: o.spell, source: o.name, atWill: !!o.atWill, once: !!o.once, ritual: !!o.ritual, innate: !!o.innate, withSlots: false, cls: owner ? owner.name : '' });
-          // A pack option's uses (Cloak of Flies style: once per short rest) are a counter on the Combat card.
-          if (o.uses) out.resources.push({ id: `choice-${id}-${o.id}`, name: o.name, uses: o.uses, recharge: o.recharge });
+          optionGives(o, id, owner);
           if (o.id === 'agonizing-blast') out.agonizing = true;
         });
       }
