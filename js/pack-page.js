@@ -31,6 +31,7 @@
         // A fighting style can also be a class's own pick.
         || (s.addsTo === 'Fighting Style' && !!ch.fightingStyle && ch.fightingStyle.chosen.some((x) => s.options.some((o) => K.same(o.name, x.name))))
       : ch.choices.some((g) => g.id === K.listGroup(s.name) && g.picks.length)),
+    conditions: (ch, s) => (ch.combat.customConditions || []).some((x) => K.same(x.name, s.name)),
   };
   const usersOf = (kind, s) => (K.clashOf(s) || !USES[kind] ? [] : WASD.charactersWith((ch) => USES[kind](ch, s)));
   const packUsers = (p) => [...new Set(K.KIND_NAMES.flatMap((k) => p[k].flatMap((s) => usersOf(k, s))))];
@@ -189,6 +190,7 @@
     races: (s) => WASD.raceUI.describe(s),
     subraces: (s) => `${s.race} subrace · ${WASD.raceUI.describe(s)}`,
     // A long list: the first few names here, all of them behind Show all (optionsBox).
+    conditions: (s) => WASD.conditionForm.describe(s),
     lists: (s) => `${s.addsTo ? `Adds ${many(s.options.length, 'option')} to ${s.addsTo}` : many(s.options.length, 'option')}: ${s.options.slice(0, SHORT).map((o) => o.name).join(', ')}${s.options.length > SHORT ? `, and ${s.options.length - SHORT} more` : ''}`,
   };
   const SHORT = 6;

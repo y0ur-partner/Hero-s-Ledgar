@@ -839,6 +839,62 @@ async function longLists() {
   setPacks([]); await tick(100);
 }
 
+// The player's own conditions: made-up ones.
+const BLEED = { name: 'Test Bleeding', summary: 'Made up: you bleed.', attack: 'dis', saveDis: ['con'], speed: 10, modifiers: [{ stat: 'ac', value: -1 }],
+  levels: [{ summary: 'Worse.', check: 'dis', speed: 'half' }, { saveFail: ['dex'] }], duration: { amount: 3, unit: 'rounds' }, ends: 'short' };
+async function customConditions() {
+  const cond = (c) => err({ conditions: [{ name: 'X', summary: 'X.', ...c }] });
+  ok(/free rules already have this condition/.test(err({ conditions: [{ name: 'poisoned', summary: 'X.' }] })) && /attack rolls \(adv or dis\)/.test(cond({ attack: 'up' }))
+    && /feet less speed/.test(cond({ speed: 3 })) && /rounds, minutes or hours/.test(cond({ duration: { amount: 2, unit: 'days' } })) && /short or long/.test(cond({ ends: 'never' }))
+    && !err({ conditions: [BLEED] }), 'conditions are checked');
+  setPacks([{ id: 'cond', name: 'Cond Pack', conditions: [BLEED] }]); await tick(100);
+  const raw = mk('Fighter', 1); raw.equipment.items.forEach((i) => { if (i.armor) i.equipped = false; });
+  WASD.addCharacter(raw); await go('#/card/combat');
+  const before = WASD.character.combat;
+  ok([...$('#condition-pick').querySelectorAll('optgroup option')].some((o) => o.value === 'pack:Test Bleeding'), 'it is offered under From your packs');
+  await put('#condition-pick', 'pack:Test Bleeding'); await click('#condition-add');
+  let c = WASD.character.combat;
+  const atk = c.attacks.find((a) => a.toHit !== null);
+  ok(WASD.raw.combat.customConditions[0].left === 3 && c.armorClass === before.armorClass - 1 && c.speed === 20 && /Test Bleeding: 10 feet less/.test(c.speedNote)
+    && atk.effects.dis.includes('Test Bleeding') && WASD.character.abilities.find((a) => a.key === 'con').saveEffects.dis.includes('Test Bleeding')
+    && /Test Bleeding \(level 1 of 3\)/.test(page()) && /3 rounds left/.test(page()) && /Ends after a short or long rest/.test(page()), 'on: AC -1, 10 feet less, disadvantage on attacks and Con saves, shown with its level and time: ' + JSON.stringify([c.armorClass, before.armorClass, c.speed, c.speedNote]));
+  await click('#ccond-test-bleeding-up');
+  c = WASD.character.combat;
+  ok(c.speed === 10 && WASD.character.abilities.find((a) => a.key === 'str').checkEffects.dis.includes('Test Bleeding 2') && /level 2 of 3/.test(status()), 'level 2: checks too, speed halved after the 10 less: ' + c.speed);
+  await click('#ccond-test-bleeding-up');
+  ok(WASD.character.abilities.find((a) => a.key === 'dex').saveEffects.fail.includes('Test Bleeding 3') && $('#ccond-test-bleeding-up').getAttribute('aria-disabled') === 'true', 'level 3: Dex saves fail; no higher');
+  await click('#ccond-test-bleeding-tick'); await click('#ccond-test-bleeding-tick');
+  ok(WASD.raw.combat.customConditions[0].left === 1 && /1 round left/.test(status()), 'the countdown: ' + status());
+  await click('#ccond-test-bleeding-tick');
+  ok(!(WASD.raw.combat.customConditions || []).length && /Test Bleeding has ended/.test(status()) && WASD.character.combat.speed === 30, 'at 0 it ends by itself');
+  await put('#condition-pick', 'pack:Test Bleeding'); await click('#condition-add');
+  ok(K.packsFor([WASD.raw])[0].conditions[0].name === 'Test Bleeding', 'a character file carries it');
+  await click('#short-rest');
+  ok(!(WASD.raw.combat.customConditions || []).length && /Ended: Test Bleeding/.test(status()), 'a short rest ends it: ' + status());
+  await put('#condition-pick', 'pack:Test Bleeding'); await click('#condition-add');
+  setPacks([]); await tick(100); await go('#/card/combat');
+  ok(/Its pack is off or gone/.test(page()) && WASD.character.combat.speed === 30, 'its pack off: kept, does nothing');
+  // The form on the Content packs page.
+  setPacks([{ id: 'p1', name: 'Form Pack', conditions: [] }]); await go('#/content');
+  await click('#pack-new-condition');
+  await put('#entryName', 'Poisoned'); await put('#condText', 'X.'); await next();
+  ok(/already|free rules/i.test(error()), 'a free-rules name is refused: ' + error());
+  await put('#entryName', 'Test Frost'); await next();
+  await put('#attack', 'dis'); await click('#saveFail-str'); await put('#speed', 'half'); await click('#bonus-add'); await put('#bonus1-stat', 'ac'); await put('#bonus1-value', '-2'); await next();
+  await click('#lvl-add'); await put('#lvl1-text', 'Colder.'); await put('#lvl1-speed', 'zero'); await next();
+  await put('#durAmount', '10'); await put('#durUnit', 'minutes'); await put('#ends', 'long'); await next();
+  ok(/Disadvantage on attack rolls, Strength saves fail, speed halved/.test(body()) && /Level 2/.test(body()) && /10 minutes/.test(body()) && /After a long rest/.test(body()), 'review: ' + body());
+  await next();
+  const saved = K.list()[0].conditions[0];
+  ok(saved && saved.attack === 'dis' && saved.saveFail[0] === 'str' && saved.speed === 'half' && saved.modifiers[0].value === -2 && saved.levels[0].speed === 'zero' && saved.duration.unit === 'minutes' && saved.ends === 'long', 'saved: ' + JSON.stringify(saved));
+  const was = JSON.stringify(saved);
+  await click('[data-action="pack-edit"][data-kind="conditions"]'); for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
+  if (!/Review/.test(heading())) log('INFO edit stuck at', heading(), error());
+  await next();
+  ok(JSON.stringify(K.list()[0].conditions[0]) === was && /Disadvantage on attack rolls/.test(page()), 'editing keeps it; the page says what it does');
+  setPacks([]); await tick(100);
+}
+
 async function subclassPicks() {
   ok(/only 2 skills to choose 3/.test(sub({ pick: { skills: 3 }, skillsFrom: ['Arcana', 'History'] })) && /kind of tools/.test(sub({ pick: { tools: 1 }, toolKind: 'hats' }))
     && /don’t cast spells, so give the cantrips a spellcasting ability/.test(err({ subclasses: [{ ...TINKER, pick: { cantrips: 1 } }] })) && /one of/.test(sub({ skills: ['Juggling'] })), 'subclass picks are checked');
@@ -1010,7 +1066,7 @@ async function savedPacks() {
 if (window === window.top) {
   (async () => {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, longLists, savedPacks]) {
+    for (const part of [checkingFiles, subclassForm, spellForm, levelUp, editing, changeSubclass, newCharacters, namesAndFiles, fiend, subclassPicks, useAgain, moreRules, companions, bonusesAndExtras, smallGaps, rulings, packsInFiles, longLists, customConditions, savedPacks]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e.stack); if ($('#wizard-dialog').open) $('#wizard-cancel').click(); }
     }
     const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

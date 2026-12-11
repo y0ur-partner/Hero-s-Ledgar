@@ -224,6 +224,11 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#pack-new-option-list'); await audit(S('pack-list-1')); await put('#entryName', 'Audit Tricks'); await click('#wizard-next'); await click('#wizard-next'); await audit(S('pack-list-options-error'));
       await put('#opt1-name', 'Feint'); await click('#opt-add'); await put('#opt2-name', 'Trip'); await put('#opt2-text', 'Down they go.'); await click('#wizard-next'); await audit(S('pack-list-review')); await click('#wizard-next');
       await click('#pack-new-option-list'); await put('#entryName', 'Audit Styles'); await put('#addsTo', 'Fighting Style'); await click('#wizard-next'); await click('#opt1-cls-fighter'); await audit(S('pack-list-styles')); await click('#wizard-cancel');
+      // A condition of the player's own: its rules and levels steps, then saved (used on the Combat card below).
+      await click('#pack-new-condition'); await put('#entryName', 'Audit Daze'); await put('#condText', 'You are dazed.'); await click('#wizard-next');
+      await put('#attack', 'dis'); await click('#saveDis-wis'); await put('#speed', 'half'); await audit(S('pack-condition-rules')); await click('#wizard-next');
+      await click('#lvl-add'); await put('#lvl1-text', 'More dazed.'); await audit(S('pack-condition-levels')); await click('#wizard-next');
+      await put('#durAmount', '3'); await click('#wizard-next'); await click('#wizard-next');
       // Optional class features: every step of the form, with an error.
       await click('#pack-new-optional-class-feature'); await put('#className', 'Ranger'); await put('#entryName', 'Audit Sense'); await click('#wizard-next'); await audit(S('pack-option-1-error'));
       await put('#optText', 'You sense audits.'); await put('#replaces', 'Favored Enemy'); await click('#wizard-next');
@@ -259,7 +264,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       WASD.updateCharacter((r) => { WASD.addFeat(r, 'Auditor', 'Feat', 'str'); WASD.setBackground(r, 'Inspector'); }); await tick(); await audit(S('feats-tab')); await click('#feat-remove-0'); await audit(S('feat-remove')); await click('#confirm-no');
       location.hash = '#/card/equipment'; await tick(150); await click('#item-new'); await click('#itemKind-pack'); await put('#packItem', 'Sharp Pen'); await audit(S('add-item-from-pack')); await click('#wizard-cancel');
       // The companion from Domain of Audits on the Combat card, with an amount that isn't a number.
-      location.hash = '#/card/combat'; await tick(150); await audit(S('combat-companion'));
+      location.hash = '#/card/combat'; await tick(150);
+      await put('#condition-pick', 'pack:Audit Daze'); await click('#condition-add'); await audit(S('combat-companion'));
       const compAmount = document.querySelector('[id^="comp-amount-"]'); if (compAmount) { compAmount.value = 'x'; compAmount.dispatchEvent(new Event('input', { bubbles: true })); }
       await click('[id^="comp-damage-"]'); await audit(S('combat-companion-error'));
       location.hash = '#/card/identity'; await tick(150);

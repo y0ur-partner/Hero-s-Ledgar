@@ -110,6 +110,16 @@
 
   /** Speed after conditions and exhaustion: { speed, note }. */
   const SPEED_KINDS = ['climb', 'swim', 'fly'];
+  /** "Strength and Dexterity" */
+  const listAbilities = (keys) => { const n = keys.map((k) => (ABILITIES.find((a) => a.key === k) || { name: k }).name); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+  /** What a custom condition does, in words: "disadvantage on attack rolls; speed halved; -2 Armor Class (added for you)". */
+  function conditionWords(fx) {
+    return [fx.attack ? `${fx.attack === 'adv' ? 'advantage' : 'disadvantage'} on attack rolls` : '', fx.check ? `${fx.check === 'adv' ? 'advantage' : 'disadvantage'} on ability checks` : '',
+      fx.saveAdv.length ? `advantage on ${listAbilities(fx.saveAdv)} saves` : '', fx.saveDis.length ? `disadvantage on ${listAbilities(fx.saveDis)} saves` : '',
+      fx.saveFail.length ? `${listAbilities(fx.saveFail)} saves fail automatically` : '',
+      ...fx.speeds.map((v) => (v === 'zero' ? 'speed 0' : v === 'half' ? 'speed halved' : `${v} feet less speed`)),
+      fx.modifiers.length ? `${fx.modifiers.map((m) => `${m.value > 0 ? '+' : ''}${m.value} ${STAT_LABELS[m.stat] || m.stat}`).join(', ')} (added for you)` : ''].filter(Boolean).join('; ');
+  }
   function speedRule(base, conditions, exhaustion) {
     const zero = conditions.find((c) => c === 'grappled' || c === 'restrained');
     if (zero) return { speed: 0, note: `${CONDITIONS.find((c) => c.id === zero).name}: speed 0` };
@@ -289,6 +299,22 @@
         return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts };
       })));
     packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
+    // The player's own conditions (content packs), with their level and time left: raw.combat.customConditions
+    // [{ name, level, left }]. Their bonuses count here; their rolls and speed below. One whose pack is off does nothing.
+    const customConditions = (raw.combat.customConditions || []).filter((x) => x && typeof x.name === 'string').map((x) => {
+      const def = WASD.packs && WASD.packs.conditionData ? WASD.packs.conditionData(x.name) : null;
+      const maxLevel = def ? 1 + (def.levels || []).length : 1;
+      const lv = Math.max(1, Math.min(maxLevel, Math.floor(Number(x.level) || 1)));
+      const parts = def ? [def, ...(def.levels || []).slice(0, lv - 1)] : [];
+      const join = (k) => [...new Set(parts.flatMap((y) => y[k] || []))];
+      const last = (k) => parts.reduce((v, y) => y[k] || v, '');
+      const fx = { attack: last('attack'), check: last('check'), saveAdv: join('saveAdv'), saveDis: join('saveDis'), saveFail: join('saveFail'),
+        speeds: parts.map((y) => y.speed).filter((v) => v !== undefined && v !== ''), modifiers: parts.flatMap((y) => y.modifiers || []) };
+      const left = def && def.duration && Number.isFinite(Number(x.left)) ? Math.max(0, Math.floor(Number(x.left))) : null;
+      return { name: def ? def.name : x.name, missing: !def, summary: def ? def.summary : '', levelText: lv > 1 ? (def.levels[lv - 2].summary || '') : '',
+        level: lv, maxLevel, left, unit: def && def.duration ? def.duration.unit : '', ends: (def && def.ends) || '', pack: def ? def.pack : '', fx };
+    });
+    customConditions.filter((c) => !c.missing).forEach((c) => c.fx.modifiers.forEach((m) => addTo(featBonus, m)));
     // A pack subclass's bonuses, from their class level: a number or an ability modifier, some only in some armor
     // (none; light or none; heavy). Like the powers, added once the modifiers are known.
     const armorFits = (need) => !need || (need === 'none' ? armorKind === 'none' : need === 'light' ? ['none', 'light'].includes(armorKind) : armorKind === need);
@@ -527,6 +553,14 @@
     const sources = rollSources(mindless ? conditions.filter((c) => c !== 'frightened') : conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
       lacks.length ? `Not proficient with ${lacks.join(' or ')}` : '');
     if (rageHelps) sources.push({ name: 'Rage', check: 'adv', saveAdv: ['str'], abilities: ['str'], text: 'advantage on Strength checks and Strength saves' });
+    // The player's own conditions: their rolls, as the free rules' do.
+    customConditions.filter((c) => !c.missing).forEach((c) => {
+      const { fx } = c;
+      const words = [fx.attack ? `${fx.attack === 'adv' ? 'advantage' : 'disadvantage'} on attack rolls` : '', fx.check ? `${fx.check === 'adv' ? 'advantage' : 'disadvantage'} on ability checks` : '',
+        fx.saveAdv.length ? `advantage on ${listAbilities(fx.saveAdv)} saves` : '', fx.saveDis.length ? `disadvantage on ${listAbilities(fx.saveDis)} saves` : '',
+        fx.saveFail.length ? `${listAbilities(fx.saveFail)} saves fail automatically` : ''].filter(Boolean);
+      if (words.length) sources.push({ name: c.level > 1 ? `${c.name} ${c.level}` : c.name, ...(fx.attack ? { attack: fx.attack } : {}), ...(fx.check ? { check: fx.check } : {}), saveAdv: fx.saveAdv, saveDis: fx.saveDis, saveFail: fx.saveFail, text: words.join(', ') });
+    });
     if (reckless) sources.push({ name: 'Reckless Attack', attack: 'adv', abilities: ['str'], melee: true, text: 'advantage on Strength melee weapon attacks' });
     // Indomitable Might (Barbarian 18): a Strength check total is at least the Strength score.
     const minStr = classWith('indomitableMight') ? scores.str : 0;
@@ -978,7 +1012,13 @@
       const applies = sb && ((sb.needs === 'noArmor' && !armorItem && !shieldOn) || (sb.needs === 'noHeavyArmor' && !heavyArmor));
       return sum + (applies ? sb.values[Math.min(c.level, sb.values.length) - 1] || 0 : 0);
     }, 0);
-    const speed = speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed, conditions, exhaustion);
+    // The player's own conditions: feet less, halved or zero, after the free rules' (each says so in the note).
+    const customSpeed = (sp) => customConditions.filter((c) => !c.missing).reduce((out, c) => c.fx.speeds.reduce((o, v) => {
+      if (v === 'zero') return { speed: 0, note: [o.note, `${c.name}: speed 0`].filter(Boolean).join('; ') };
+      if (v === 'half') return { speed: Math.floor(o.speed / 2), note: [o.note, `${c.name}: speed halved`].filter(Boolean).join('; ') };
+      return { speed: Math.max(0, o.speed - v), note: [o.note, `${c.name}: ${v} feet less`].filter(Boolean).join('; ') };
+    }, out), sp);
+    const speed = customSpeed(speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed, conditions, exhaustion));
     // Other speeds (climb, swim, fly) from a pack race, feat, subclass, kind or optional feature: the highest of each kind.
     // 'walk': equal to your walking speed (as it is now). Conditions and exhaustion change them like walking.
     const speedSources = [
@@ -989,7 +1029,7 @@
     const otherSpeeds = SPEED_KINDS.map((kind) => {
       const all = speedSources.flatMap((x) => (x.list || []).filter((y) => y.kind === kind && x.lv >= (y.level || 1)).map((y) => ({ ...y, from: x.from })));
       if (!all.length) return null;
-      const feetOf = (y) => (y.feet === 'walk' ? speed.speed : speedRule(y.feet, conditions, exhaustion).speed);
+      const feetOf = (y) => (y.feet === 'walk' ? speed.speed : customSpeed(speedRule(y.feet, conditions, exhaustion)).speed);
       const best = all.reduce((a, y) => (feetOf(y) > feetOf(a) ? y : a));
       return { kind, name: kind[0].toUpperCase() + kind.slice(1), feet: feetOf(best), note: [best.note, best.from].filter(Boolean).join('. ') };
     }).filter(Boolean);
@@ -1133,6 +1173,9 @@
         hitDiceLeft: hitDicePools.reduce((n, p) => n + p.left, 0),
         deathSaves: { successes: ds.successes || 0, failures: ds.failures || 0 },
         conditions,
+        // The player's own conditions: [{ name, missing (its pack is off), summary, levelText, level, maxLevel, left (null:
+        // no countdown), unit, ends ('short' | 'long' | ''), pack, effects (in words) }]
+        customConditions: customConditions.map(({ fx, ...c }) => ({ ...c, effects: conditionWords(fx) })),
         exhaustion,
         active,      // powers switched on: [{ id, name, text }]
         raging,

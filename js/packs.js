@@ -142,6 +142,11 @@
  *       listPicks: [{ list: 'Maneuvers', count: 1, level: 1 }] }],               by character level
  *     subraces: [{ race: 'Elf', name, ...the same as a race but no size, abilityPicks or pick.skills;
  *       speed, when given, replaces the race's }],
+ *     conditions: [{ name, summary, attack: 'adv' | 'dis', check: 'adv' | 'dis', saveAdv / saveDis / saveFail: ['str'],   CONDITION
+ *       speed: 'zero' | 'half' | 10 (feet less), modifiers: [{ stat: 'ac', value: -2 }] (not ability scores),
+ *       levels: [{ summary, ...the same effects }] (level 2, 3...: each adds to the ones before, like exhaustion),
+ *       duration: { amount: 3, unit: 'rounds' | 'minutes' | 'hours' } (counted down on the Combat card),
+ *       ends: 'short' | 'long' }],                 the rest that ends it (short: either rest)
  *     rules: { moveRaceIncreases: true },        optional rules for every character while the pack is on (PACK_RULES)
  *     lists: [{ name: 'Maneuvers', blurb, options: [{ name, summary, level }] }] }      option lists; level: the level in the
  *                                                                                      class (character level for a race or feat) it needs
@@ -185,7 +190,7 @@
   const KEY = 'wasd.packs.v1';
   const FORMAT = 'heros-ledger-pack';
   const VERSION = 1;
-  const MAX = { packs: 50, classes: 50, subclasses: 200, classOptions: 300, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, options: 100, name: 60, line: 200, text: 8000 };
+  const MAX = { packs: 50, classes: 50, subclasses: 200, classOptions: 300, spells: 1000, feats: 300, backgrounds: 200, items: 1000, races: 200, subraces: 300, lists: 100, conditions: 200, options: 100, name: 60, line: 200, text: 8000 };
   const SRD_CLASSES = WASD.classData;
   const SRD_MULTICLASS = WASD.MULTICLASS;
   const SRD_SPELLS = WASD.spells;
@@ -1120,6 +1125,51 @@
     return filled({ race, name, speed: s.speed ? int(s.speed, 5, 120, `${name}: the speed`) : undefined, ...part });
   }
 
+  // ---------- Conditions: the player's own, next to the free rules' (CONDITION in the comment at the top) ----------
+
+  const ROLL_EFFECT = ['adv', 'dis'];
+  /** What a condition (or one level of it) does: rolls, speed and bonuses. */
+  function conditionEffects(x, name) {
+    const out = {};
+    if (x.attack) out.attack = oneOf(x.attack, ROLL_EFFECT, `${name}: attack rolls (adv or dis)`);
+    if (x.check) out.check = oneOf(x.check, ROLL_EFFECT, `${name}: ability checks (adv or dis)`);
+    ['saveAdv', 'saveDis', 'saveFail'].forEach((k) => {
+      const list = known(x[k], ABILITIES, `${name}: saving throws`);
+      if (list.length) out[k] = list;
+    });
+    if (x.speed !== undefined && x.speed !== null && x.speed !== '') {
+      out.speed = x.speed === 'zero' || x.speed === 'half' ? x.speed : int(x.speed, 5, 120, `${name}: feet less speed (or zero or half)`);
+    }
+    const modifiers = listOf(x.modifiers, `${name}: bonuses`, 6).map((m) => {
+      if (!isObject(m)) fail(`${name}: a bonus can’t be read.`);
+      const stat = oneOf(m.stat, STATS.filter((k) => !ABILITIES.includes(k)), `${name}: a bonus`);
+      const most = stat === 'speed' || stat === 'hp' ? 200 : 20;
+      const value = int(m.value, -most, most, `${name}: ${WASD.rules.STAT_LABELS[stat]}`);
+      if (!value) fail(`${name}: ${WASD.rules.STAT_LABELS[stat]} should be more or less than 0.`);
+      return { stat, value };
+    });
+    if (modifiers.length) out.modifiers = modifiers;
+    return out;
+  }
+  function cleanCondition(s, label) {
+    if (!isObject(s)) fail(`${label || 'A condition'} can’t be read.`);
+    const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
+    if ((WASD.rules.CONDITIONS || []).some((c) => same(c.name, name)) || same(name, 'Exhaustion')) fail(`${name}: the free rules already have this condition. Choose another name.`);
+    const out = { name, summary: text(s.summary, `${name}: what it does`, MAX.text), ...conditionEffects(s, name) };
+    // Levels after the first, like exhaustion: each adds its effects to the ones before (level 2 is the first in the list).
+    const levels = listOf(s.levels, `${name}: levels`, 9).map((x, i) => {
+      if (!isObject(x)) fail(`${name}: level ${i + 2} can’t be read.`);
+      return filled({ summary: text(x.summary, `${name}: what level ${i + 2} does`, MAX.line, true), ...conditionEffects(x, `${name} level ${i + 2}`) });
+    });
+    if (levels.length) out.levels = levels;
+    if (s.duration !== undefined && s.duration !== null) {
+      if (!isObject(s.duration)) fail(`${name}: how long it lasts can’t be read.`);
+      out.duration = { amount: int(s.duration.amount, 1, 600, `${name}: how long it lasts`), unit: oneOf(s.duration.unit, ['rounds', 'minutes', 'hours'], `${name}: rounds, minutes or hours`) };
+    }
+    if (s.ends) out.ends = oneOf(s.ends, ['short', 'long'], `${name}: the rest that ends it (short or long)`);
+    return out;
+  }
+
   function cleanList(s, label) {
     if (!isObject(s)) fail(`${label || 'An option list'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
@@ -1188,6 +1238,7 @@
     races: { one: 'race', many: 'races', clean: cleanRace },
     subraces: { one: 'subrace', many: 'subraces', clean: cleanSubrace },
     lists: { one: 'option list', many: 'option lists', clean: cleanList },
+    conditions: { one: 'condition', many: 'conditions', clean: cleanCondition },
   };
   const KIND_NAMES = Object.keys(KINDS);
   const entriesOf = (p) => KIND_NAMES.flatMap((k) => p[k]);
@@ -1238,6 +1289,7 @@
   // ---------- Saved packs ----------
 
   let packs = [];
+  let conditionsInUse = [];
   let unreadable = []; // saved packs this version can't open: kept as they are, never deleted
   let inUse = {};      // class -> the pack subclasses in use
   let optionsInUse = {}; // class -> the optional class features in use
@@ -1417,6 +1469,8 @@
     // A feat's cantrips and 1st-level spells to pick are a choice group of its own: its class list (or any) and its ability.
     // `legacy`: the shared group they were saved in before (featCantrips, featSpells), read until the player picks again.
     const featGroups = {};
+    // Conditions: the free rules' names win, then the first pack that is on (js/rules.js reads WASD.packs.conditions()).
+    conditionsInUse = Object.values(merge('conditions', Object.fromEntries((WASD.rules.CONDITIONS || []).map((c) => [c.name, c])), (s) => s)).filter((c) => c.pack);
     WASD.FEATS = merge('feats', SRD_FEATS, (s) => {
       const own = { cantrips: `feat-${slug(s.name)}-cantrips`, spells: `feat-${slug(s.name)}-spells`, invocations: `feat-${slug(s.name)}-invocations` };
       const list = s.spellClass ? { className: s.spellClass } : { anyClass: true };
@@ -1656,6 +1710,7 @@
       if (id.subrace) take('subraces', (x) => same(x.name, id.subrace) && (!id.race || same(x.race, id.race)));
       (raw.feats || []).forEach((f) => take('feats', (x) => same(x.name, f.name)));
       if (id.background) take('backgrounds', (x) => same(x.name, id.background));
+      ((raw.combat || {}).customConditions || []).forEach((c) => take('conditions', (x) => same(x.name, c.name)));
       chosen.add(JSON.stringify(raw.spellcasting || {}));
     });
     // What they need: option lists (named in listPicks, added to, or picked from) and spells (named, or on a pack class's list).
@@ -1740,6 +1795,7 @@
       subraces: () => (srdRace ? SRD_RACES[srdRace].subraces.map((x) => x.name) : []),
       lists: () => Object.keys(SRD_LISTS),
       classOptions: () => [],
+      conditions: () => [...(WASD.rules.CONDITIONS || []).map((c) => c.name), 'Exhaustion'],
     }[kind]();
     if (srd.some((n) => same(n, name))) return 'the free rules (SRD)';
     const mine = (s) => (kind === 'subclasses' || kind === 'classOptions' ? s.class === owner : kind === 'subraces' ? same(s.race, owner) : true);
@@ -1775,6 +1831,8 @@
     classMissing: (entry) => orphans.get(entry) || '',
     subclassesFor: (className) => (own(inUse, className) ? inUse[className] : []),
     packsFor, packsText, checkPacks, mergeIn, // packs inside character files (js/characters.js, js/character-store.js)
+    conditions: () => conditionsInUse, // the pack conditions in use: [{ name, summary, ...effects, levels, duration, ends, pack }]
+    conditionData: (name) => conditionsInUse.find((c) => same(c.name, name)) || null,
     ruleFrom, // (rule) -> the names of the packs that are on with that optional rule
     PACK_RULES,
     /** The optional class features in use for a class (each with id, the slug of its name), and their picks' group ids. */

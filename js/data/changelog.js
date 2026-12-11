@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Your own conditions',
+    items: [
+      'Add your own conditions to a content pack with “Add a condition” on the Content packs page, like Bleeding or a curse from your campaign. They can’t have the name of one in the free rules.',
+      'A condition can give advantage or disadvantage on attack rolls, ability checks or saving throws, make saves fail, slow you (feet less, halved or 0) and change numbers like Armor Class. The app applies these while you have it.',
+      'It can have levels like exhaustion, each adding its effects; a countdown in rounds, minutes or hours, with a button for each one that passes; and it can end by itself after a short or long rest.',
+      'On the Combat card, choose it under Add a condition (From your packs). It is shown with its level, the time left and what it does.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Spell filters',
     items: [
       'When you choose spells (New character, Level Up, Change spells), dropdowns next to “Find a spell by name” narrow the list: spell level, school, casting time, what it does (damage, healing, an attack roll or a saving throw), concentration, rituals, where it comes from (the free rules or one of your packs), and chosen or not.',

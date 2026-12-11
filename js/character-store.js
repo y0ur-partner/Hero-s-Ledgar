@@ -186,6 +186,7 @@
         return;
       }
       if (kind === 'backgrounds') { if (raw.identity.background === from) raw.identity.background = to; return; }
+      if (kind === 'conditions') { ((raw.combat || {}).customConditions || []).forEach((x) => { if (x.name === from) x.name = to; }); return; }
       // A race's traits are saved with its name as their source.
       const retrait = (was, now) => raw.features.forEach((x) => { if (x.source === was) x.source = now; });
       if (kind === 'lists') {

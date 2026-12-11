@@ -515,14 +515,16 @@
     const pact = sc && sc.slots.find((x) => x.pact);
     let back = [];
     let ended = '';
+    let endedConds = [];
     WASD.updateCharacter((raw) => {
       if (pact && pact.used) WASD.spellSlots.rawSlot(raw, pact.key).used = 0;
       delete raw.combat.initiativeRoll; // the fight is over
       back = refillResources(raw, 'short');
+      endedConds = endCustomOnRest(raw, 'short');
       ended = WASD.powers.endAll(raw); // rage and other 1-minute powers are over
     });
     const slots = pact ? (pact.used ? ' Pact Magic slots restored.' : ' Pact Magic slots were already full.') : '';
-    WASD.announce(`Short rest finished.${slots}${back.length ? ` Back: ${back.join(', ')}.` : ''}${ended ? ` ${ended}` : ''}`);
+    WASD.announce(`Short rest finished.${slots}${back.length ? ` Back: ${back.join(', ')}.` : ''}${ended ? ` ${ended}` : ''}${endedConds.length ? ` Ended: ${WASD.listNames(endedConds)}.` : ''}`);
   };
 
   WASD.actions['long-rest'] = async (el) => {
@@ -542,6 +544,7 @@
     });
     if (!ok) return;
     undo.length = 0; // cleared before the redraw, so Undo shows as unavailable
+    let longEnded = [];
     WASD.updateCharacter((raw) => {
       const c = raw.combat;
       c.hp.current = hpNow().max;
@@ -558,12 +561,13 @@
       c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
       delete c.initiativeRoll;
       refillResources(raw, 'long');
+      longEnded = endCustomOnRest(raw, 'long');
       delete c.companions; // companions are back to full hit points
       if (raw.spellcasting) (raw.spellcasting.slots || []).forEach((s) => { s.used = 0; delete s.extra; });
       if (raw.spellcasting && raw.spellcasting.pact) raw.spellcasting.pact.used = 0;
     });
     const c = WASD.character.combat;
-    WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${((WASD.character.spellcasting || {}).slots || []).length ? ' Spell slots restored.' : ''}`);
+    WASD.announce(`Long rest finished. HP ${c.hp.current} of ${c.hp.max}. ${c.hitDiceLeft} of ${level} hit dice left.${((WASD.character.spellcasting || {}).slots || []).length ? ' Spell slots restored.' : ''}${longEnded.length ? ` Ended: ${WASD.listNames(longEnded)}.` : ''}`);
   };
 
   // ---------- Conditions ----------
@@ -596,8 +600,62 @@
     const id = el ? el.value : condUi.pick;
     if (!id) { WASD.announce('Choose a condition to add first.'); if (el) el.focus(); return; }
     condUi.pick = '';
-    setCondition(id, true);
+    if (id.startsWith('pack:')) setCustom(id.slice(5), true); else setCondition(id, true);
   };
+
+  // ---------- The player's own conditions (content packs): levels, a countdown, ended by a rest ----------
+  // Saved as raw.combat.customConditions [{ name, level, left }]; js/rules.js works out what they do.
+  const customOf = (raw, name) => (raw.combat.customConditions || []).find((x) => x.name === name);
+  const unitWord = (unit, n) => `${n} ${n === 1 ? unit.replace(/s$/, '') : unit}`;
+  function setCustom(name, on) {
+    const def = WASD.packs.conditionData(name);
+    const all = document.getElementById('conditions-all');
+    if (all) condUi.allOpen = all.open;
+    WASD.updateCharacter((raw) => {
+      const list = (raw.combat.customConditions || []).filter((x) => x.name !== name);
+      if (on && def) list.push({ name: def.name, level: 1, ...(def.duration ? { left: def.duration.amount } : {}) });
+      raw.combat.customConditions = list;
+    });
+    const c = (WASD.character.combat.customConditions || []).find((x) => x.name === name);
+    WASD.announce(on && c ? `${c.name} on. ${c.summary}${c.effects ? ` Applied: ${c.effects}.` : ''}${c.left !== null ? ` ${unitWord(c.unit, c.left)} left.` : ''}` : `${name} off.`);
+  }
+  WASD.actions['ccond-toggle'] = (el) => setCustom(el.dataset.name, el.checked);
+  WASD.actions['ccond-remove'] = (el) => {
+    setCustom(el.dataset.name, false);
+    const next = document.querySelector('[data-action="ccond-remove"], [data-action="condition-remove"]') || document.getElementById('condition-pick');
+    if (next) next.focus();
+  };
+  // A level up or down (like exhaustion): its effects add up to that level.
+  WASD.actions['ccond-level'] = (el) => {
+    const step = Number(el.dataset.step);
+    const before = (WASD.character.combat.customConditions || []).find((x) => x.name === el.dataset.name);
+    if (!before) return;
+    const level = Math.max(1, Math.min(before.maxLevel, before.level + step));
+    if (level === before.level) { WASD.announce(`${before.name} is already level ${level}${step > 0 ? ', the highest' : ''}.`); return; }
+    WASD.updateCharacter((raw) => { const x = customOf(raw, el.dataset.name); if (x) x.level = level; });
+    const c = WASD.character.combat.customConditions.find((x) => x.name === el.dataset.name);
+    WASD.announce(`${c.name} level ${c.level} of ${c.maxLevel}.${c.levelText ? ` ${c.levelText}` : ''}${c.effects ? ` Applied: ${c.effects}.` : ''}`);
+  };
+  // One round (minute, hour) passes: the countdown goes down; at 0 the condition ends.
+  WASD.actions['ccond-tick'] = (el) => {
+    const c = (WASD.character.combat.customConditions || []).find((x) => x.name === el.dataset.name);
+    if (!c || c.left === null) return;
+    const left = c.left - 1;
+    if (left <= 0) {
+      WASD.updateCharacter((raw) => { raw.combat.customConditions = (raw.combat.customConditions || []).filter((x) => x.name !== c.name); });
+      WASD.announce(`${c.name} has ended.`);
+      const next = document.getElementById('condition-pick'); if (next) next.focus();
+      return;
+    }
+    WASD.updateCharacter((raw) => { const x = customOf(raw, c.name); if (x) x.left = left; });
+    WASD.announce(`${c.name}: ${unitWord(c.unit, left)} left.`);
+  };
+  /** After a rest: the conditions that end with it go away. Returns their names. */
+  function endCustomOnRest(raw, kind) {
+    const ends = (WASD.character.combat.customConditions || []).filter((c) => c.ends === 'short' || (kind === 'long' && c.ends === 'long')).map((c) => c.name);
+    if (ends.length) raw.combat.customConditions = (raw.combat.customConditions || []).filter((x) => !ends.includes(x.name));
+    return ends;
+  }
   WASD.actions['condition-remove'] = (el) => {
     setCondition(el.dataset.condition, false);
     // The Remove button is gone now: put focus somewhere sensible.
@@ -754,7 +812,7 @@
 
     summary(ch) {
       const c = ch.combat;
-      const conds = c.conditions.map((id) => WASD.rules.CONDITIONS.find((x) => x.id === id).name);
+      const conds = [...c.conditions.map((id) => WASD.rules.CONDITIONS.find((x) => x.id === id).name), ...(c.customConditions || []).map((x) => (x.maxLevel > 1 ? `${x.name} ${x.level}` : x.name))];
       if (c.exhaustion) conds.push(`Exhaustion ${c.exhaustion}`);
       conds.unshift(...c.active.map((x) => x.name));
       return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${c.initiativeRoll ? c.initiativeRoll.total : signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
@@ -902,10 +960,22 @@
 
       // Conditions: real checkboxes with names; active ones also listed with a reminder.
       const active = c.conditions.map((id) => rules.CONDITIONS.find((x) => x.id === id));
-      const activeList = active.length || c.exhaustion ? `
+      // The player's own (content packs): level buttons, a countdown, what ends it, and Remove.
+      const mine = c.customConditions || [];
+      const cid = (x) => `ccond-${WASD.slug(x.name)}`;
+      const customItem = (x) => `<li class="condition-item"><span><strong>${esc(x.name)}${x.maxLevel > 1 ? ` (level ${x.level} of ${x.maxLevel})` : ''}:</strong> ${esc(x.summary)}${x.levelText ? ` ${esc(x.levelText)}` : ''}
+            ${x.missing ? `<br>${icon('warning')} Its pack is off or gone, so it does nothing now.` : x.effects ? `<br><span class="muted">Applied: ${esc(x.effects)}.</span>` : ''}
+            ${x.left !== null ? `<br><strong>${unitWord(x.unit, x.left)} left.</strong>` : ''}${x.ends ? ` <span class="muted">Ends after a ${x.ends === 'short' ? 'short or long' : 'long'} rest.</span>` : ''}</span>
+            <span class="condition-item__buttons">${x.maxLevel > 1 ? `
+              <button type="button" class="btn btn--small" id="${cid(x)}-down" data-action="ccond-level" data-name="${esc(x.name)}" data-step="-1" aria-label="${esc(x.name)}: one level lower"${x.level <= 1 ? ' aria-disabled="true"' : ''}>Level −</button>
+              <button type="button" class="btn btn--small" id="${cid(x)}-up" data-action="ccond-level" data-name="${esc(x.name)}" data-step="1" aria-label="${esc(x.name)}: one level higher"${x.level >= x.maxLevel ? ' aria-disabled="true"' : ''}>Level +</button>` : ''}${x.left !== null ? `
+              <button type="button" class="btn btn--small" id="${cid(x)}-tick" data-action="ccond-tick" data-name="${esc(x.name)}" aria-label="${esc(x.name)}: 1 ${esc(x.unit.replace(/s$/, ''))} passes">1 ${esc(x.unit.replace(/s$/, ''))} passes</button>` : ''}
+              <button type="button" class="btn btn--small" id="${cid(x)}-remove" data-action="ccond-remove" data-name="${esc(x.name)}" aria-label="Remove ${esc(x.name)}">Remove</button></span></li>`;
+      const activeList = active.length || mine.length || c.exhaustion ? `
         <ul class="plain-list plain-list--spaced condition-active">
           ${active.map((x) => `<li class="condition-item"><span><strong>${esc(x.name)}:</strong> ${esc(x.summary)}</span>
             <button type="button" class="btn btn--small" id="cond-remove-${x.id}" data-action="condition-remove" data-condition="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button></li>`).join('')}
+          ${mine.map(customItem).join('')}
           ${c.exhaustion ? `<li><strong>Exhaustion ${c.exhaustion}:</strong> ${esc(rules.EXHAUSTION.slice(1, c.exhaustion + 1).join('; '))}.</li>` : ''}
         </ul>` : '<p class="muted">No conditions.</p>';
       const boxes = rules.CONDITIONS.map((x) => `
@@ -915,7 +985,14 @@
         </div>`).join('');
       const exOpts = rules.EXHAUSTION.map((effect, i) => `<option value="${i}"${c.exhaustion === i ? ' selected' : ''}>${i === 0 ? 'None' : `Level ${i}: ${esc(effect)}`}</option>`).join('');
       const inactive = rules.CONDITIONS.filter((x) => !c.conditions.includes(x.id));
-      const pickOpts = inactive.map((x) => `<option value="${x.id}"${condUi.pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+      const packConds = WASD.packs.conditions().filter((x) => !mine.some((m) => m.name === x.name));
+      const pickOpts = inactive.map((x) => `<option value="${x.id}"${condUi.pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')
+        + (packConds.length ? `<optgroup label="From your packs">${packConds.map((x) => `<option value="pack:${esc(x.name)}"${condUi.pick === `pack:${x.name}` ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : '');
+      const packBoxes = WASD.packs.conditions().map((x) => `
+        <div class="choice choice--inline">
+          <input type="checkbox" id="ccond-box-${WASD.slug(x.name)}" data-action="ccond-toggle" data-name="${esc(x.name)}"${mine.some((m) => m.name === x.name) ? ' checked' : ''}>
+          <label for="ccond-box-${WASD.slug(x.name)}">${esc(x.name)} <span class="muted">(${esc(x.pack)})</span></label>
+        </div>`).join('');
       const conditions = `
         <${h}>Conditions</${h}>
         ${activeList}
@@ -937,7 +1014,7 @@
           <summary>Show all conditions</summary>
           <fieldset class="condition-grid">
             <legend>Conditions on ${esc(ch.identity.name)}</legend>
-            ${boxes}
+            ${boxes}${packBoxes}
           </fieldset>
         </details>`;
 
