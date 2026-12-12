@@ -212,9 +212,10 @@
         </div>
         ${importField('characters-import', 'Import a character file (.json)')}
         <h2>Your own content</h2>
-        <p>Add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew.</p>
+        <p>Add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew. The Library shows them and the free rules, to look things up.</p>
         <div class="button-row">
           <a href="#/content" class="btn" id="characters-content">Content packs</a>
+          <a href="#/library" class="btn" id="characters-library">Library</a>
         </div>
         <h2>Back up</h2>
         <p>Save every character, with their earlier levels, in one file. If they use content from your packs, you choose whether those parts go in too.</p>

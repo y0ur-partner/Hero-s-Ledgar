@@ -40,6 +40,8 @@ reorder cards. The visual order is also the screen-reader reading order.
   armor with their own numbers.
 - **Features:** class, subclass and race features, Fighting Style, and every class choice
   (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
+- **Library:** look up and read everything in the free rules and your content packs, by name, kind or source, and add
+  items, feats and conditions to the character from there.
 - **Content packs:** add your own classes, subclasses, spells, feats, backgrounds, items, races, subraces and option
   lists with forms, and export or import them as files.
 
@@ -106,7 +108,8 @@ js/
   lists.js                   The option list form for content packs (lists of choices, like maneuvers)
   pack-casting.js            Spellcasting fields for pack classes and subclasses: caster type, ability, spell list, slot table
   pack-classes.js            The class form for content packs (whole classes, with or without spellcasting)
-  pack-page.js               Content packs page (#/content): on/off, export, import, delete
+  pack-page.js               Content packs page (#/content): on/off, export, import (one or several files), delete
+  library.js                 Library page (#/library): look up and read everything in the free rules and the packs that are on
   data/changelog.js          "What's new" entries for the Help page
   rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
   character-store.js         Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode

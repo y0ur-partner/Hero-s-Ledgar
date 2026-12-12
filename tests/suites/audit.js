@@ -188,6 +188,10 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       location.hash = '#/characters'; await tick(150); await audit(S('characters'));
       await click('[data-action="char-delete"]'); await audit(S('confirm-delete')); await click('#confirm-no');
       location.hash = '#/help'; await tick(150); await audit(S('help'));
+      // Library: the first page, entries of several kinds open, nothing found
+      location.hash = '#/library'; await tick(150); await audit(S('library'));
+      for (const q of ['dagger', 'grappler', 'poisoned', 'fire', 'rogue', 'elf']) { await put('#library-find', q); document.querySelectorAll('.library-entry').forEach((d) => { d.open = true; }); await tick(); await audit(S(`library-${q}`)); }
+      await put('#library-find', 'zzzz'); await tick(500); await audit(S('library-none')); await click('#library-clear');
       // Content packs: empty, the forms with every step and an error, a pack with entries and warnings, choosing a subclass
       const keep = WASD.getCharacterData();
       location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
@@ -258,7 +262,10 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#new-character'); await put('#char-name-input', 'Aud'); await click('#wizard-next'); await click('#className-Auditor-Knight'); await audit(S('new-character-pack-class')); await click('#wizard-cancel');
       location.hash = '#/content'; await tick(150);
       WASD.packs.change((p) => { p.push({ id: 'two', name: 'Second', on: true, spells: [], subclasses: [{ ...p[0].subclasses[0], spellList: ['Nowhere'] }], subraces: [{ race: 'Nobody', name: 'Lost' }] }, { id: 'off', name: 'Third', on: false, spells: [], subclasses: [] }); });
-      await tick(); await audit(S('packs-list')); await click('#pack-rename-two'); await audit(S('pack-rename')); await click('#wizard-cancel'); await click('#pack-delete-two'); await audit(S('pack-delete')); await click('#confirm-no');
+      await tick(); await audit(S('packs-list'));
+      { const dt = new DataTransfer(); ['{"a":1}', JSON.stringify({ format: 'heros-ledger-pack', version: 1, id: 'aud', name: 'Audited', spells: [{ ...WASD.spells[0], name: 'Audit Word', pack: undefined }] })].forEach((t, i) => dt.items.add(new File([t], `f${i}.json`)));
+        $('#pack-import').files = dt.files; $('#pack-import').dispatchEvent(new Event('input', { bubbles: true })); for (let i = 0; i < 300 && !$('#pack-import-result'); i++) await tick(100); await audit(S('packs-import-result')); WASD.packs.change((p) => { const at = p.findIndex((x) => x.id === 'aud'); if (at >= 0) p.splice(at, 1); }); await tick(); }
+      await click('#pack-rename-two'); await audit(S('pack-rename')); await click('#wizard-cancel'); await click('#pack-delete-two'); await audit(S('pack-delete')); await click('#confirm-no');
       const priest = { charName: 'Audit', className: 'Cleric', race: 'Auditfolk', subrace: 'Deep Auditfolk', racePick1: 'str', racePick2: 'dex', subclassPick: 'Domain of Audits' }; Object.entries(WASD.classData.Cleric.suggested).forEach(([k, v]) => { priest['score-' + k] = String(v); });
       const auditId = WASD.addCharacter(WASD.newCharacter.build(priest));
       location.hash = '#/card/identity'; await tick(150); await click('#change-subclass-cleric'); await audit(S('change-subclass')); await click('#wizard-cancel');

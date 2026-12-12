@@ -102,6 +102,7 @@
 
   const hpText = (before) => { const { hp } = WASD.character.combat; return hp.max !== before.combat.hp.max ? ` Max HP ${hp.max}.` : ''; };
   // Add a feat outside Level Up: one the DM gives, or one for a character that is already past the level.
+  // data-pick: the feat chosen already (the button in the Library, js/library.js).
   WASD.actions['feat-add'] = (el) => {
     const before = WASD.character;
     const { name, level } = before.identity;
@@ -116,7 +117,7 @@
       title: `Add a feat: ${name}`,
       finishLabel: 'Add feat',
       opener: el,
-      initial: { featName: '', featAbility: '', ...WASD.choiceUI.initialFields(before) },
+      initial: { featName: el.dataset.pick || '', featAbility: '', ...WASD.choiceUI.initialFields(before) },
       steps: [
         {
           title: 'Choose a feat',

@@ -7,6 +7,7 @@
  *   #/card/combat   -> Card view for one card (needs a character)
  *   #/characters    -> Characters page (js/characters.js)
  *   #/content       -> Content packs page: the player's own subclasses and spells (js/pack-page.js)
+ *   #/library       -> Library: look up everything in the free rules and the packs that are on (js/library.js)
  *   #/help          -> Help page: tutorial, keyboard keys, what's new (js/help.js)
  *
  * Pages register themselves in WASD.pages[id] = { title, render() }.

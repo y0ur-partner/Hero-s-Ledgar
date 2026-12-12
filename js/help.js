@@ -129,9 +129,10 @@
           <li><strong>Quick Page, then 1 to 7</strong>: jump to a card.</li>
         </ul>
         <h2>Your own content</h2>
-        <p>The app comes with the free rules (SRD). On the Content packs page you can add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew.</p>
+        <p>The app comes with the free rules (SRD). On the Content packs page you can add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew. The Library has everything, the free rules and your packs, to look up and read.</p>
         <div class="button-row">
           <a href="#/content" class="btn" id="help-content">Content packs</a>
+          <a href="#/library" class="btn" id="help-library">Library</a>
         </div>
         <h2>Use it offline</h2>
         <p>Open Hero's Ledger once while online: it saves itself on your device and then works without internet.

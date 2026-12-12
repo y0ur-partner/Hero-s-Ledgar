@@ -5,6 +5,16 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'The Library, and importing several packs at once',
+    items: [
+      'New: the Library, a page to look up and read everything in the app: classes, subclasses, races, backgrounds, feats, spells, items, conditions and option lists, from the free rules and from your content packs that are on. Open it with the Library button next to Characters.',
+      'Type a name to find it. The search also looks inside: “Evasion” finds the Rogue and the Monk. You can show one kind only, or one pack only.',
+      'Items, feats and conditions have a button there to add them to your character.',
+      'On the Content packs page you can now choose several pack files at once. The page lists what happened to each file. If you already have some of the packs, it asks once before replacing them.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Feat spells that spend charges',
     items: [
       'In a content pack, a feat’s spells can spend the feat’s own charges instead of working once per long rest. The Spellcasting card says what each costs, casting takes it off the counter, and if the feat allows higher levels, Cast asks which one. Spells that cost nothing can be cast at will.',

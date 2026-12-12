@@ -308,6 +308,8 @@
 
   // ---------- Add an item, Edit (Equipment card) ----------
 
+  /** A button in the Library (js/library.js) says which item it is about: data-weapon, data-armor or data-pack-item. */
+  const presetOf = ({ weapon, armor, packItem }) => (weapon ? { itemKind: 'weapon', weaponId: weapon } : armor ? { itemKind: 'armor', armorId: armor } : packItem ? { itemKind: 'pack', packItem } : {});
   WASD.actions['item-new'] = (btn) => {
     const named = (f) => ['accessory', 'gear'].includes(f.itemKind);
     /** Has the player asked for more than the plain item? */
@@ -318,7 +320,7 @@
       title: 'Add an item',
       finishLabel: 'Add item',
       opener: btn,
-      initial: { ...START },
+      initial: { ...START, ...presetOf(btn.dataset) },
       steps: [
         {
           title: 'Choose the item',

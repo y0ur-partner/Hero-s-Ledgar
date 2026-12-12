@@ -91,7 +91,7 @@
   }
   /** Show a result under "Last roll" and read it out. */
   function showRoll(roll, said) { WASD.lastRoll = { note: '', total: '', ...roll }; WASD.refresh(); WASD.announce(said); }
-  WASD.combat = { healSelf, setTemp, showRoll, isCrit: () => ui.crit, setUsed: (raw, id, n) => { raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [id]: n }; } };
+  WASD.combat = { healSelf, setTemp, showRoll, setCondition, setCustom, isCrit: () => ui.crit, setUsed: (raw, id, n) => { raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [id]: n }; } };
 
   // ---------- HP ----------
 

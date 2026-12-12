@@ -124,6 +124,13 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
 
 ### How it works
 
+- **Library** (`#/library`, `js/library.js`): everything in use to look up and read, the free rules and the packs that are
+  on, from the same data and describers as the rest of the app (nothing is copied). Entries the app doesn't use (a name
+  already taken, a missing class or race) are left out. Items, feats and conditions can be added to the character there,
+  through the cards' own dialogs.
+- **Importing several files** (`importMany` in `js/pack-page.js`): each file is checked by itself, all good ones are saved
+  in one step, one question covers every pack that is already there (Cancel keeps those and adds the new ones), and the
+  page lists what happened to each file.
 - **Content packs page** (`#/content`, `js/pack-page.js`): add, edit, turn on or off, rename, export, import, delete.
   Saved as `wasd.packs.v1`, apart from characters.
 - **Choosing a subclass:** Level Up has a Subclass step (New character: the Class step) only when a pack gives a choice.

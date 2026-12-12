@@ -4,9 +4,9 @@
 const base = '__APP__'; // filled in by tests/run.sh
 const firstrun = location.search.includes('firstrun');
 const multi = location.search.includes('multi');
-const routes = firstrun ? ['#/', '#/help', '#/characters', '#/content']
+const routes = firstrun ? ['#/', '#/help', '#/characters', '#/content', '#/library']
   : multi ? ['#/', '#/card/spellcasting', '#/card/combat', '#/card/identity', '#/characters']
-  : ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/identity', '#/characters', '#/content', '#/help'];
+  : ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/identity', '#/characters', '#/content', '#/library', '#/help'];
 const widths = [320, 360, 640];
 const large = location.search.includes('large');
 const compact = location.search.includes('compact');
@@ -30,6 +30,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         WASD.addCharacter(c); await wait(150);
         if (r === '#/characters') { f.contentDocument.getElementById('level-up-btn').click(); await wait(150); const b2 = f.contentDocument.getElementById('wizard-body');
           out.push((b2.scrollWidth > b2.clientWidth + 1 || !b2.querySelector('input[name=levelClass]') ? 'FAIL' : 'PASS') + ' Class step of Level Up fits at ' + w + 'px'); }
+      }
+      // Library: everything open, the packs with long names too (from the Content packs page, checked before it).
+      if (r === '#/library') {
+        const doc = f.contentDocument; const find = async (q) => { const e = doc.getElementById('library-find'); e.value = q; e.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); await wait(50); doc.querySelectorAll('.library-entry').forEach((d) => { d.open = true; }); await wait(50); };
+        const fits = () => doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1; const wide = [];
+        for (const q of ['', 'fighter', 'magic', 'extraordinarily', 'x'.repeat(80)]) { await find(q); if (!fits()) wide.push(q || 'everything'); }
+        out.push((wide.length ? 'FAIL' : 'PASS') + ' the Library fits with its entries open at ' + w + 'px ' + wide.join()); await find('fighter');
       }
       // Content packs: a pack with long names, and the first two steps of the subclass form.
       if (!firstrun && r === '#/content') {

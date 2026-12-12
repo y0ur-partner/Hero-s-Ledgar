@@ -10,6 +10,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   let importError = '';
+  let importResult = null; // after several files: { title, rows: [{ file, text, bad }] }, shown under the field
 
   const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const countText = (p) => K.KIND_NAMES.filter((k) => p[k].length).map((k) => many(p[k].length, K.KINDS[k].one, K.KINDS[k].many)).join(', ') || 'Empty';
@@ -238,11 +239,19 @@
 
   function showError(message) {
     importError = message;
+    importResult = null;
     WASD.refresh();
     const input = document.getElementById('pack-import');
     if (input) input.focus();
     WASD.announce(message);
   }
+  /** Put a checked pack in the list, in the place of the one with the same id (which stays on or off). */
+  function putIn(packs, pack) {
+    const at = packs.findIndex((p) => p.id === pack.id);
+    if (at < 0) packs.push(pack); else packs[at] = { ...pack, on: packs[at].on };
+  }
+  /** "3 entries not used, because...": names that are already taken. */
+  const unusedText = (p) => { const n = K.entriesOf(p).filter((s) => K.clashOf(s)).length; return n ? ` ${many(n, 'entry', 'entries')} not used, because you already have the same name.` : ''; };
   /** Add a checked pack, or replace the one with the same id (after asking). */
   async function importPack(pack) {
     const old = K.list().find((p) => p.id === pack.id);
@@ -252,29 +261,66 @@
       title: `Replace ${old.name}?`,
       message: `You already have this pack (${countText(old)}). The file has ${countText(pack)}. Anything you changed in your copy is lost.`,
       confirmLabel: 'Replace',
-    })) { importError = ''; WASD.refresh(); WASD.announce(`${old.name} was not replaced.`); return; }
-    const done = K.change((packs) => {
-      const at = packs.findIndex((p) => p.id === pack.id);
-      if (at < 0) packs.push(pack); else packs[at] = { ...pack, on: packs[at].on };
-    });
+    })) { importError = ''; importResult = null; WASD.refresh(); WASD.announce(`${old.name} was not replaced.`); return; }
+    const done = K.change((packs) => putIn(packs, pack));
     if (!done) { showError(F.SAVE_FAILED); return; }
     importError = '';
+    importResult = null;
     WASD.refresh();
     const p = K.list().find((x) => x.id === pack.id);
-    const unused = K.entriesOf(p).filter((s) => K.clashOf(s)).length;
-    WASD.announce(`Imported ${p.name}: ${countText(p)}.${unused ? ` ${many(unused, 'entry', 'entries')} not used, because you already have the same name.` : ''}`);
+    WASD.announce(`Imported ${p.name}: ${countText(p)}.${unusedText(p)}`);
   }
-  WASD.inputs['import-pack'] = (el) => {
-    const file = el.files && el.files[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { showError('That file is too big to be a content pack (over 2 MB).'); return; }
-    const reader = new FileReader();
-    reader.onerror = () => showError('That file could not be read.');
-    reader.onload = () => {
-      const r = K.check(String(reader.result));
-      if (r.error) showError(r.error); else importPack(r.pack);
+  /**
+   * Several files at once. files: [{ file: name, pack } or { file: name, error }]. One question for all the packs that are
+   * here already (Cancel keeps those and still adds the new ones), one save, and a list on the page of what happened to
+   * each file.
+   */
+  async function importMany(files) {
+    const first = new Map(); // pack id -> the first file with it
+    files.forEach((x) => {
+      if (!x.pack) return;
+      if (first.has(x.pack.id)) x.error = `It is the same pack as in ${first.get(x.pack.id).file}. Only that one was used.`; else first.set(x.pack.id, x);
+    });
+    const good = files.filter((x) => !x.error);
+    good.forEach((x) => { x.old = (K.list().find((p) => p.id === x.pack.id) || {}).name; });
+    const old = good.filter((x) => x.old);
+    const added = good.filter((x) => !x.old);
+    added.slice(Math.max(0, K.MAX.packs - K.list().length)).forEach((x) => { x.error = `You can have ${K.MAX.packs} packs. Delete one first.`; });
+    const fresh = added.filter((x) => !x.error);
+    if (old.length && !await WASD.confirm({
+      opener: document.getElementById('pack-import'),
+      title: old.length === 1 ? `Replace ${old[0].old}?` : `Replace ${old.length} packs?`,
+      message: `You already have ${WASD.listNames(old.map((x) => x.old))}. Anything you changed in your ${old.length === 1 ? 'copy' : 'copies'} is lost.${fresh.length ? ` Cancel keeps ${old.length === 1 ? 'it' : 'them'} as ${old.length === 1 ? 'it is' : 'they are'} and imports only the new ${fresh.length === 1 ? 'pack' : 'packs'}.` : ''}`,
+      confirmLabel: 'Replace',
+    })) old.forEach((x) => { x.error = `You kept your own ${x.old}.`; });
+    const use = files.filter((x) => x.pack && !x.error);
+    if (use.length && !K.change((packs) => use.forEach((x) => putIn(packs, x.pack)))) { showError(`${F.SAVE_FAILED} Nothing was imported. Try fewer files at once.`); return; }
+    importError = '';
+    importResult = {
+      title: `Imported ${use.length} of ${files.length} files`,
+      rows: files.map((x) => {
+        if (x.error) return { file: x.file, text: `Not imported. ${x.error}`, bad: true };
+        const p = K.list().find((y) => y.id === x.pack.id);
+        return { file: x.file, text: `${x.old ? 'Replaced' : 'Added'} ${p.name}: ${countText(p)}.${p.on ? '' : ' It is off.'}${unusedText(p)}` };
+      }),
     };
+    WASD.refresh();
+    const bad = files.filter((x) => x.error);
+    WASD.announce(`${importResult.title}${use.length ? `: ${WASD.listNames(use.map((x) => x.pack.name))}` : ''}.${bad.length ? ` Not imported: ${WASD.listNames(bad.map((x) => x.file))}. The reasons are under the file field.` : ''}`);
+  }
+  /** { file, pack } or { file, error } for a chosen file. */
+  const readPack = (file) => new Promise((done) => {
+    const result = (r) => done({ file: file.name, ...r });
+    if (file.size > 2 * 1024 * 1024) { result({ error: 'That file is too big to be a content pack (over 2 MB).' }); return; }
+    const reader = new FileReader();
+    reader.onerror = () => result({ error: 'That file could not be read.' });
+    reader.onload = () => result(K.check(String(reader.result)));
     reader.readAsText(file);
+  });
+  WASD.inputs['import-pack'] = async (el) => {
+    const files = await Promise.all([...(el.files || [])].map(readPack));
+    if (files.length > 1) importMany(files);
+    else if (files.length) { if (files[0].error) showError(files[0].error); else importPack(files[0].pack); }
   };
 
   // ---------- The page ----------
@@ -393,15 +439,18 @@
         <div class="button-row">
           ${K.KIND_NAMES.map((k) => `<button type="button" class="btn" id="pack-new-${idOf(k)}" data-action="pack-add" data-kind="${k}" aria-haspopup="dialog">Add ${/^[aeiou]/.test(K.KINDS[k].one) ? 'an' : 'a'} ${K.KINDS[k].one}</button>`).join('')}
         </div>
-        <h2>Import a pack</h2>
+        <h2>Import packs</h2>
         <div class="field">
-          <label for="pack-import">Content pack file (.json)</label>
-          <input type="file" class="input" id="pack-import" data-input="import-pack" accept=".json,application/json"
+          <label for="pack-import">Content pack files (.json)</label>
+          <input type="file" multiple class="input" id="pack-import" data-input="import-pack" accept=".json,application/json"
                  aria-describedby="pack-import-hint${importError ? ' pack-import-error' : ''}"${importError ? ' aria-invalid="true"' : ''}>
-          <p class="hint" id="pack-import-hint">A file saved with Export on this page. It is read in your browser; nothing is uploaded.</p>
+          <p class="hint" id="pack-import-hint">Files saved with Export on this page. You can choose several at once. They are read in your browser; nothing is uploaded.</p>
         </div>
         ${importError ? `<p class="field-error" id="pack-import-error">${WASD.icon('warning')} ${esc(importError)}</p>` : ''}
+        ${importResult ? `<div id="pack-import-result"><h3>${esc(importResult.title)}</h3>
+          <ul class="plain-list plain-list--spaced">${importResult.rows.map((r) => `<li>${WASD.icon(r.bad ? 'warning' : 'check')} <strong class="pack-import__file">${esc(r.file)}</strong>: ${esc(r.text)}</li>`).join('')}</ul></div>` : ''}
         <h2>Your packs</h2>
+        ${packs.some((p) => p.on) ? '<p>To look up and read what is in your packs that are on, with the free rules, open the <a href="#/library" id="content-library">Library</a>.</p>' : ''}
         ${packs.length > 1 ? `<div class="button-row"><button type="button" class="btn btn--small" id="packs-open-all" data-action="packs-all" data-open="true">Show all in full</button>
           <button type="button" class="btn btn--small" id="packs-fold-all" data-action="packs-all" data-open="false">Fold all</button></div>` : ''}
         ${packs.length ? packs.map(packSection).join('') : '<p>No packs yet. The first thing you add makes one.</p>'}
@@ -416,7 +465,7 @@
         <p><a href="#/characters">Go to Characters</a></p>`;
     },
   };
-  window.addEventListener('hashchange', () => { importError = ''; });
+  window.addEventListener('hashchange', () => { importError = ''; importResult = null; });
 
   WASD.packPage = { importPack };
 })(window.WASD);

@@ -37,11 +37,8 @@
     ].filter(Boolean).join(' · ');
   }
 
-  /** The full SRD text in a native disclosure (works with the keyboard and screen readers). */
-  function details(s) {
-    return `
-      <details class="spell-details">
-        <summary>About ${esc(s.name)}</summary>
+  /** The facts and the full text of a spell. */
+  const text = (s) => `
         <dl class="spell-facts">
           <div><dt>Casting time</dt><dd>${esc(s.castingTime)}</dd></div>
           <div><dt>Range</dt><dd>${esc(s.range)}</dd></div>
@@ -50,9 +47,12 @@
         </dl>
         ${s.text.map((p) => `<p>${esc(p)}</p>`).join('')}
         ${s.higher ? `<p><strong>At Higher Levels.</strong> ${esc(s.higher)}</p>` : ''}
-        <p class="muted">Classes: ${esc(s.classes.join(', '))}</p>
+        <p class="muted">Classes: ${esc(s.classes.join(', '))}</p>`;
+  /** The same in a native disclosure (works with the keyboard and screen readers). */
+  const details = (s) => `
+      <details class="spell-details">
+        <summary>About ${esc(s.name)}</summary>${text(s)}
       </details>`;
-  }
 
   /**
    * A class's spells from minLevel to maxLevel, leaving out names in `except`. lists: the class's name, or the names of the
@@ -362,5 +362,5 @@
     return { pickCantrips: cantrips, pickSpells: spells, pickPrepared: prepared };
   }
 
-  WASD.spellPicker = { steps, apply, rulesFor, currentPicks, suggestedPicks, details, facts, listFor, LEVEL_NAME, picker, toggle };
+  WASD.spellPicker = { steps, apply, rulesFor, currentPicks, suggestedPicks, details, text, facts, listFor, LEVEL_NAME, picker, toggle };
 })(window.WASD);

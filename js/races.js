@@ -30,7 +30,7 @@
   /** "+2 Dexterity", "-1 Strength" */
   const bonusWords = (s) => Object.keys(s.bonuses || {}).map((k) => `${WASD.signed(s.bonuses[k])} ${abilityName(k)}`);
   const choiceWords = (s) => (!s.abilityPicks ? '' : s.abilityPicks.spread ? '+2 to one ability score and +1 to another, or +1 to three, of your choice'
-    : `+${s.abilityPicks.by} to ${many(s.abilityPicks.count, 'ability score')} of your choice${s.abilityPicks.others ? ' (not those above)' : ''}`);
+    : `+${s.abilityPicks.by || s.abilityPicks.value} to ${many(s.abilityPicks.count, 'ability score')} of your choice${s.abilityPicks.others || s.abilityPicks.exclude ? ' (not those above)' : ''}`);
   /** What the app does for a pack race or subrace beyond what is saved with the character, in words. */
   function applied(s) {
     const prof = F.PROFS.filter(([k, v]) => ((k === 'armor' ? s.armorProf : s.weaponProf) || []).includes(v)).map(([, , label]) => label.toLowerCase());

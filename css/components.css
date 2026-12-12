@@ -364,6 +364,19 @@
 .form-group.skill-picks .hint { grid-column: 1 / -1; margin: 0; }
 #wizard-body > :is(.field, .choice) + .field { margin-top: var(--space-3); }
 
+.pack-import__file { overflow-wrap: anywhere; }
+
+/* ---- Library page: each result opens and closes, the browser's own marker shows which ---- */
+#library-results { overflow-wrap: anywhere; } /* a long word typed in the search, in "Nothing found" */
+.library-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
+.library-entry { border: 0.0625rem solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.library-entry > summary { cursor: pointer; min-height: 2.75rem; padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; }
+.library-entry > summary:hover strong { text-decoration: underline; }
+.library-entry > summary:focus-visible { outline: 0.1875rem solid var(--color-focus); outline-offset: 0.125rem; border-radius: var(--radius); }
+.library-entry__body { padding: 0 var(--space-3) var(--space-3); max-width: 50rem; overflow-wrap: anywhere; }
+.library-entry__body .button-row { margin: var(--space-2) 0 0; }
+.library-entry__body h3 { margin: var(--space-3) 0 var(--space-1); font-size: 1rem; }
+
 /* ---- Help page: What's new ---- */
 .changelog-entry { margin: 0 0 var(--space-4); }
 .changelog-entry h3 { margin-bottom: var(--space-2); }
