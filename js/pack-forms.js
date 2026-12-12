@@ -89,6 +89,10 @@
       if ((kind === 'races' || kind === 'subraces') && was && was.name !== value.name) {
         packs.flatMap((x) => x.feats || []).forEach((s) => { if (s.prerequisiteRace) s.prerequisiteRace = s.prerequisiteRace.map((n) => (K.same(n, was.name) ? value.name : n)); });
       }
+      // A feat's new name is followed by the feats that need it.
+      if (kind === 'feats' && was && was.name !== value.name) {
+        packs.flatMap((x) => x.feats || []).forEach((s) => { if (s.prerequisiteFeats) s.prerequisiteFeats = s.prerequisiteFeats.map((n) => (K.same(n, was.name) ? value.name : n)); });
+      }
       // A spell's new name is followed in the subclasses, feats and races that list it.
       if (kind === 'spells' && was && was.name !== value.name) {
         const swap = (n) => (K.same(n, was.name) ? value.name : n);
@@ -146,6 +150,8 @@
     addListPicks(f, s.listPicks);
     addAttacks(f, s.attacks);
     addPowers(f, s.powers);
+    const w = s.wildShape || {};
+    Object.assign(f, { wildCr: valuesText(w.cr || {}), wildBonus: !!w.bonusAction, wildHeal: w.heal || '', wildElementals: w.elementals ? String(w.elementals) : '' });
     addCompanions(f, s.companions);
     addSubBonuses(f, s.modifiers);
     addExtraDamage(f, s.extraDamage);
@@ -233,6 +239,28 @@
   /** Can the subclass have spell lists: its class casts, or it brings spellcasting. */
   const castsWith = (f) => !!classInfo(f.className).casting || !!f.castType;
   /** The form's answers as a pack entry (checked by K.checkSubclass before it is saved). */
+  /** What a Druid subclass changes about Wild Shape (WILD SHAPE in js/packs.js). */
+  const isDruid = (f) => K.same(f.className || '', 'Druid');
+  const wildFields = (f) => (!isDruid(f) ? '' : group('Wild Shape (optional)', input(f, 'wildCr', 'Highest challenge by druid level', { max: 100, hint: 'For example: 2: 1, 6: 2, 9: 3. Leave empty for the usual limits.' })
+    + tick(f, 'wildBonus', 'Taking a form is a bonus action')
+    + input(f, 'wildHeal', 'A spell slot heals the form by', { max: 6, hint: 'Dice for each level of the slot, for example: 1d8. Leave empty for none.' })
+    + select(f, 'wildElementals', 'Elementals, for 2 uses', [['', 'No'], ...levelsFrom(subLevel('Druid')).map(([n, t]) => [n, `From ${t.toLowerCase()}`])], { narrow: true })));
+  const wildCrOf = (f) => Object.fromEntries(Object.entries(parseValues(f.wildCr).values || {}).map(([l, v]) => [l, Number(v)]));
+  function wildError(f) {
+    if (!isDruid(f)) return null;
+    const bad = (val(f, 'wildCr') && parseValues(f.wildCr).error) || Object.values(wildCrOf(f)).some((v) => !Number.isInteger(v) || v < 1 || v > 8);
+    if (bad) return { message: 'Enter the highest challenge by druid level like 2: 1, 6: 2. The challenge is from 1 to 8.', field: 'wildCr' };
+    if (val(f, 'wildHeal') && !/^[1-9]\d?d(4|6|8|10|12|20)$/i.test(val(f, 'wildHeal'))) return { message: 'Enter the dice a spell slot heals like 1d8, or leave it empty.', field: 'wildHeal' };
+    return null;
+  }
+  const wildFrom = (f) => {
+    const w = { ...(val(f, 'wildCr') ? { cr: wildCrOf(f) } : {}), ...(f.wildBonus ? { bonusAction: true } : {}), ...(val(f, 'wildHeal') ? { heal: val(f, 'wildHeal').toLowerCase() } : {}), ...(f.wildElementals ? { elementals: Number(f.wildElementals) } : {}) };
+    return isDruid(f) && Object.keys(w).length ? { wildShape: w } : {};
+  };
+  const wildText = (w) => (!w ? [] : [
+    w.cr ? `Wild Shape into beasts of a higher challenge (${Object.keys(w.cr).map((l) => `${w.cr[l]} from level ${l}`).join(', ')})` : '', w.bonusAction ? 'Wild Shape as a bonus action' : '',
+    w.heal ? `a spell slot heals ${w.heal} for each of its levels in Wild Shape` : '', w.elementals ? `Wild Shape into an elemental from level ${w.elementals}, for 2 uses` : '',
+  ]);
   function subclassFrom(f) {
     const casts = castsWith(f);
     const features = {};
@@ -255,6 +283,7 @@
       listPicks: listPicksFrom(f, true),
       attacks: attacksFrom(f),
       powers: powersFrom(f),
+      ...wildFrom(f),
       companions: companionsFrom(f),
       modifiers: subBonusesFrom(f),
       extraDamage: extraDamageFrom(f),
@@ -321,6 +350,7 @@
       ...listPickText(s.listPicks, subLevel(s.class)),
       ...attackText(s.attacks, subLevel(s.class)),
       ...powerText(s.powers, subLevel(s.class)),
+      ...wildText(s.wildShape),
       ...companionText(s.companions, subLevel(s.class)),
       ...subBonusText(s.modifiers, subLevel(s.class)),
       ...extraText(s.extraDamage, subLevel(s.class)),
@@ -462,6 +492,7 @@
             ${listRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${attackRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${powerRows(f, { from: lo(f), unit: `${f.className} level` })}
+            ${wildFields(f)}
             ${subBonusRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${extraRows(f, { from: lo(f), unit: `${f.className} level` })}
             ${speedFields(f, { from: lo(f), unit: `${f.className} level` })}
@@ -471,7 +502,7 @@
           validate: ({ fields: f }) => {
             const wrong = names(f.weaponNames).find((n) => !WASD.WEAPONS.some((w) => K.same(w.name, n)));
             if (wrong) return { message: `“${wrong}” isn’t a weapon the app knows. Check the spelling (the weapon tables are on the Equipment card).`, field: 'weaponNames' };
-            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || extraError(f) || speedError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f, lo(f));
+            return badText(f, ['weaponNames']) || usesError(f) || attackError(f) || powerError(f) || wildError(f) || extraError(f) || speedError(f) || companionError(f) || artificeError(f, lo(f)) || skillError(f, lo(f));
           },
         },
         {

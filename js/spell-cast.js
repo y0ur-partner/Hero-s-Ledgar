@@ -97,8 +97,8 @@
   const restText = (sp) => (sp.limit.recharge === 'short' ? 'a short or long rest' : 'a long rest');
   /** Why it can't be cast now, in words. */
   const blocked = () => {
-    const { raging, wildshape } = WASD.character.combat;
-    return raging ? 'You can’t cast spells while raging.' : wildshape && !wildshape.canCast ? 'You can’t cast spells in Wild Shape.' : '';
+    const { raging, wildshape, form } = WASD.character.combat;
+    return form && form.noSpells ? `You can’t cast spells in ${form.name}.` : raging ? 'You can’t cast spells while raging.' : wildshape && !wildshape.canCast ? 'You can’t cast spells in Wild Shape.' : '';
   };
   const whyNot = (sp) => (blocked() || (sp.limit && sp.limit.used && !slotsToo(sp)
     ? `${sp.name} is used. It comes back after ${restText(sp)}.`

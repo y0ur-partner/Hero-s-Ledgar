@@ -124,8 +124,8 @@
     body: () => `${facts([['Level and school', WASD.spellPicker.facts(s).split(' · ')[0]], ['Concentration', s.concentration ? 'Yes' : ''], ['Ritual', s.ritual ? 'Yes' : '']])}${WASD.spellPicker.text(s)}`,
   }));
 
-  const beastEntries = () => WASD.BEASTS.map((b) => entry('beasts', b.name, '', {
-    about: `${b.size.toLowerCase()}, challenge ${b.cr}`, inside: [...b.traits, ...b.actions].map((x) => x.name), body: () => WASD.wildShape.statBlock(b, 'h3'),
+  const beastEntries = () => [...WASD.BEASTS, ...WASD.ELEMENTALS].map((b) => entry('beasts', b.name, '', {
+    about: `${b.size.toLowerCase()}${b.kind ? ` ${b.kind}` : ''}, challenge ${b.cr}`, inside: [...b.traits, ...b.actions].map((x) => x.name), body: () => WASD.wildShape.statBlock(b, 'h3'),
   }));
 
   // ---------- What can go on the character ----------
@@ -138,7 +138,7 @@
     return Object.keys(WASD.FEATS).map((name) => {
       const d = WASD.FEATS[name];
       return entry('feats', name, d.pack, {
-        body: () => `${facts([['Prerequisite', d.prerequisiteText || 'None']])}${para(d.summary)}${d.repeatable ? '<p>You can take it more than once.</p>' : ''}${applied(WASD.featUI.applied(d))}`,
+        body: () => `${facts([['Prerequisite', d.prerequisiteText || 'None']])}${para(d.summary)}${d.repeatable ? '<p>You can take it more than once.</p>' : ''}${d.pair ? para(`Two ${d.pair} feats, or one and +1 to an ability score, count as one Ability Score Improvement.`) : ''}${applied(WASD.featUI.applied(d))}`,
         add: (e) => { const why = WASD.whyNotFeat(WASD.character, name); return why ? `<p class="hint">${esc(`${who()} can’t take it now: ${why}.`)}</p>` : button(e, 'feat-add', `data-pick="${esc(name)}"`, `Add to ${who()}`, true); },
       });
     });

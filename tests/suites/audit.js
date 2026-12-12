@@ -231,8 +231,8 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#wizard-next'); await audit(S('pack-spell-3')); await click('#wizard-next'); await audit(S('pack-spell-review')); await click('#wizard-next');
       await click('#pack-new-feat'); await put('#needsAbility', 'str'); await click('#wizard-next'); await audit(S('pack-feat-1-error')); await put('#entryName', 'Auditor'); await put('#featText', 'You audit.'); await click('#wizard-next');
       await put('#raiseBy', '1'); await click('#raise-str'); await click('#raise-dex'); await click('#bonus-add'); await audit(S('pack-feat-bonuses')); await click('#wizard-next'); await put('#pick-skills', '2'); await audit(S('pack-feat-proficiencies')); await click('#wizard-next');
-      await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#featSpells', 'Bless'); await put('#spellAbility', 'wis'); await audit(S('pack-feat-uses')); await click('#wizard-next'); await audit(S('pack-feat-review')); await click('#wizard-next');
-      await click('#pack-new-background'); await audit(S('pack-background-1')); await put('#entryName', 'Inspector'); await click('#prof-skill-insight'); await click('#wizard-next'); await put('#featureText', 'x'); await click('#wizard-next'); await audit(S('pack-background-2-error'));
+      await click('#uses-add'); await put('#uses1-name', 'Scan'); await put('#featSpells', 'Bless'); await put('#spellAbility', 'wis'); await audit(S('pack-feat-uses')); await click('#wizard-next'); await click('#form-add'); await click('#wizard-next'); await audit(S('pack-feat-forms-error')); await click('#form1-remove'); await click('#wizard-next'); await audit(S('pack-feat-review')); await click('#wizard-next');
+      await click('#pack-new-background'); await audit(S('pack-background-1')); await put('#pick-skills', '1'); await audit(S('pack-background-skills')); await put('#pick-skills', '0'); await put('#entryName', 'Inspector'); await click('#prof-skill-insight'); await click('#wizard-next'); await put('#featureText', 'x'); await click('#wizard-next'); await audit(S('pack-background-2-error'));
       await put('#featureName', 'Badge'); await click('#wizard-next'); await audit(S('pack-background-3')); await click('#wizard-next'); await audit(S('pack-background-review')); await click('#wizard-next');
       await click('#pack-new-item'); await put('#weaponId', 'dagger'); await put('#entryName', 'Sharp Pen'); await audit(S('pack-item-1')); await click('#wizard-next'); await audit(S('pack-item-2')); await click('#wizard-next'); await audit(S('pack-item-review')); await click('#wizard-next');
       // Races and subraces: every step of both forms, then the Race step of New character with them.
@@ -376,6 +376,35 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       await click('#res-use-wildshape'); await audit(S('wild-shape-dialog')); await put('#beast-pool', 'all'); await put('#beast-name', 'Giant Scorpion'); await audit(S('wild-shape-dialog-all')); await click('#wizard-cancel');
       WASD.updateCharacter((r) => { r.combat.wildshape = { beast: 'Brown Bear', hp: 20 }; }); await tick(); await audit(S('combat-wild-shape'));
       location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-wild-shape'));
+      // Level Up with feats taken two for one (made up)
+      { const kept = JSON.parse(JSON.stringify(WASD.packs.list()));
+        WASD.packs.change((p) => { p.length = 0; p.push({ id: 'audit-pair', name: 'P', on: true, feats: [{ name: 'Audit One', summary: 'x', pair: 'Audit' }, { name: 'Audit Two', summary: 'x', pair: 'Audit', prerequisiteFeats: ['Audit One'] }] }); });
+        WASD.addCharacter(mk('Fighter')); WASD.updateCharacter((r) => { r.identity.level = 3; }); await tick();
+        await click('#level-up-btn'); await click('#hp-method-average'); for (let i = 0; i < 4 && !$('#asi-feat'); i++) await click('#wizard-next');
+        await click('#asi-feat'); await put('#featName', 'Audit One'); await click('#wizard-next'); await audit(S('levelup-pair-error')); await click('#pair-feat'); await audit(S('levelup-pair')); await click('#pair-score'); await audit(S('levelup-pair-score')); await click('#wizard-cancel');
+        WASD.packs.change((p) => { p.length = 0; p.push(...kept); }); WASD.addCharacter(dru); }
+      // A druid's circle from a pack (made up): the box with the last beasts, an elemental, healing with slots, powers that share the counter
+      { const kept = JSON.parse(JSON.stringify(WASD.packs.list()));
+        const pk = WASD.packs.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, id: 'audit-circle', name: 'Circle', subclasses: [{ class: 'Druid', name: 'Circle of Audits', features: {}, wildShape: { cr: { 2: 2 }, bonusAction: true, heal: '1d8', elementals: 2 },
+          powers: [{ name: 'Audit Light', text: 'x', spends: 'Wild Shape', group: 'g' }, { name: 'Audit Dark', text: 'x', spends: 'Wild Shape', group: 'g', tempPerLevel: 4 }] }] })).pack;
+        WASD.packs.change((p) => { p.length = 0; p.push({ ...pk, on: true }); });
+        WASD.updateCharacter((r) => { r.identity.subclass = 'Circle of Audits'; delete r.combat.wildshape; r.combat.beasts = ['Brown Bear', 'Fire Elemental']; }); location.hash = '#/card/combat'; await tick(150); await audit(S('combat-wild-box'));
+        await click('#power-pack-druid-audit-light'); await audit(S('combat-wild-power')); await click('#wild-choose'); await put('#beast-name', 'Air Elemental'); await audit(S('wild-shape-elemental')); await click('#wizard-cancel');
+        await click('#wild-take-brown-bear'); await audit(S('combat-wild-heal'));
+        location.hash = '#/content'; await tick(150); await click('[data-action="pack-edit"][data-kind="subclasses"]'); for (let i = 0; i < 8 && !$('#wildCr'); i++) await click('#wizard-next'); await audit(S('subclass-form-wild')); await click('#wizard-cancel');
+        WASD.packs.change((p) => { p.length = 0; p.push(...kept); }); }
+      // A pack feat's forms (made up): the buttons, a form with natural weapons and no spells, a beast's form, and the feat form's step
+      { const kept = JSON.parse(JSON.stringify(WASD.packs.list()));
+        const forms = [{ name: 'Moth Form', text: 'You have dusty wings.', ac: 15, modifiers: [{ stat: 'str', set: 19 }], speeds: [{ kind: 'fly', feet: 30 }], attacks: [{ name: 'Wing', ability: 'str', dice: '1d6', type: 'slashing' }], noSpells: true, regain: 4, exhaustion: 1 }, { name: 'Bear Form', beast: 'Brown Bear' }];
+        const pk = WASD.packs.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, id: 'audit-forms', name: 'Forms', feats: [{ name: 'Moon Shape', summary: 'You change.', forms }] })).pack;
+        WASD.packs.change((p) => { p.length = 0; p.push({ ...pk, on: true }); });
+        const shifter = mk('Wizard'); WASD.addFeat(shifter, 'Moon Shape', 'Test'); WASD.addCharacter(shifter); location.hash = '#/card/combat'; await tick(150); await audit(S('combat-forms-normal'));
+        await click('#form-take-1'); document.querySelectorAll('.wild-form details').forEach((d) => { d.open = true; }); await audit(S('combat-form-beast'));
+        await click('#form-take-0'); document.querySelectorAll('.wild-form details').forEach((d) => { d.open = true; }); await audit(S('combat-form'));
+        location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-form'));
+        location.hash = '#/print'; await tick(200); await audit(S('print-forms'));
+        location.hash = '#/content'; await tick(150); await click('[data-action="pack-edit"][data-kind="feats"]'); for (let i = 0; i < 4; i++) await click('#wizard-next'); await audit(S('feat-form-forms')); await click('#wizard-cancel');
+        WASD.packs.change((p) => { p.length = 0; p.push(...kept); }); WASD.addCharacter(dru); WASD.updateCharacter((r) => { r.combat.wildshape = { beast: 'Brown Bear', hp: 20 }; }); location.hash = '#/card/spellcasting'; await tick(150); }
       await click('[data-action="favorite"]'); await audit(S('spellcasting-favorite'));
       location.hash = '#/'; await tick(150);
       // Spells: a Wizard's card (concentration, last roll), Change spells, and the Cast dialog

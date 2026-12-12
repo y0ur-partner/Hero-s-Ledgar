@@ -201,7 +201,8 @@ WASD.registerCard({
     const favorites = starred.length ? `
       <${sub3} class="spell-group">Favorites</${sub3}>
       <ul class="spell-list">${starred.map((sp) => row(sp, rulesOf(sp))).join('')}</ul>` : '';
-    const inForm = ch.combat.wildshape && !ch.combat.wildshape.canCast ? '<p class="callout">You can’t cast spells in Wild Shape. You keep concentrating on a spell you already cast.</p>' : '';
+    const inForm = ch.combat.wildshape && !ch.combat.wildshape.canCast ? '<p class="callout">You can’t cast spells in Wild Shape. You keep concentrating on a spell you already cast.</p>'
+      : ch.combat.form && ch.combat.form.noSpells ? `<p class="callout">You can’t cast spells in ${esc(ch.combat.form.name)}. You keep concentrating on a spell you already cast.</p>` : '';
 
     // Two blocks: numbers, slots and the last roll, then the spells. Side by side in a wide card in Compact mode.
     return `

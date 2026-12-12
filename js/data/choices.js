@@ -336,9 +336,11 @@
         // def.list: only these skills (a pack subclass's). def.expertise: they get expertise too, so one you are
         // already proficient in can be chosen (Knowledge Domain style); one with expertise can't.
         const list = def.list || (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
+        // A background's pick that was given expertise when the character was made (Rogue) is still the background's.
+        const mine = def.ofBackground && Array.isArray(saved[id]) ? saved[id] : [];
         const why = def.expertise
           ? (n) => (baseSkills[n] === 'expertise' || out.skills[n] === 'expertise' ? 'Already has expertise' : '')
-          : (n) => (baseSkills[n] || out.skills[n] ? 'Already proficient' : '');
+          : (n) => (out.skills[n] || (baseSkills[n] && !(baseSkills[n] === 'expertise' && mine.includes(n))) ? 'Already proficient' : '');
         options = list.map((n) => ({ id: n, name: n, summary: '', why: why(n) }));
       } else if (def.type === 'skillOrTool') {
         // Any mix of skills and tools (ids are their names, which never match).

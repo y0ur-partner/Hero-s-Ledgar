@@ -99,6 +99,10 @@
       WASD.announce(`${WASD.character.identity.name} is in Wild Shape, so the numbers are the beast’s. Press Turn back on the Combat card first, then Level Up.`);
       return;
     }
+    if (WASD.character.combat.form) {
+      WASD.announce(`${WASD.character.identity.name} is in ${WASD.character.combat.form.name}, which changes the numbers. Press Normal form on the Combat card first, then Level Up.`);
+      return;
+    }
     const raw = WASD.raw;
     const name = raw.identity.name;
     const level = raw.identity.level;
@@ -163,19 +167,26 @@
       if (!plan(f).asiHere) return {};
       if (f.asiMode === 'plus2' && f.asiA) return { [f.asiA]: 2 };
       if (f.asiMode === 'split' && f.asiA && f.asiB && f.asiA !== f.asiB) return { [f.asiA]: 1, [f.asiB]: 1 };
+      if (pairOf(f) && f.pairWith === 'score' && f.asiA) return { [f.asiA]: 1 };
       return {};
     }
     /** A score without items: what an increase is added to, and what can't go above 20. */
     const baseOf = (k) => before.abilities.find((a) => a.key === k).base;
     /** The feat picked instead of raising scores, or ''. */
     const featOf = (f) => (plan(f).asiHere && f.asiMode === 'feat' && WASD.featData(f.featName) ? f.featName : '');
+    /** Its pair group: a pack can let two such feats, or one and +1 to a score, count as one improvement. */
+    const pairOf = (f) => (featOf(f) ? WASD.featData(f.featName).pair || '' : '');
+    const second = (f) => ({ n: '2', group: pairOf(f), level: newLevel, also: [f.featName] });
+    /** The feats picked: [{ name, ability }], none, one or two. */
+    const feats = (f) => (featOf(f) ? [{ name: f.featName, ability: f.featAbility },
+      ...(pairOf(f) && f.pairWith === 'feat' && (WASD.featData(f.featName2) || {}).pair === pairOf(f) && !WASD.whyNotFeat(before, f.featName2, second(f)) ? [{ name: f.featName2, ability: f.featAbility2 }] : [])] : []);
     /** The character as it will be after leveling up with these choices. */
     function nextRaw(f) {
       const r = clone(raw);
       WASD.gainLevel(r, plan(f).cls, plan(f).takes);
       const bonus = asiBonus(f);
       Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
-      if (featOf(f)) WASD.addFeat(r, featOf(f), `Feat (level ${newLevel})`, f.featAbility);
+      feats(f).forEach((x) => WASD.addFeat(r, x.name, `Feat (level ${newLevel})`, x.ability));
       WASD.choiceUI.applyAll(r, f); // class choices picked in this dialog
       return r;
     }
@@ -188,11 +199,11 @@
     const conBoost = (f) => (afterFor(f).abilities.find((a) => a.key === 'con').mod - con) * newLevel;
     /** Hit points a new feat gives on its own, for every level it counts. */
     const featBoost = (f) => {
-      const def = WASD.featData(featOf(f));
-      const sum = (stat) => ((def && def.modifiers) || []).filter((m) => m.stat === stat).reduce((n, m) => n + m.value, 0);
+      const mods = feats(f).flatMap((x) => WASD.featData(x.name).modifiers || []);
+      const sum = (stat) => mods.filter((m) => m.stat === stat).reduce((n, m) => n + m.value, 0);
       return sum('hp') + sum('hpPerLevel') * newLevel;
     };
-    const boostText = (f) => [conBoost(f) && `${conBoost(f)} from higher Constitution`, featBoost(f) && `${featBoost(f)} from ${f.featName}`].filter(Boolean);
+    const boostText = (f) => [conBoost(f) && `${conBoost(f)} from higher Constitution`, featBoost(f) && `${featBoost(f)} from ${WASD.listNames(feats(f).map((x) => x.name))}`].filter(Boolean);
 
     /**
      * HP gained for the chosen method, or null if not decided yet.
@@ -257,7 +268,7 @@
 
     /** The dialog's answers for a class: its spells and choices as they are now, everything else open. */
     const freshFields = (cls) => ({
-      hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '', featAbility: '', subclassPick: '',
+      hpMethod: '', hpRolled: '', hpManual: '', asiMode: '', asiA: '', asiB: '', featName: '', featAbility: '', pairWith: '', featName2: '', featAbility2: '', subclassPick: '',
       ...P.currentPicks(before, cls), ...WASD.choiceUI.initialFields(before),
     });
     const classId = (cls) => `level-class-${WASD.slug(cls)}`;
@@ -405,7 +416,16 @@
           }).join('');
           const hpNote = conBoost(f) ? `<p class="hint">Your Constitution modifier goes up, so your hit point maximum also goes up by ${conBoost(f)} (1 for each level).</p>` : '';
           // Optional rule (SRD 5.1, Feats): take a feat instead. Feats already taken aren't offered again.
-          const featPicker = f.asiMode === 'feat' ? WASD.featUI.picker(before, f) : '';
+          const featPicker = f.asiMode === 'feat' ? WASD.featUI.picker(before, f, { level: newLevel }) : '';
+          const group = pairOf(f);
+          const pairPicker = !group ? '' : `
+            <fieldset class="choices">
+              <legend>${WASD.esc(`And with this ${group} feat`)}</legend>
+              <div class="choice"><input type="radio" name="pairWith" id="pair-feat" value="feat"${f.pairWith === 'feat' ? ' checked' : ''}><label for="pair-feat">${WASD.esc(`A second ${group} feat`)}</label></div>
+              <div class="choice"><input type="radio" name="pairWith" id="pair-score" value="score"${f.pairWith === 'score' ? ' checked' : ''}><label for="pair-score">+1 to one ability</label></div>
+            </fieldset>
+            ${f.pairWith === 'feat' ? WASD.featUI.picker(before, f, second(f)) : ''}
+            ${f.pairWith === 'score' ? select('asiA', 'Ability to raise by 1', 19) : ''}`;
           return `
             <p>At ${WASD.esc(plan(f).cls)} level ${plan(f).classLevel} you can raise one ability by 2, or two abilities by 1 each. No score can go above 20.
               With the optional feats rule, you can take a feat instead.</p>
@@ -415,7 +435,7 @@
               <div class="choice"><input type="radio" name="asiMode" id="asi-split" value="split"${f.asiMode === 'split' ? ' checked' : ''}><label for="asi-split">+1 to two abilities</label></div>
               <div class="choice"><input type="radio" name="asiMode" id="asi-feat" value="feat"${f.asiMode === 'feat' ? ' checked' : ''}><label for="asi-feat">A feat instead (optional rule)</label></div>
             </fieldset>
-            ${featPicker}
+            ${featPicker}${pairPicker}
             ${f.asiMode === 'plus2' ? select('asiA', 'Ability to raise by 2', 18) : ''}
             ${f.asiMode === 'split' ? select('asiA', 'First ability (+1)', 19) + select('asiB', 'Second ability (+1)', 19) : ''}
             ${preview ? `<ul class="plain-list">${preview}</ul>` : ''}
@@ -423,7 +443,14 @@
         },
         validate({ fields: f }) {
           if (!f.asiMode) return { message: 'Choose +2 to one ability, +1 to two, or a feat.', field: 'asi-plus2' };
-          if (f.asiMode === 'feat') return WASD.featUI.check(before, f);
+          if (f.asiMode === 'feat') {
+            const wrong = WASD.featUI.check(before, f, { level: newLevel });
+            const group = pairOf(f);
+            if (wrong || !group) return wrong;
+            if (f.pairWith === 'feat') return WASD.featUI.check(before, f, second(f));
+            if (f.pairWith !== 'score') return { message: `Choose a second ${group} feat, or +1 to one ability.`, field: 'pair-feat' };
+            return !f.asiA || baseOf(f.asiA) > 19 ? { message: 'Choose the ability to raise by 1.', field: 'asiA' } : null;
+          }
           if (!f.asiA) return { message: f.asiMode === 'plus2' ? 'Choose the ability to raise by 2.' : 'Choose the first ability.', field: 'asiA' };
           if (f.asiMode === 'split' && !f.asiB) return { message: 'Choose the second ability.', field: 'asiB' };
           if (f.asiMode === 'split' && f.asiA === f.asiB) return { message: 'Choose two different abilities.', field: 'asiB' };
@@ -479,7 +506,7 @@
               `<li><strong>${WASD.esc(x.name)}</strong> <span class="muted">(${WASD.esc(x.source)})</span><br>${WASD.esc(x.summary)}</li>`).join('')}</ul>${noteLines}${profLine}${asiLine}`;
         },
       },
-      { ...choiceStep, maybe: ({ fields: f }) => classOpen(f) || (plan(f).asiHere && (!f.asiMode || (f.asiMode === 'feat' && !featOf(f)))) },
+      { ...choiceStep, maybe: ({ fields: f }) => classOpen(f) || (plan(f).asiHere && (!f.asiMode || (f.asiMode === 'feat' && (!featOf(f) || (pairOf(f) && !f.pairWith))))) },
       ...spellSteps,
       {
         title: 'Review',
@@ -493,8 +520,10 @@
           const how = { average: `average ${average}`, roll: `rolled ${f.hpRolled}`, manual: `rolled ${f.hpManual}` }[f.hpMethod];
           const boosts = boostText(f).map((x) => `, +${x}`).join('');
           const bonus = asiBonus(f);
-          const featUp = featOf(f) ? after.feats[after.feats.length - 1].ability : '';
-          const asiText = featOf(f) ? `Feat: ${f.featName}${featUp ? ` (${abilityName(featUp)} ${baseOf(featUp)} → ${after.abilities.find((a) => a.key === featUp).base})` : ''}` : Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ');
+          const taken = feats(f);
+          const featNames = after.feats.slice(after.feats.length - taken.length).map((x) => `${x.name}${x.ability ? ` (${abilityName(x.ability)} ${baseOf(x.ability)} → ${after.abilities.find((a) => a.key === x.ability).base})` : ''}`);
+          const raised = Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ');
+          const asiText = [taken.length ? `${taken.length > 1 ? 'Feats' : 'Feat'}: ${featNames.join(', ')}` : '', raised].filter(Boolean).join('; ');
           return `
             <dl class="pair-list review-list">
               <div><dt>${after.identity.classes.length > 1 ? 'Character level' : 'Level'}</dt><dd>${level} → <strong>${newLevel}</strong></dd></div>
@@ -529,7 +558,7 @@
         const { cls, gainsSubclass, sub, takes } = plan(f);
         const g = total(f);
         const toSave = savedGain(f);
-        const feat = featOf(f);
+        const taken = feats(f);
         const bonus = asiBonus(f);
         // Worked out before anything is saved: they compare with the character as it is now.
         const features = newFeatures(f) || [];
@@ -539,7 +568,7 @@
         WASD.updateCharacter((r) => {
           WASD.gainLevel(r, cls, takes);
           Object.keys(bonus).forEach((k) => { r.abilityScores[k] += bonus[k]; });
-          if (feat) WASD.addFeat(r, feat, `Feat (level ${newLevel})`, f.featAbility);
+          taken.forEach((x) => WASD.addFeat(r, x.name, `Feat (level ${newLevel})`, x.ability));
           WASD.choiceUI.applyAll(r, f);
           r.combat.hp.max = Math.max(1, r.combat.hp.max + toSave);
           if (spellRule) P.apply(r, f, spellRule.kind, spellRule.abilityKey, cls);
@@ -553,8 +582,8 @@
         });
         const { hp } = WASD.character.combat;
         const subText = gainsSubclass ? ` ${sub.title}: ${sub.name}.` : '';
-        const asiText = feat ? ` New feat: ${feat}.`
-          : Object.keys(bonus).length ? ` ${Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ')}.` : '';
+        const asiText = (taken.length ? ` New ${taken.length > 1 ? 'feats' : 'feat'}: ${WASD.listNames(taken.map((x) => x.name))}.` : '')
+          + (Object.keys(bonus).length ? ` ${Object.keys(bonus).map((k) => `${abilityName(k)} +${bonus[k]}`).join(', ')}.` : '');
         const id = WASD.character.identity;
         WASD.announce(`${name} is now level ${newLevel}${id.classes.length > 1 ? `: ${id.classLabel}` : ''}.${subText}${asiText} Max HP ${hp.max}. Proficiency bonus ${signed(WASD.character.proficiencyBonus)}.`);
       },

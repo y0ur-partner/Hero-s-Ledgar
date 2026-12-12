@@ -10,6 +10,7 @@ const routes = firstrun ? ['#/', '#/help', '#/characters', '#/content', '#/libra
 const widths = [320, 360, 640];
 const large = location.search.includes('large');
 const compact = location.search.includes('compact');
+const roster = localStorage.getItem('wasd.roster.v1'); // the test character
 const out = [];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
@@ -69,7 +70,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         out.push((one && fits() && doc.getElementById('feature1-text') ? 'PASS' : 'FAIL') + ' the subclass form fits at ' + w + 'px');
         doc.getElementById('wizard-cancel').click(); await wait(100);
         // The other forms: every step that has fields, and an item with every button on the Equipment card below.
-        WASD.packs.change((p) => { p[0].feats = [{ name: 'Extraordinarilylongunbrokennameoffeats', summary: 'x', modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'initiative', value: 5 }] }]; p[0].backgrounds = [{ name: 'B', skills: ['Arcana', 'Sleight of Hand'] }]; p[0].items = [{ name: 'Rod of the Extraordinarilylongunbrokenname', kind: 'accessory', attunement: true }];
+        WASD.packs.change((p) => { p[0].feats = [{ name: 'Extraordinarilylongunbrokennameoffeats', summary: 'x', forms: [{ name: 'Extraordinarilylongunbrokenformname', text: 'x', ac: 15, modifiers: [{ stat: 'str', set: 19 }, { stat: 'ac', value: 1 }], speeds: [{ kind: 'fly', feet: 30 }], attacks: [{ name: 'Extraordinarilylongunbrokenclaw', ability: ['str', 'dex'], dice: '1d8', type: 'slashing', range: '10 ft.' }], noSpells: true, regain: 5, exhaustion: 1 }, { name: 'Bear Form', beast: 'Brown Bear' }], modifiers: [{ stat: 'hpPerLevel', value: 1 }, { stat: 'initiative', value: 5 }] }]; p[0].backgrounds = [{ name: 'B', skills: ['Arcana', 'Sleight of Hand'], pick: { skills: 1 }, skillsFrom: ['Stealth', 'Animal Handling'] }]; p[0].items = [{ name: 'Rod of the Extraordinarilylongunbrokenname', kind: 'accessory', attunement: true }];
           p[0].races = [{ name: 'Extraordinarilylongunbrokenraceofpeople', speed: 30, bonuses: { str: 2 }, abilityPicks: { count: 2, by: 1, others: true }, features: [{ name: 'Extraordinarilylongunbrokentraitname', summary: 'x' }],
             unarmored: { base: 13, dex: true }, modifiers: [{ stat: 'initiative', value: 1 }], resources: [{ name: 'Burst', from: 3, uses: 1, recharge: 'short' }], cantrips: ['Light'], spellsAt: { 3: ['Bless'] }, pick: { cantrips: 1 }, cantripClass: 'Wizard', spellAbility: 'int' }];
           p[0].subraces = [{ race: 'Extraordinarilylongunbrokenraceofpeople', name: 'Extraordinarilylongunbrokensubrace', bonuses: { con: 1 } }];
@@ -85,6 +86,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           for (let i = 0; i < 12 && doc.getElementById('wizard-dialog').open; i++) { if (!fits()) wide.push(`${kind}: ${doc.getElementById('wizard-heading').textContent}`); doc.getElementById('wizard-next').click(); await wait(60); }
         }
         out.push((wide.length ? 'FAIL ' : 'PASS ') + 'the feat, background, item, race, subrace, option list and class forms fit at ' + w + 'px ' + wide.join(' ; '));
+      }
+      // The Combat card in a pack feat's form with long names: natural weapons, then a beast's.
+      if (!firstrun && r === '#/card/combat') {
+        const { WASD } = f.contentWindow;
+        const pack = WASD.packs.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, id: 'f', name: 'F', feats: [{ name: 'Extraordinarilylongunbrokenfeat', summary: 'x', forms: [{ name: 'Extraordinarilylongunbrokenformname', text: 'x', ac: 15, modifiers: [{ stat: 'str', set: 19 }, { stat: 'ac', value: 1 }], speeds: [{ kind: 'fly', feet: 30 }], attacks: [{ name: 'Extraordinarilylongunbrokenclaw', ability: ['str', 'dex'], dice: '1d8', type: 'slashing', range: '10 ft.' }], noSpells: true, regain: 5, exhaustion: 1 }, { name: 'Bear Form', beast: 'Brown Bear' }] }] })).pack;
+        WASD.packs.change((p) => { p.push({ ...pack, on: true }); });
+        const d = f.contentDocument.documentElement;
+        WASD.updateCharacter((raw) => { WASD.addFeat(raw, 'Extraordinarilylongunbrokenfeat', 'x'); raw.combat.form = { feat: 'Extraordinarilylongunbrokenfeat', name: 'Bear Form' }; }); await wait(150);
+        f.contentDocument.querySelectorAll('.wild-form details').forEach((x) => { x.open = true; }); await wait(80);
+        out.push((d.scrollWidth <= d.clientWidth && f.contentDocument.getElementById('form-gear') ? 'PASS' : 'FAIL') + ' a beast’s form fits at ' + w + 'px');
+        WASD.updateCharacter((raw) => { raw.combat.form.name = 'Extraordinarilylongunbrokenformname'; }); await wait(150); f.contentDocument.querySelectorAll('.wild-form details').forEach((x) => { x.open = true; }); await wait(50);
+        out.push((f.contentDocument.getElementById('form-regain') ? 'PASS' : 'FAIL') + ' and a form with natural weapons is shown');
       }
       if (!firstrun && r === '#/card/equipment') {
         const { WASD } = f.contentWindow;
@@ -109,7 +122,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         }
         out.push((over > 0 ? 'FAIL sideways scroll ' : 'PASS no sideways scroll ') + w + 'px ' + r + ' scrollW=' + d.scrollWidth + ' clientW=' + d.clientWidth + ' ' + culprit);
       } catch (e) { out.push('FAIL ' + e.message); }
-      if (!firstrun) f.contentWindow.localStorage.removeItem('wasd.roster.v1');
+      if (!firstrun && !f.contentWindow.WASD.hasCharacter()) out.push(`FAIL there is no character at ${w}px ${r}`);
+      if (!firstrun) { if (roster) localStorage.setItem('wasd.roster.v1', roster); else localStorage.removeItem('wasd.roster.v1'); } // Kira again for the next screen
       f.contentWindow.localStorage.removeItem('wasd.packs.v1');
       f.remove();
     }

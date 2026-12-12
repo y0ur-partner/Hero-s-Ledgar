@@ -147,6 +147,7 @@ async function importing() {
   ok($('#pack-import').multiple && !$('#content-library'), 'the file field takes several files; no Library link without packs');
   const choose = async (list) => {
     const dt = new DataTransfer(); list.forEach(([name, v]) => dt.items.add(new File([typeof v === 'string' ? v : JSON.stringify(v)], name, { type: 'application/json' })));
+    await tick(300); // a message still on its way from the step before would end the wait below too early
     $('#status').textContent = ''; const el = $('#pack-import'); el.focus(); el.files = dt.files; el.dispatchEvent(new Event('input', { bubbles: true }));
     for (let i = 0; i < 600 && !status() && !$('#confirm-dialog').open; i++) await tick(100);
   };

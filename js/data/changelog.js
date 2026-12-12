@@ -5,6 +5,21 @@
 WASD.changelog = [
   {
     date: '2026-12-12',
+    title: 'Wild Shape on the Combat card, and forms in content packs',
+    items: [
+      'Druids have a Wild Shape box near the top of the Combat card. The last four beasts you became have a button each, so you can change again with one press.',
+      'Druid subclasses in a content pack can now change Wild Shape: stronger beasts, a bonus action, healing with spell slots, and turning into an air, earth, fire or water elemental for two uses. The four elementals are in the Library too.',
+      'In a content pack, several powers can spend the same limited use, like Wild Shape, and each has its own button. Powers can also exclude each other, give temporary hit points, or show an attack only while they are on.',
+      'A feat in a content pack can let a character change shape. The Combat card gets a button for each form and one for your normal form, and the sheet changes while you are in it: ability scores, Armor Class, speeds and natural weapons. A form can also be a beast from the free rules; your hit points stay your own.',
+      'Forms can stop spellcasting, give hit points back at the start of your turn, or leave you with exhaustion. Undo takes a change of form back.',
+      'A feat in a content pack can need a character level or other feats, and the app checks them. A pack can also let you take two feats of a group, or one and +1 to an ability score, for one Ability Score Improvement. Level Up then asks for both.',
+      'You make forms in the feat form, in a new step called Forms. They are listed in the Library and on the printed sheet too.',
+      'A background in a content pack can let the player choose its skills, from a list or from all of them.',
+      'Fixed: in New character, Expertise in a skill from your background was lost. Characters made before this may need it added with Change skills on the Skills card.',
+    ],
+  },
+  {
+    date: '2026-12-12',
     title: 'Notes, printing, Wild Shape, favorites and a picture',
     items: [
       'Notes: a page for what happened in each session, quests, people and places. Open it with the Notes button on the hub, or press 8 in the Quick Page. You can search, show one kind only, and mark a quest as done. Notes are saved with the character, and Export puts them in the file.',

@@ -74,7 +74,12 @@
  *       dice: '1d6' | die: 'Martial Arts' or a column of its table, count: 1, type: 'fire', range, noMod: true (no ability
  *       modifier on the damage), extra: { dice: '1d4', type: 'cold' }, note }
  *     POWER, switched on and off on the Combat card: { name, level, text, spends: 'a counter's name', armor: 'none' | 'light',
- *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }] }   counted while it is on
+ *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }],   counted while it is on
+ *       tempPerLevel: 4,                                               starting it gives 4 temporary hit points for each class level
+ *       group: 'Moon Shapes', freeSwitch: 10 }                         one of a group is on at a time; from that level changing to another is free
+ *       An ATTACK or EXTRA with power: 'Its name' shows only while that power is on.
+ *     WILD SHAPE, a Druid subclass's: wildShape: { cr: { 2: 1, 6: 2 } (the highest challenge by level, instead of the class's),
+ *       bonusAction: true, heal: '1d8' (for each level of a spell slot spent in a beast's form), elementals: 10 (from this level, for 2 uses) }
  *     EXTRA, damage added to a hit, a row on the Combat card: { name, level, dice: '1d6' | die: a column of its table, count,
  *       bonus: 2 | 'prof' | 'level' | 'halfLevel' | 'cha' (an ability modifier), type: 'fire' | 'weapon' (the weapon's)
  *       | types: ['necrotic', 'radiant'] (the player chooses one, choice group <subclass or option key>-type-<name>), note }
@@ -110,6 +115,8 @@
  *       prerequisiteAny: true,                                         one of the scores is enough (Int or Wis 13), not all
  *       prerequisiteCasts: true, prerequisiteArmor: 'medium',          can cast a spell; is proficient with that armor
  *       prerequisiteClassCasting: true,                                has the Spellcasting or Pact Magic feature (from a class)
+ *       prerequisiteLevel: 8, prerequisiteFeats: ['Moon Sense'],       this character level; all of these feats
+ *       pair: 'Moon',                                                  two of this group, or one and +1 to a score, for one Ability Score Improvement
  *       repeatable: true,                                              can be taken more than once
  *       raise: { from: ['str', 'dex'], by: 1, save: true },            one of these scores, to 20 at most
  *       modifiers: [{ stat: 'initiative', value: 5 }],
@@ -117,7 +124,11 @@
  *       pick: { skills: 3, skillsOrTools: 3, expertise: 1, tools: 1, languages: 1, weapons: 4, cantrips: 2, spells: 1, invocations: 1 },
  *                                                                        skillsOrTools: any mix; invocations: Eldritch Invocations, one with a
  *                                                                        prerequisite only for a warlock who meets it
- *       unarmedDie: 'd4',                                              unarmed strikes deal this die + Strength (a row on the Combat card)
+ *       unarmedDie: 'd4', unarmedDex: true,                            unarmed strikes deal this die + Strength (a row on the Combat card); or Dexterity, in light or no armor
+ *       forms: [{ name, text, modifiers: [{ stat: 'str', set: 17 }], ac: 16, speeds,      FORM to change into on the Combat card (js/transform.js); ac: at least this
+ *         beast: 'Tiger',                                              a beast of the free rules whose statistics replace yours (not the hit points)
+ *         attacks: [{ name, ability: ['str', 'dex'], dice: '1d8', type: 'slashing', ranged, range, note }],   natural weapons, proficient
+ *         noSpells: true, regain: 5, exhaustion: 1 }],                 no casting; regain + Con at half HP or less, each turn; levels when it ends
  *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
@@ -129,7 +140,8 @@
  *       mediumArmor: { maxDex: 3, stealth: true },                     in medium armor: Dexterity added to AC up to 3, no Stealth disadvantage
  *       listPicks: [{ list: 'Metamagic', count: 2 }] }],
  *     backgrounds: [{ name, blurb, skills, tools, languages, feature: { name, summary },
- *       pick: { languages: 2, artisan: 1, instruments: 1, gaming: 1 },
+ *       pick: { skills: 2, languages: 2, artisan: 1, instruments: 1, gaming: 1 },
+ *       skillsFrom: ['Athletics', 'History'],                          the skills to pick from (none: any skill)
  *       equipment: ['Rope'], consumables: [{ name, qty }], gold: 10,
  *       characteristics: { personality: [], ideal: [], bond: [], flaw: [] } }],
  *     items: [{ name, kind: 'weapon' | 'armor' | 'shield' | 'accessory' | 'gear', text, weight,
@@ -232,7 +244,8 @@
   const ITEM_KINDS = ['weapon', 'armor', 'shield', 'accessory', 'gear'];
   // What a feat or background lets you pick, and the choice group (js/data/choices.js) that asks for it.
   const FEAT_PICKS = { skills: 'featSkills', skillsOrTools: 'featSkillsOrTools', expertise: 'featExpertise', tools: 'featTools', languages: 'featLanguages', weapons: 'featWeapons', cantrips: 'featCantrips', spells: 'featSpells', invocations: '' };
-  const BACKGROUND_PICKS = { languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
+  const BACKGROUND_PICKS = { skills: '', languages: 'backgroundLanguages', artisan: 'backgroundArtisan', instruments: 'backgroundInstruments', gaming: 'backgroundGaming' };
+  // (A background's skill picks get a choice group of their own: rebuild, id background-<name>-skills.)
   // A race's skill picks are chosen on the Race step of New character (skillPicks), like the Half-Elf's.
   const RACE_PICKS = { skills: '', languages: 'extraLanguage', tools: 'raceTools', cantrips: 'raceCantrips' };
   // A subclass's picks each get a choice group of their own (rebuild): ids sub-<class>--<subclass>-<kind>.
@@ -308,7 +321,7 @@
       return filled({
         name: n, level: int(a.level === undefined ? lo : a.level, lo, 20, `${n}: the level`), ability, spell: !!a.spell, ...dice,
         type: oneOf(a.type, DAMAGE, `${n}: the damage type`), range: text(a.range, `${n}: the range`, 40, true),
-        noMod: !!a.noMod, extra, note: text(a.note, `${n}: the note`, 200, true),
+        noMod: !!a.noMod, extra, power: a.power ? nameOf(a.power, `${n}: the power it needs`) : '', note: text(a.note, `${n}: the note`, 200, true),
       });
     });
   }
@@ -331,6 +344,8 @@
         name: n, level: int(p.level === undefined ? lo : p.level, lo, 20, `${n}: the level`), text: text(p.text, `${n}: what it does`, MAX.line),
         spends: p.spends ? nameOf(p.spends, `${n}: the counter it spends`) : '',
         armor: p.armor ? oneOf(p.armor, ['none', 'light'], `${n}: the armor it allows`) : '', noShield: !!p.noShield, modifiers,
+        tempPerLevel: p.tempPerLevel ? int(p.tempPerLevel, 1, 10, `${n}: the temporary hit points`) : null,
+        group: p.group ? nameOf(p.group, `${n}: its group`) : '', freeSwitch: p.group && p.freeSwitch ? int(p.freeSwitch, lo, 20, `${n}: the level changing is free from`) : null,
       });
     });
   }
@@ -438,7 +453,7 @@
       if (x.types !== undefined && x.types !== null && types.length < 2) fail(`${n}: give at least two damage types to choose from, or one type.`);
       return filled({
         name: n, level: int(x.level === undefined ? lo : x.level, lo, 20, `${n}: the level`), ...dice, bonus,
-        ...(types.length ? { types } : { type: x.type === 'weapon' ? 'weapon' : oneOf(x.type, DAMAGE, `${n}: the damage type`) }), note: text(x.note, `${n}: the note`, 200, true),
+        ...(types.length ? { types } : { type: x.type === 'weapon' ? 'weapon' : oneOf(x.type, DAMAGE, `${n}: the damage type`) }), power: x.power ? nameOf(x.power, `${n}: the power it needs`) : '', note: text(x.note, `${n}: the note`, 200, true),
       });
     });
   }
@@ -672,6 +687,17 @@
     if (attacks.length) out.attacks = attacks;
     const powers = powersOf(s.powers, name, from);
     if (powers.length) out.powers = powers;
+    // What a druid's subclass changes about Wild Shape (js/wild-shape.js).
+    if (s.wildShape !== undefined && s.wildShape !== null) {
+      if (!isObject(s.wildShape)) fail(`${name}: what it changes about Wild Shape can’t be read.`);
+      if (!same(className, 'Druid')) fail(`${name}: only a Druid subclass can change Wild Shape.`);
+      const w = s.wildShape;
+      const rules = filled({
+        cr: w.cr === undefined || w.cr === null ? {} : numbersByLevel(w.cr, `${name}: the highest challenge by level`, 1, 8), bonusAction: !!w.bonusAction,
+        heal: w.heal ? diceOf(w.heal, `${name}: the dice a spell slot heals`) : '', elementals: w.elementals ? int(w.elementals, from, 20, `${name}: the level for elementals`) : null,
+      });
+      if (Object.keys(rules).length) out.wildShape = rules;
+    }
     const companions = companionsOf(s.companions, name, from);
     if (companions.length) out.companions = companions;
     const extraDamage = extraDamageOf(s.extraDamage, name, from, columns);
@@ -1030,6 +1056,30 @@
     return list;
   }
 
+  /** Forms a feat lets you change into (js/transform.js). */
+  function formsOf(v, name) {
+    const list = listOf(v, `${name}: forms`, 10).map((x) => {
+      if (!isObject(x)) fail(`${name}: a form can’t be read.`);
+      const n = nameOf(x.name, `${name}: the name of a form`);
+      const beast = x.beast ? WASD.BEASTS.find((b) => same(b.name, x.beast)) : null;
+      if (x.beast && !beast) fail(`${n}: there is no beast called “${String(x.beast).slice(0, 40)}” in the free rules.`);
+      const attacks = listOf(x.attacks, `${n}: natural weapons`, 6).map((a) => {
+        if (!isObject(a)) fail(`${n}: a natural weapon can’t be read.`);
+        const w = nameOf(a.name, `${n}: the name of a natural weapon`);
+        const ability = known(a.ability ? [].concat(a.ability) : [], ABILITIES, `${w}: the ability`);
+        if (!ability.length) fail(`${w}: choose the ability it uses.`);
+        return filled({ name: w, ability, dice: diceOf(a.dice, `${w}: the damage dice`), type: oneOf(a.type, DAMAGE, `${w}: the damage type`), ranged: !!a.ranged, range: text(a.range, `${w}: the range`, 40, true), note: text(a.note, `${w}: the note`, 200, true) });
+      });
+      if (attacks.some((a, i) => attacks.findIndex((y) => same(y.name, a.name)) !== i)) fail(`${n}: two natural weapons have the same name.`);
+      return filled({
+        name: n, text: text(x.text, `${n}: the text`, MAX.text, true), beast: beast ? beast.name : '', modifiers: modifiersOf(x.modifiers, n), ac: x.ac ? int(x.ac, 1, 30, `${n}: the Armor Class`) : null,
+        speeds: speedsOf(x.speeds, n, null), attacks, noSpells: !!x.noSpells, regain: x.regain ? int(x.regain, 1, 50, `${n}: the hit points it gives back`) : null, exhaustion: x.exhaustion ? int(x.exhaustion, 1, 5, `${n}: the levels of exhaustion`) : null,
+      });
+    });
+    const twice = list.find((x, i) => list.findIndex((y) => same(y.name, x.name)) !== i);
+    if (twice) fail(`${name}: two forms are called ${twice.name}.`);
+    return list;
+  }
   function cleanFeat(s, label) {
     if (!isObject(s)) fail(`${label || 'A feat'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
@@ -1052,13 +1102,15 @@
       prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteClassCasting: !!s.prerequisiteClassCasting, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
       prerequisiteRace: namesOf(s.prerequisiteRace, `${name}: a race it needs`, 6),             // a race or subrace name, any one
       prerequisiteSize: s.prerequisiteSize ? oneOf(s.prerequisiteSize, ['small'], `${name}: the size it needs`) : '',   // or a Small race
+      prerequisiteLevel: s.prerequisiteLevel ? int(s.prerequisiteLevel, 1, 20, `${name}: the level it needs`) : null, prerequisiteFeats: namesOf(s.prerequisiteFeats, `${name}: a feat it needs`, 6),
+      pair: s.pair ? nameOf(s.pair, `${name}: the group it can be paired in`) : '',
       prerequisiteText: text(s.prerequisiteText, `${name}: the prerequisite`, MAX.line, true), repeatable: !!s.repeatable,
       raise, modifiers: modifiersOf(s.modifiers, name), speeds: speedsOf(s.speeds, name, null), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick,
       resources,
       mediumArmor: mediumArmorOf(s.mediumArmor, name),
-      unarmedDie: s.unarmedDie ? oneOf(s.unarmedDie, ['d4', 'd6', 'd8', 'd10'], `${name}: the unarmed strike die`) : '',
+      unarmedDie: s.unarmedDie ? oneOf(s.unarmedDie, ['d4', 'd6', 'd8', 'd10'], `${name}: the unarmed strike die`) : '', unarmedDex: !!s.unarmedDie && !!s.unarmedDex, forms: formsOf(s.forms, name),
       powerAttack: s.powerAttack ? powerAttackOf(s.powerAttack, name) : null,
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
       spellCosts: spellCostsOf(s.spellCosts, name, spells, resources),
@@ -1078,9 +1130,13 @@
       const list = listOf((isObject(s.characteristics) ? s.characteristics : {})[k], `${name}: the ${k} table`, 20).map((x) => text(x, `${name}: the ${k} table`, 500));
       if (list.length) tables[k] = list;
     });
+    const pick = picksOf(s.pick, BACKGROUND_PICKS, name);
+    const skills = known(s.skills, SKILLS, `${name}: skills`);
+    const skillsFrom = pick.skills ? known(s.skillsFrom, SKILLS, `${name}: the skills to choose from`) : [];
+    if (skillsFrom.length && skillsFrom.filter((n) => !skills.includes(n)).length < pick.skills) fail(`${name}: give at least ${pick.skills} ${pick.skills === 1 ? 'skill' : 'skills'} to choose from.`);
     return filled({
-      name, blurb: text(s.blurb, `${name}: the description`, 300, true), skills: known(s.skills, SKILLS, `${name}: skills`),
-      tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick: picksOf(s.pick, BACKGROUND_PICKS, name),
+      name, blurb: text(s.blurb, `${name}: the description`, 300, true), skills,
+      tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick, skillsFrom,
       feature: s.feature ? { name: nameOf(s.feature.name, `${name}: the feature’s name`), summary: text(s.feature.summary, `${name}: the feature’s text`, MAX.text) } : null,
       equipment: namesOf(s.equipment, `${name}: an item`, 40),
       consumables: listOf(s.consumables, `${name}: items`, 40).map((x) => {
@@ -1597,7 +1653,16 @@
     });
     WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...featGroups };
     WASD.CHOICE_ORDER = [...WASD.CHOICE_ORDER, ...Object.keys(featGroups)];
-    WASD.backgrounds = merge('backgrounds', SRD_BACKGROUNDS, (s) => ({ ...s, skills: s.skills || [], equipment: s.equipment || [], choices: choicesOf(s, BACKGROUND_PICKS) }));
+    // A background's skills to choose are a choice group of its own, before every other skill pick (so Expertise can use them).
+    const backgroundGroups = {};
+    WASD.backgrounds = merge('backgrounds', SRD_BACKGROUNDS, (s) => {
+      const id = `background-${slug(s.name)}-skills`;
+      const fixed = s.skills || [];
+      if ((s.pick || {}).skills) backgroundGroups[id] = { name: `Skills (${s.name})`, type: 'skill', ofBackground: true, ...((s.skillsFrom || []).length ? { list: s.skillsFrom.filter((n) => !fixed.includes(n)) } : {}), summary: `Proficiency in skills of your choice, from ${s.name}.` };
+      return { ...s, skills: fixed, equipment: s.equipment || [], choices: choicesOf(s, { ...BACKGROUND_PICKS, skills: id }) };
+    });
+    WASD.CHOICE_GROUPS = { ...WASD.CHOICE_GROUPS, ...backgroundGroups };
+    WASD.CHOICE_ORDER = [...Object.keys(backgroundGroups), ...WASD.CHOICE_ORDER];
     itemsInUse = Object.values(merge('items', {}, (s) => s)).sort((a, b) => a.name.localeCompare(b.name));
 
     // Races, in the shape of js/data/classes.js. An SRD subrace's name can't be a race: old saves have "High Elf" as the race.

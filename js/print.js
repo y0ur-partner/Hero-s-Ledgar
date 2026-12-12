@@ -18,6 +18,7 @@
     const raw = JSON.parse(JSON.stringify(WASD.raw));
     const c = raw.combat;
     delete c.wildshape;
+    delete c.form;
     Object.assign(c, { active: {}, conditions: [], customConditions: [], exhaustion: 0 });
     return WASD.rules.derive(raw);
   }
@@ -103,6 +104,9 @@
     return `<p>${all.map((f) => `${esc(f.name)} ${note(`(${esc(f.source)})`)}`).join(', ')}</p>`;
   }
 
+  /** Forms a feat lets the character change into (js/transform.js), and what each one changes. */
+  const forms = () => WASD.forms.list(WASD.raw).map((x) => `<p><strong>${esc(x.name)}</strong> ${note(esc(x.feat))} ${esc(WASD.forms.words(x).join('; '))}</p>`).join('');
+
   function story(ch) {
     const t = ch.traits || {};
     const p = (label, x) => (x ? `<p class="pre-line"><strong>${label}:</strong> ${esc(x)}</p>` : '');
@@ -136,6 +140,7 @@
       ${section('Attacks', attacks(ch))}
       <div class="sheet__flow">
         ${section('Limited uses', resources(ch))}
+        ${section('Forms', forms())}
         ${section('Spells', spells(ch))}
         ${section('Equipment', equipment(ch))}
         ${section('Proficiencies and languages', proficiencies(ch))}

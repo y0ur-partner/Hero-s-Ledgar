@@ -298,9 +298,10 @@
   const addAttacks = (f, list) => (list || []).forEach((a) => addRow(f, 'atk', {
     name: a.name, level: String(a.level), ability: a.ability[0], ability2: a.ability[1] || '', hit: a.spell ? 'spell' : 'weapon',
     dice: a.dice || '', die: a.die || '', count: String(a.count || 1), type: a.type, range: a.range || '', noMod: !!a.noMod,
-    extraDice: a.extra ? a.extra.dice : '', extraType: a.extra ? a.extra.type : 'force', note: a.note || '',
+    extraDice: a.extra ? a.extra.dice : '', extraType: a.extra ? a.extra.type : 'force', power: a.power || '', note: a.note || '',
   }));
   /** The attack groups. from: the first class level, with unit ('Monk level'). */
+  const onlyWith = (f, p) => input(f, `${p}power`, 'Only while this power is on (optional)', { max: 60, hint: 'The name of a power below. Empty: always shown.' });
   const attackRows = (f, { from, unit }) => `
       <h3>Attacks</h3>
       <p class="hint">An attack it gives, shown on the Combat card with its attack bonus and damage worked out (proficient, with the ability you choose).</p>
@@ -316,7 +317,8 @@
         + input(f, `${p}range`, 'Range (optional)', { max: 40, hint: 'For example: 30/120 feet. Leave empty for a melee attack.' })
         + input(f, `${p}extraDice`, 'Extra damage dice (optional)', { max: 6, hint: 'Rolled with it, for example: 1d4.' })
         + (val(f, `${p}extraDice`) ? select(f, `${p}extraType`, 'Extra damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true }) : '')
-        + input(f, `${p}note`, 'Note (optional)', { max: 200, hint: 'For example: bonus action, once per turn.' }))}`;
+        + input(f, `${p}note`, 'Note (optional)', { max: 200, hint: 'For example: bonus action, once per turn.' })
+        + onlyWith(f, p))}`;
   const attacksFrom = (f) => filled(f, 'atk', 'name').map((n) => {
     const p = `atk${n}-`;
     return {
@@ -324,7 +326,7 @@
       ...(f[`${p}hit`] === 'spell' ? { spell: true } : {}),
       ...(f[`${p}die`] ? { die: f[`${p}die`], count: Number(f[`${p}count`]) || 1 } : { dice: val(f, `${p}dice`).toLowerCase() }),
       type: f[`${p}type`], ...(val(f, `${p}range`) ? { range: val(f, `${p}range`) } : {}), ...(f[`${p}noMod`] ? { noMod: true } : {}),
-      ...(val(f, `${p}extraDice`) ? { extra: { dice: val(f, `${p}extraDice`).toLowerCase(), type: f[`${p}extraType`] || 'force' } } : {}),
+      ...(val(f, `${p}extraDice`) ? { extra: { dice: val(f, `${p}extraDice`).toLowerCase(), type: f[`${p}extraType`] || 'force' } } : {}), ...(val(f, `${p}power`) ? { power: val(f, `${p}power`) } : {}),
       ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
     };
   });
@@ -334,7 +336,7 @@
       if (!val(f, `${p}name`)) { if (val(f, `${p}dice`) || val(f, `${p}note`)) return { message: 'Give this attack a name.', field: `${p}name` }; continue; }
       if (!f[`${p}die`] && !DICE.test(val(f, `${p}dice`).toLowerCase())) return { message: `Enter the damage dice of ${val(f, `${p}name`)}, like 1d6.`, field: `${p}dice` };
       if (val(f, `${p}extraDice`) && !DICE.test(val(f, `${p}extraDice`).toLowerCase())) return { message: 'Enter the extra damage dice like 1d4, or leave them empty.', field: `${p}extraDice` };
-      const bad = badText(f, [`${p}name`, `${p}range`, `${p}note`]);
+      const bad = badText(f, [`${p}name`, `${p}range`, `${p}note`, `${p}power`]);
       if (bad) return bad;
     }
     return null;
@@ -348,6 +350,7 @@
   const POWER_BONUS = [1, 2];
   const addPowers = (f, list) => (list || []).forEach((q) => addRow(f, 'pow', {
     name: q.name, level: String(q.level), text: q.text, spends: q.spends || '', armor: q.armor || '', noShield: !!q.noShield,
+    temp: q.tempPerLevel ? String(q.tempPerLevel) : '', group: q.group || '', free: q.freeSwitch ? String(q.freeSwitch) : '',
     ...Object.fromEntries((q.modifiers || []).slice(0, 2).flatMap((m, i) => [[`b${i + 1}stat`, m.stat], [`b${i + 1}by`, m.ability || String(m.value)]])),
   }));
   /** The amount of a power's bonus: a number, or an ability modifier. */
@@ -357,10 +360,13 @@
       <p class="hint">A power the player starts and ends, like a rage. While it is on, its bonuses are added for you. It can spend a use of one of the limited uses above.</p>
       ${rows(f, 'pow', 'Power', 'name', { level: String(from), armor: '', b1stat: '', b2stat: '' }, (p) => input(f, `${p}name`, 'Name', { max: 60 })
         + select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true })
-        + input(f, `${p}text`, 'What it does', { max: 300, hint: 'Shown while it is on. For example: bonus action, lasts 1 minute.' })
+        + input(f, `${p}text`, 'What it does', { max: 200, hint: 'Shown while it is on. For example: bonus action, lasts 1 minute.' })
         + input(f, `${p}spends`, 'Spends a use of (optional)', { max: 60, hint: 'The name of a limited use, for example the power’s own uses.' })
         + select(f, `${p}armor`, 'Works only', [['', 'In any armor'], ['light', 'In light armor or none'], ['none', 'Without armor']], { narrow: true })
         + tick(f, `${p}noShield`, 'Not with a shield')
+        + select(f, `${p}temp`, 'Temporary hit points when it starts', [['', 'None'], ...COUNT10.map(([n]) => [n, `${n} for each class level`])], { narrow: true })
+        + input(f, `${p}group`, 'One of a group (optional)', { max: 60, hint: 'Powers with the same group name: only one is on at a time.' })
+        + (val(f, `${p}group`) ? select(f, `${p}free`, 'Changing to another of the group is free', [['', 'Never'], ...levelsFrom(from).map(([n, t]) => [n, `From ${t.toLowerCase()}`])], { narrow: true }) : '')
         + POWER_BONUS.map((i) => select(f, `${p}b${i}stat`, `Bonus ${i} (optional)`, [['', 'None'], ...POWER_STATS()], { narrow: true })
           + (f[`${p}b${i}stat`] ? select(f, `${p}b${i}by`, `Bonus ${i} amount`, BONUS_BY, { narrow: true }) : '')).join(''))}`;
   const powersFrom = (f) => filled(f, 'pow', 'name').map((n) => {
@@ -369,6 +375,7 @@
     return {
       name: val(f, `${p}name`), level: Number(f[`${p}level`]), text: val(f, `${p}text`), ...(val(f, `${p}spends`) ? { spends: val(f, `${p}spends`) } : {}),
       ...(f[`${p}armor`] ? { armor: f[`${p}armor`] } : {}), ...(f[`${p}noShield`] ? { noShield: true } : {}),
+      ...(f[`${p}temp`] ? { tempPerLevel: Number(f[`${p}temp`]) } : {}), ...(val(f, `${p}group`) ? { group: val(f, `${p}group`), ...(f[`${p}free`] ? { freeSwitch: Number(f[`${p}free`]) } : {}) } : {}),
       modifiers: POWER_BONUS.filter((i) => f[`${p}b${i}stat`]).map((i) => ({ stat: f[`${p}b${i}stat`], ...(/^\d+$/.test(by(i)) ? { value: Number(by(i)) } : { ability: by(i) }) })),
     };
   });
@@ -377,7 +384,7 @@
       const p = `pow${n}-`;
       if (!val(f, `${p}name`)) { if (val(f, `${p}text`)) return { message: 'Give this power a name.', field: `${p}name` }; continue; }
       if (!val(f, `${p}text`)) return { message: `Write what ${val(f, `${p}name`)} does.`, field: `${p}text` };
-      const bad = badText(f, [`${p}name`, `${p}text`, `${p}spends`]);
+      const bad = badText(f, [`${p}name`, `${p}text`, `${p}spends`, `${p}group`]);
       if (bad) return bad;
     }
     return null;
@@ -429,7 +436,7 @@
     ...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier`]), ...[1, 2, 3, 4, 5].map((n) => [String(n), `+${n}`])];
   const addExtraDamage = (f, list) => (list || []).forEach((x) => addRow(f, 'xd', {
     name: x.name, level: String(x.level), dice: x.dice || '', die: x.die || '', count: String(x.count || 1), by: x.bonus === undefined ? '' : String(x.bonus),
-    type: x.types ? x.types[0] : x.type, type2: x.types ? x.types[1] : '', note: x.note || '' }));
+    type: x.types ? x.types[0] : x.type, type2: x.types ? x.types[1] : '', power: x.power || '', note: x.note || '' }));
   const extraRows = (f, { from, unit }) => `
       <h3>Extra damage</h3>
       <p class="hint">Damage added to a hit, like a smite or a curse: a row on the Combat card with its own Roll damage button. Say when it applies in the note.</p>
@@ -440,7 +447,8 @@
         + select(f, `${p}by`, 'Plus', EXTRA_BY, { narrow: true })
         + select(f, `${p}type`, 'Damage type', [['weapon', 'The weapon’s type'], ...DAMAGE_TYPES.map((t) => [t, t])], { narrow: true })
         + (f[`${p}type`] && f[`${p}type`] !== 'weapon' ? select(f, `${p}type2`, 'Or the player chooses between it and', [['', 'No other type'], ...DAMAGE_TYPES.filter((t) => t !== f[`${p}type`]).map((t) => [t, t])], { narrow: true }) : '')
-        + input(f, `${p}note`, 'When (optional)', { max: 200, hint: 'For example: once on each of your turns, when a weapon attack hits.' }))}`;
+        + input(f, `${p}note`, 'When (optional)', { max: 200, hint: 'For example: once on each of your turns, when a weapon attack hits.' })
+        + onlyWith(f, p))}`;
   const extraDamageFrom = (f) => filled(f, 'xd', 'name').map((n) => {
     const p = `xd${n}-`;
     const by = f[`${p}by`] || '';
@@ -448,7 +456,7 @@
       name: val(f, `${p}name`), level: Number(f[`${p}level`]),
       ...(f[`${p}die`] && dieColumns(f).some(([l]) => l === f[`${p}die`]) ? { die: f[`${p}die`], count: Number(f[`${p}count`]) || 1 } : val(f, `${p}dice`) ? { dice: val(f, `${p}dice`).toLowerCase() } : {}),
       ...(by ? { bonus: /^\d+$/.test(by) ? Number(by) : by } : {}),
-      ...(f[`${p}type2`] && f[`${p}type`] !== 'weapon' && f[`${p}type2`] !== f[`${p}type`] ? { types: [f[`${p}type`], f[`${p}type2`]] } : { type: f[`${p}type`] || 'weapon' }), ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
+      ...(f[`${p}type2`] && f[`${p}type`] !== 'weapon' && f[`${p}type2`] !== f[`${p}type`] ? { types: [f[`${p}type`], f[`${p}type2`]] } : { type: f[`${p}type`] || 'weapon' }), ...(val(f, `${p}power`) ? { power: val(f, `${p}power`) } : {}), ...(val(f, `${p}note`) ? { note: val(f, `${p}note`) } : {}),
     };
   });
   function extraError(f) {

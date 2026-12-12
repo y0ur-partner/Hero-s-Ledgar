@@ -38,14 +38,14 @@ function addPack() {
         listPicks: [{ list: 'Chaos Tricks', count: 1, level: 1 }, { list: 'Chaos Tricks', count: 1, level: 6 }], multiclass: { armorProf: ['light'], weaponProf: ['simple'], skills: 1 } }],
       subclasses: [...Object.keys(WASD.classData), 'Chaos Knight'].filter((c, i, all) => all.indexOf(c) === i).map((c) => {
         const l = ((WASD.classData[c] || {}).subclass || { level: 3 }).level;
-        return { class: c, name: `${c} of Chaos`, features: { [l]: [{ name: 'Chaos', summary: 'x' }], 20: [{ name: 'More chaos', summary: 'x' }] }, armorProf: ['heavy'], critOn: { level: l, roll: 18 },
+        return { class: c, name: `${c} of Chaos`, features: { [l]: [{ name: 'Chaos', summary: 'x' }], 20: [{ name: 'More chaos', summary: 'x' }] }, armorProf: ['heavy'], critOn: { level: l, roll: 18 }, ...(c === 'Druid' ? { wildShape: { cr: { 2: 2 }, bonusAction: true, heal: '1d8', elementals: 2 }, powers: [{ name: 'Chaos Light', text: 'x', spends: 'Wild Shape', group: 'g', freeSwitch: 2 }, { name: 'Chaos Dark', text: 'x', spends: 'Wild Shape', group: 'g', freeSwitch: 2, tempPerLevel: 2 }] } : {}),
           resources: [{ name: 'Chaos', from: l, prof: true, recharge: 'short' }, { name: 'Charm', from: l, ability: 'cha', recharge: 'long' }],
           listPicks: [{ list: 'Chaos Tricks', count: 2, level: l }, { list: 'Chaos Tricks', count: 1, level: Math.min(20, l + 4) }],
           ...((WASD.classData[c] || {}).casting ? { alwaysPrepared: { [l]: ['Chaos Bolt of Tests', 'Bless'] }, spellList: ['Fireball', 'Chaos Bolt of Tests'] } : {}) };
       }),
       spells: [spell('Chaos Bolt of Tests', { roll: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fire' }], upcast: '1d8' } }), spell('Chaos Spark of Tests', { level: 0, roll: { save: 'dex', damage: [{ dice: '1d4', type: 'acid' }], cantripScale: true } })],
       lists: [{ name: 'Chaos Tricks', blurb: 'x', options: [{ name: 'Feint', summary: 'x' }, { name: 'Trip' }, { name: 'Spin', summary: 'x' }] }],
-      feats: [{ name: 'Feat of Chaos', summary: 'x', listPicks: [{ list: 'Chaos Tricks', count: 1 }, { list: 'Fighting Style', count: 1 }, { list: 'Metamagic', count: 1 }], raise: { from: ['con', 'str'], by: 1, save: true }, modifiers: [{ stat: 'hpPerLevel', value: 2 }, { stat: 'initiative', value: 5 }], skills: ['Arcana'], pick: { skills: 1, cantrips: 1 },
+      feats: [{ name: 'Feat of Chaos', summary: 'x', forms: [{ name: 'Chaos Form', ac: 15, modifiers: [{ stat: 'str', set: 20 }, { stat: 'con', set: 19 }], speeds: [{ kind: 'fly', feet: 30 }], attacks: [{ name: 'Claw', ability: ['str', 'dex'], dice: '1d8', type: 'slashing' }], noSpells: true, regain: 5, exhaustion: 1 }, { name: 'Chaos Wolf', beast: 'Wolf' }], listPicks: [{ list: 'Chaos Tricks', count: 1 }, { list: 'Fighting Style', count: 1 }, { list: 'Metamagic', count: 1 }], raise: { from: ['con', 'str'], by: 1, save: true }, modifiers: [{ stat: 'hpPerLevel', value: 2 }, { stat: 'initiative', value: 5 }], skills: ['Arcana'], pick: { skills: 1, cantrips: 1 },
         resources: [{ name: 'Chaos feat', uses: 2, recharge: 'long' }], spells: ['Bless'], spellAbility: 'cha', spellSlots: true }],
       backgrounds: [{ name: 'Chaotic', skills: ['Insight'], pick: { languages: 1, artisan: 1 }, feature: { name: 'Known', summary: 'x' }, equipment: ['Dice'], gold: 5 }],
       items: [{ name: 'Belt of Chaos', kind: 'accessory', attunement: true, modifiers: [{ stat: 'con', set: 19 }, { stat: 'ac', value: 1 }], charges: { max: 3, recharge: 'long' } },
@@ -72,7 +72,7 @@ function addMix() {
   for (let i = Math.floor(rand() * 12); i > 0; i--) WASD.gainLevel(raw, pick(mine));
   raw.combat.hp = { max: 40, current: 20, temp: 0 };
   if (params.get('packs')) {
-    if (rand() < 0.6) WASD.addFeat(raw, 'Feat of Chaos', 'Feat', 'con');
+    if (rand() < 0.6) { WASD.addFeat(raw, 'Feat of Chaos', 'Feat', 'con'); raw.combat.form = pick([undefined, { feat: 'Feat of Chaos', name: 'Chaos Form' }, { feat: 'Feat of Chaos', name: 'Chaos Wolf' }]); if (!raw.combat.form) delete raw.combat.form; }
     if (rand() < 0.6) WASD.setBackground(raw, 'Chaotic');
     WASD.packs.items().forEach((x) => { const i = WASD.items.give(raw, x); i.equipped = true; i.attuned = rand() < 0.5; });
   }
@@ -81,7 +81,7 @@ function addMix() {
 }
 
 const log = [];
-const seen = { forms: new Set(), maxLevel: 0, names: new Set(), classes: new Set(), multi: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
+const seen = { forms: new Set(), packForms: 0, maxLevel: 0, names: new Set(), classes: new Set(), multi: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
 document.addEventListener('wasd:character-replaced', () => { seen.resets++; });
 const failures = {};
 function fail(kind, detail) {
@@ -116,7 +116,10 @@ function checkInvariants(lastEl) {
       if (shown.own.current !== hp.current) fail('hp-current', 'own hit points in a form');
       seen.forms.add(form.beast);
     }
-  } else if (WASD.character.combat.hp.current !== hp.current) fail('hp-current', `${WASD.character.combat.hp.current} on the sheet, ${hp.current} saved`);
+  }
+  if (r.combat.form && form) fail('two-forms', JSON.stringify(r.combat.form));
+  if (WASD.character.combat.form) seen.packForms++;
+  if (!form && WASD.character.combat.hp.current !== hp.current) fail('hp-current', `${WASD.character.combat.hp.current} on the sheet, ${hp.current} saved`);
   if (r.equipment.items.filter(WASD.rules.isAttuned).length > 3) fail('attuned-range', '');
   if (!(hp.max >= 1 && hp.current >= 0 && hp.current <= hp.max && hp.temp >= 0)) fail('hp-bounds', JSON.stringify(hp));
   if (Object.values(r.equipment.coins).some((v) => v < 0)) fail('coins-negative', JSON.stringify(r.equipment.coins));
@@ -239,7 +242,7 @@ function checkPage(lastEl) {
       checkInvariants(el);
     }
   } catch (e) { out.push('EXCEPTION ' + e.stack); }
-  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | multiclass ${seen.multi.size} | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | beast forms ${seen.forms.size} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
+  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | multiclass ${seen.multi.size} | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | beast forms ${seen.forms.size} | steps in a feat’s form ${seen.packForms} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
   const kinds = Object.keys(failures);
   out.push(kinds.length ? `INFO ${kinds.length} kinds of failure:` : 'PASS no rule broken in any step');
   kinds.forEach((k) => out.push(`FAIL ${k} (x${failures[k].count}): ${failures[k].detail}\n   leading steps:\n     ${failures[k].steps.join('\n     ')}`));

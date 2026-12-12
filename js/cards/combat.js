@@ -72,6 +72,7 @@
       hitDiceUsed: c.hitDiceUsed || 0,
       hitDiceOther: c.hitDiceOther && { ...c.hitDiceOther },
       wildshape: c.wildshape && { ...c.wildshape }, // the form and its hit points; `uses` is added when a form is taken (js/wild-shape.js)
+      form: c.form && { ...c.form }, // a pack feat's form (js/transform.js)
     });
     if (undo.length > UNDO_LIMIT) undo.shift();
     return undo[undo.length - 1];
@@ -322,6 +323,7 @@
       raw.combat.hp = { ...last.hp, max: raw.combat.hp.max };
       raw.combat.deathSaves = { ...last.deathSaves };
       if (last.wildshape) raw.combat.wildshape = { ...last.wildshape }; else delete raw.combat.wildshape;
+      if (last.form) raw.combat.form = { ...last.form }; else delete raw.combat.form;
       if (last.uses !== undefined) WASD.combat.setUsed(raw, 'wildshape', last.uses); // a form taken by mistake: its use comes back
       raw.combat.hitDiceUsed = last.hitDiceUsed;
       if (last.hitDiceOther) raw.combat.hitDiceOther = { ...last.hitDiceOther }; else delete raw.combat.hitDiceOther;
@@ -837,6 +839,7 @@
       if (c.exhaustion) conds.push(`Exhaustion ${c.exhaustion}`);
       conds.unshift(...c.active.map((x) => x.name));
       if (c.wildshape) conds.unshift(`Wild Shape: ${c.wildshape.name}`);
+      if (c.form) conds.unshift(c.form.name);
       return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${c.initiativeRoll ? c.initiativeRoll.total : signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
     },
 
@@ -1054,6 +1057,7 @@
         </dl>
         ${state}
         ${WASD.wildShape.formHTML(ch, h)}
+        ${WASD.forms.html(ch, h)}
         ${activeHtml}
         ${ch.spellcasting ? WASD.concentrationHTML('end-conc-combat') : ''}
         ${deathSaves}

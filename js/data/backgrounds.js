@@ -15,6 +15,9 @@
  *   prerequisiteCasts: true, prerequisiteArmor: 'heavy'  can cast at least one spell; proficiency with that armor
  *   prerequisiteRace: ['Elf', 'Half-Elf']               (a pack feat) one of these races or subraces
  *   prerequisiteSize: 'small'                             (a pack feat) or a Small race
+ *   prerequisiteLevel: 8, prerequisiteFeats: ['Moon Sense']   (a pack feat) this character level; all of these feats
+ *   pair: 'Moon'                                          (a pack feat) two feats of this group, or one and +1 to a score, for one
+ *                                                         Ability Score Improvement (js/actions/level-up.js)
  *   prerequisiteText                                      anything else, shown but not checked
  *   repeatable: true                                      can be taken more than once
  * What a feat can do besides its text (rules.js applies it; Grappler has none of these):
@@ -112,6 +115,7 @@ WASD.FEATS = {
   WASD.backgroundData = (name) => own(WASD.backgrounds, name);
 
   const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+  const ordinal = (n) => `${n}${n > 3 && n < 21 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
   /** A feat's prerequisites in words: 'Intelligence or Wisdom 13 or higher; The ability to cast at least one spell'. */
   WASD.featPrerequisiteText = function (def) {
     const pre = def.prerequisite || {};
@@ -122,16 +126,22 @@ WASD.FEATS = {
       scores = [keys.every((k) => pre[k] === pre[keys[0]]) ? `${orList(keys.map(name))} ${pre[keys[0]]} or higher` : orList(keys.map((k) => `${name(k)} ${pre[k]}`)) + ' or higher'];
     }
     const races = [...(def.prerequisiteRace || []), ...(def.prerequisiteSize === 'small' ? ['a Small race'] : [])];
-    return [...scores, races.length ? orList(races) : '', def.prerequisiteCasts ? 'The ability to cast at least one spell' : '', def.prerequisiteClassCasting ? 'The Spellcasting or Pact Magic feature' : '', def.prerequisiteArmor ? `Proficiency with ${def.prerequisiteArmor} armor` : '', def.prerequisiteText]
+    return [def.prerequisiteLevel ? `${ordinal(def.prerequisiteLevel)} level` : '', ...(def.prerequisiteFeats || []), ...scores, races.length ? orList(races) : '', def.prerequisiteCasts ? 'The ability to cast at least one spell' : '', def.prerequisiteClassCasting ? 'The Spellcasting or Pact Magic feature' : '', def.prerequisiteArmor ? `Proficiency with ${def.prerequisiteArmor} armor` : '', def.prerequisiteText]
       .filter(Boolean).join('; ');
   };
   /** Can this character (from rules.derive) cast at least one spell? A class that casts at its level, or any spell it has. */
   const canCast = (ch) => !!ch.spellcasting && ((ch.spellcasting.classes || []).length > 0 || (ch.spellcasting.spells || []).length > 0);
-  /** Why a character can't take a feat now ('' = it can). Scores, spellcasting and armor are checked; prerequisiteText is only shown. */
-  WASD.whyNotFeat = function (ch, name) {
+  /** Why a character can't take a feat now ('' = it can). Scores, spellcasting and armor are checked; prerequisiteText is only shown.
+   * level: the character level to check (Level Up: the new one); also: feats taken at the same moment, which count already.
+   */
+  WASD.whyNotFeat = function (ch, name, { level = ((ch.identity || {}).level || 0), also = [] } = {}) {
     const def = WASD.featData(name);
     if (!def) return 'not in the app';
-    if (!def.repeatable && ch.feats.some((x) => x.name === name)) return 'already taken';
+    const has = [...ch.feats.map((x) => x.name), ...also];
+    if (!def.repeatable && has.includes(name)) return 'already taken';
+    if (def.prerequisiteLevel && level < def.prerequisiteLevel) return `needs character level ${def.prerequisiteLevel}`;
+    const lacks = (def.prerequisiteFeats || []).filter((n) => !has.some((x) => x.toLowerCase() === n.toLowerCase()));
+    if (lacks.length) return `needs ${WASD.listNames(lacks)}`;
     const pre = def.prerequisite || {};
     const keys = Object.keys(pre);
     const low = keys.filter((k) => ch.abilities.find((a) => a.key === k).score < pre[k]);

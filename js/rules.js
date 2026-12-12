@@ -193,7 +193,7 @@
   function derive(raw) {
     const own = deriveSheet(raw, null);
     const form = WASD.wildShape ? WASD.wildShape.formOf(raw) : null;
-    if (!form) return own;
+    if (!form) return withForm(raw, own);
     const items = raw.equipment.items.map((i) => ({ ...i, equipped: false }));
     const sheet = deriveSheet({ ...raw, equipment: { ...raw.equipment, items } }, form);
     const { current, max, temp } = own.combat.hp;
@@ -205,8 +205,30 @@
     };
   }
 
-  /** form: the Wild Shape form the character is in, or null (js/wild-shape.js). */
-  function deriveSheet(raw, form) {
+  /**
+   * The sheet in a form that a pack feat gives (raw.combat.form, js/transform.js), or `own` in normal form. With a beast's
+   * statistics the hit points stay the character's, and the equipment does nothing unless it is worn (the player says so).
+   */
+  function withForm(raw, own) {
+    const shift = WASD.forms ? WASD.forms.formOf(raw) : null;
+    if (!shift) return own;
+    const b = shift.data;
+    if (!b) { const sheet = deriveSheet(raw, null, shift); return { ...sheet, combat: { ...sheet.combat, form: shift } }; }
+    const items = shift.gear ? raw.equipment.items : raw.equipment.items.map((i) => ({ ...i, equipped: false }));
+    const sheet = deriveSheet({ ...raw, equipment: { ...raw.equipment, items } }, WASD.wildShape.numbersOf(b), shift);
+    return {
+      ...sheet,
+      equipment: own.equipment,
+      combat: { ...sheet.combat, hp: own.combat.hp, hpExtra: own.combat.hpExtra, hpPerLevel: own.combat.hpPerLevel, resources: own.combat.resources,
+        ...(shift.gear ? {} : { armorNotes: [], armorName: `${b.name}${b.armor ? `, ${b.armor}` : ''}` }), form: shift },
+    };
+  }
+
+  /**
+   * form: the beast whose numbers count (Wild Shape, or a pack feat's form with a beast), or null.
+   * shift: the pack feat's form the character is in (js/transform.js), or nothing.
+   */
+  function deriveSheet(raw, form, shift) {
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
       const cd = (WASD.classData && Object.prototype.hasOwnProperty.call(WASD.classData, c.name) && WASD.classData[c.name]) || null;
@@ -266,6 +288,10 @@
     };
     equipped.forEach((i) => activeMods(i).filter((m) => !ofWeapon(i, m)).forEach((m) => addTo(bonus, m)));
     [...featDefs, ...raceParts].forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m))); // a pack race's bonuses work like a feat's
+    // A form's bonuses too. With a beast's statistics its ability scores come later, on top of the beast's.
+    const shiftMods = (shift && shift.modifiers) || [];
+    const isScore = (m) => ABILITIES.some((a) => a.key === m.stat);
+    shiftMods.filter((m) => !(form && isScore(m))).forEach((m) => addTo(featBonus, m));
     // An optional class feature's bonuses, from their class level (Roving: +5 speed at 6th).
     classes.forEach((c) => c.opts.forEach((o) => (o.modifiers || []).filter((m) => c.level >= (m.level || 1)).forEach((m) => addTo(featBonus, m))));
     const b = (stat) => (bonus[stat] || 0) + (featBonus[stat] || 0);
@@ -325,8 +351,11 @@
         const blocked = [q.armor === 'none' && armorKind !== 'none' ? 'armor' : '', q.armor === 'light' && ['medium', 'heavy'].includes(armorKind) ? `${armorKind} armor` : '',
           q.noShield && equipped.some((i) => i.kind === 'shield') ? 'a shield' : ''].filter(Boolean);
         const parts = (q.modifiers || []).map((m) => ({ stat: m.stat, value: m.ability ? Math.max(1, mods[m.ability]) : num(m.value) }));
-        return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts };
+        return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts,
+          temp: (q.tempPerLevel || 0) * c.level, group: q.group || '', freeSwitch: !!q.freeSwitch && c.level >= q.freeSwitch };
       })));
+    // An attack or extra damage that a power gives shows only while that power is on.
+    const powerOn = (c, name) => !name || packPowers.some((q) => q.on && !q.blocked.length && q.cls === c.name && WASD.slug(q.name) === WASD.slug(name));
     packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
     // The player's own conditions (content packs), with their level and time left: raw.combat.customConditions
     // [{ name, level, left }]. Their bonuses count here; their rolls and speed below. One whose pack is off does nothing.
@@ -357,6 +386,7 @@
     const hpMax = Math.max(1, raw.combat.hp.max + hpExtra);
     // Wild Shape: the beast's Strength, Dexterity and Constitution, from here on. The hit points above are the character's own.
     if (form) ['str', 'dex', 'con'].forEach((k) => { scores[k] = form.beast.scores[k]; mods[k] = abilityMod(scores[k]); });
+    if (form) shiftMods.filter(isScore).forEach((m) => { scores[m.stat] = m.set ? Math.max(scores[m.stat], num(m.set)) : scores[m.stat] + num(m.value); mods[m.stat] = abilityMod(scores[m.stat]); });
 
     // Save proficiencies: the starting class's two, plus Diamond Soul (Monk 14: all) or Slippery Mind (Rogue 15: Wisdom).
     const saveProfs = (raw.proficiencies.saves || []).slice();
@@ -519,6 +549,10 @@
       });
       armorClass = Math.max(...ways.map((w) => w.base + w.add.reduce((sum, k) => sum + mods[k], 0)), form ? form.beast.ac : 0);
     }
+    // A pack feat's form: the Armor Class can't be lower than the form's, or the beast's when the armor is worn over it.
+    const fromShift = shift ? Math.max(shift.ac || 0, form ? form.beast.ac : 0) : 0;
+    const shiftAc = fromShift > armorClass;
+    if (shiftAc) armorClass = fromShift;
     armorClass += b('ac');
 
     // Armor rules from the SRD table: Strength requirement (speed -10 ft), Stealth disadvantage,
@@ -785,9 +819,11 @@
     const unarmedFeat = featOnce.filter((d) => d.unarmedDie).sort((x, y) => Number(y.unarmedDie.slice(1)) - Number(x.unarmedDie.slice(1)))[0];
     if (!raw.combat.attacks.some((a) => a.special === 'martialArts')) {
       const boost = boosts('unarmed', true, true);
-      const bonus = mods.str + b('damage') + boost.damage;
+      // A feat can let you use Dexterity too, in light or no armor (unarmedDex).
+      const key = unarmedFeat && unarmedFeat.unarmedDex && mods.dex > mods.str && ['none', 'light'].includes(armorKind) ? 'dex' : 'str';
+      const bonus = mods[key] + b('damage') + boost.damage;
       attacks.push({
-        id: 'unarmed', name: 'Unarmed strike', toHit: mods.str + pb + b('toHit') + boost.hit, effects: attackEffects('str', true), critFrom: unarmedFeat ? boost.critFrom : [],
+        id: 'unarmed', name: 'Unarmed strike', toHit: mods[key] + pb + b('toHit') + boost.hit, effects: attackEffects(key, true), critFrom: unarmedFeat ? boost.critFrom : [],
         damage: [unarmedFeat ? { dice: `1${unarmedFeat.unarmedDie}`, bonus, type: 'bludgeoning', ...boost.part } : { dice: '', bonus: 1 + bonus, type: 'bludgeoning' }],
         note: [unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].join('. '),
       });
@@ -797,7 +833,7 @@
     // table or the class's, or be the Monk's Martial Arts die.
     const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
     classes.forEach((c) => [c.cd && c.cd.pack ? c.cd : null, c.sub, ...c.opts].filter((src) => src && src.attacks).forEach((src) => src.attacks
-      .filter((a) => c.level >= (a.level || 1) && !isReplaced(a.name, c.replaced)).forEach((a) => {
+      .filter((a) => c.level >= (a.level || 1) && !isReplaced(a.name, c.replaced) && powerOn(c, a.power)).forEach((a) => {
         const keys = [].concat(a.ability || []).filter((k) => k in mods);
         if (!keys.length) return;
         const mod = Math.max(...keys.map((k) => mods[k]));
@@ -815,7 +851,7 @@
       })));
     // Extra damage from a pack subclass or optional feature, added to a hit (a row like Divine Strike's).
     classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && src.extraDamage).forEach((src) => src.extraDamage
-      .filter((x) => c.level >= (x.level || 1) && !(src === c.sub && isReplaced(x.name, c.replaced))).forEach((x) => {
+      .filter((x) => c.level >= (x.level || 1) && !(src === c.sub && isReplaced(x.name, c.replaced)) && powerOn(c, x.power)).forEach((x) => {
         const col = x.die && ((src.track || {})[x.die] || ((c.cd && c.cd.track) || {})[x.die]);
         const face = col ? String(col[c.level - 1] || '') : '';
         const dice = x.dice || (face ? (/^\d/.test(face) ? face : `${x.count || 1}${face.startsWith('d') ? face : `d${face}`}`) : '');
@@ -851,15 +887,25 @@
 
     // Wild Shape: the beast's attacks instead of yours, with its own to hit and damage. Conditions, rage and extra
     // critical dice still count. Rows without a roll to hit are extra dice (poison, a charge).
+    // In a pack feat's form the scores can be higher than the beast's (`more`), and worn weapons keep their rows.
     if (form) {
-      attacks.splice(0, attacks.length, ...form.attacks.map((a) => {
+      const beastMod = (k) => abilityMod(form.beast.scores[k]);
+      attacks.splice(0, shift && shift.gear ? 0 : attacks.length, ...form.attacks.map((a) => {
         if (a.toHit === null) return { ...a };
-        const ability = a.toHit === mods.str + form.pb ? 'str' : a.toHit === mods.dex + form.pb ? 'dex' : a.melee ? 'str' : 'dex';
+        const ability = a.toHit === beastMod('str') + form.pb ? 'str' : a.toHit === beastMod('dex') + form.pb ? 'dex' : a.melee ? 'str' : 'dex';
+        const more = mods[ability] - beastMod(ability);
         const boost = boosts(a.id, ability === 'str', a.melee);
-        return { ...a, effects: attackEffects(ability, a.melee), critFrom: a.damage.length ? boost.critFrom : [],
-          damage: a.damage.map((p, i) => (i ? p : { ...p, bonus: p.bonus + boost.damage, ...boost.part })), note: [...boost.notes, a.note].filter(Boolean).join('. ') };
+        return { ...a, toHit: a.toHit + more, effects: attackEffects(ability, a.melee), critFrom: a.damage.length ? boost.critFrom : [],
+          damage: a.damage.map((p, i) => (i ? p : { ...p, bonus: p.bonus + more + boost.damage, ...boost.part })), note: [...boost.notes, a.note].filter(Boolean).join('. ') };
       }));
     }
+    // The natural weapons of a pack feat's form: proficient, with the better of their abilities.
+    ((shift && shift.attacks) || []).slice().reverse().forEach((a) => {
+      const key = a.ability.reduce((best, k) => (mods[k] > mods[best] ? k : best));
+      const boost = boosts(`form-${WASD.slug(a.name)}`, key === 'str', !a.ranged);
+      attacks.unshift({ id: `form-${WASD.slug(a.name)}`, name: a.name, toHit: mods[key] + pb + b('toHit') + boost.hit, effects: attackEffects(key, !a.ranged), critFrom: boost.critFrom, range: a.range || '',
+        damage: [{ dice: a.dice, bonus: mods[key] + b('damage') + boost.damage, type: a.type, ...boost.part }], note: [...boost.notes, a.note, shift.name].filter(Boolean).join('. ') });
+    });
 
     // Spellcasting. Slot totals, cantrips known, spells known and the prepared count come from the
     // class tables (js/data/classes.js); the saved character only keeps which slots are used and
@@ -1082,7 +1128,9 @@
     const speed = customSpeed(speedRule(walk, conditions, exhaustion));
     // Other speeds (climb, swim, fly) from a pack race, feat, subclass, kind or optional feature: the highest of each kind.
     // 'walk': equal to your walking speed (as it is now). Conditions and exhaustion change them like walking.
-    const speedSources = form ? [{ list: form.speeds.other, lv: 20, from: '' }] : [
+    const shiftSpeeds = shift && shift.speeds ? [{ list: shift.speeds, lv: 20, from: shift.name }] : [];
+    const speedSources = form ? [{ list: form.speeds.other, lv: 20, from: '' }, ...shiftSpeeds] : [
+      ...shiftSpeeds,
       ...raceParts.map((p) => ({ list: p.speeds, lv: level, from: p === raceSub ? split.subrace : split.race })),
       ...featDefs.map((d) => ({ list: d.speeds, lv: 20, from: d.name })),
       ...classes.flatMap((c) => [c.sub, ...c.opts].filter(Boolean).map((src) => ({ list: src.pack ? src.speeds : null, lv: c.level, from: src.name }))),
@@ -1216,7 +1264,7 @@
         armorClass,
         armorNotes,          // Strength requirement, Stealth disadvantage, missing proficiency
         stealthDisadvantage, // name of the armor that gives it, or ''
-        armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
+        armorName: shiftAc ? `${shift.name}${shieldOn ? ' and shield' : ''}` : shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
         // In Wild Shape these are the beast's, and own: { current, max } is the character's (derive above).
         hp: { ...raw.combat.hp, max: hpMax, current: Math.min(hpMax, raw.combat.hp.current) },
         hpExtra,                       // how much of the maximum comes from feats and items now

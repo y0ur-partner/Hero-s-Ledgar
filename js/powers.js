@@ -481,7 +481,7 @@
       } },
     { id: 'wildshape', name: 'Wild Shape', cls: 'Druid', from: 2, res: 'wildshape', own: true,
       isOn: (x) => !!x.ch.combat.wildshape, onLabel: 'Turn back', offLabel: 'Choose a beast',
-      text: (x) => (x.ch.combat.wildshape ? `You are in the form of a ${x.ch.combat.wildshape.beast.name.toLowerCase()}. Turning back is a bonus action.` : `Action: take the form of a beast for up to ${WASD.wildShape.hoursText(x.level)}.`),
+      text: (x) => (x.ch.combat.wildshape ? `You are in another form: ${x.ch.combat.wildshape.beast.name}. Turning back is a bonus action.` : `${WASD.wildShape.rulesOf(WASD.raw).bonusAction ? 'Bonus action' : 'Action'}: take the form of a beast for up to ${WASD.wildShape.hoursText(x.level)}.`),
       run: (x, p, el) => (x.ch.combat.wildshape ? WASD.wildShape.end() : WASD.wildShape.choose(el, x.level)) },
     { id: 'breath', name: 'Breath Weapon', race: 'Dragonborn', from: 1, res: 'breath', own: true, text: () => 'Action: rolls the damage.',
       needs: () => (breathAttack() ? '' : 'This character has no draconic ancestry.'),
@@ -504,7 +504,7 @@
   function whyNot(p, x) {
     if (p.isOn && p.isOn(x)) return '';
     const r = p.res && x.res(p.res);
-    if (r && !r.unlimited && r.left < (p.cost || 1)) return 'Not enough left.';
+    if (r && !r.unlimited && !p.free && r.left < (p.cost || 1)) return 'Not enough left.';
     if (x.hp.current === 0 && !p.atZero) return 'Not at 0 hit points.';
     return p.needs ? p.needs(at(p, x)) : '';
   }
@@ -522,13 +522,19 @@
   const textOf = (p, x) => p.text(at(p, x));
   /**
    * Powers from content packs (js/rules.js: ch.packPowers), switched on and off like Rage. One that spends a counter is
-   * that counter's Use button; one that spends nothing is listed under Class powers as a toggle.
+   * that counter's Use button; one that spends nothing is listed under Class powers as a toggle. When something else has
+   * the counter's button (Wild Shape, or another power with the same counter), it is listed there with its cost.
+   * Of a group only one is on at a time.
    */
   function packPowers(x) {
-    return (x.ch.packPowers || []).map((q) => {
-      const r = q.spends && x.ch.combat.resources.find((y) => y.name.toLowerCase() === q.spends.toLowerCase());
+    const all = x.ch.packPowers || [];
+    const counter = (q) => q.spends && x.ch.combat.resources.find((y) => y.name.toLowerCase() === q.spends.toLowerCase());
+    return all.map((q) => {
+      const r = counter(q);
+      const shared = !!r && (POWERS.some((p) => p.own && p.res === r.id) || all.some((y) => y !== q && counter(y) === r));
+      const free = q.freeSwitch && all.some((y) => y !== q && y.on && y.group && y.group === q.group);
       return {
-        id: q.id, name: q.name, cls: q.cls, from: q.level, ...(r ? { res: r.id, own: true } : { toggle: true }),
+        id: q.id, name: q.name, cls: q.cls, from: q.level, ...(r ? { res: r.id, own: !shared, free, costLabel: free ? 'No cost now' : `1 use of ${r.name}` } : { toggle: true }),
         isOn: (y) => !!y.active[q.id], onLabel: `End ${q.name}`, offLabel: `Start ${q.name}`,
         text: () => [q.text, q.blocked.length ? `No benefits while you have ${WASD.listNames(q.blocked, 'or')}.` : ''].filter(Boolean).join(' '),
         run: (y, p) => togglePack(y, p, q),
@@ -537,14 +543,17 @@
   }
   function togglePack(x, p, q) {
     const on = !x.active[q.id];
+    const others = on && q.group ? x.ch.packPowers.filter((y) => y.id !== q.id && y.group === q.group && y.on) : [];
+    if (on && q.temp) WASD.combat.setTemp(q.temp, q.name);
     WASD.updateCharacter((raw) => {
-      if (on) pay(raw, p);
+      if (on && !p.free) pay(raw, p);
       const a = { ...(raw.combat.active || {}) };
+      others.forEach((y) => { delete a[y.id]; });
       if (on) a[q.id] = true; else delete a[q.id];
       raw.combat.active = a;
     });
     const now = WASD.character.combat.active.find((a) => a.id === q.id);
-    WASD.announce(on ? `${q.name} on: ${now ? now.text : ''}${leftText(p)}` : `${q.name} ended.`);
+    WASD.announce(on ? `${q.name} on: ${now ? now.text : ''}${others.length ? ` ${WASD.listNames(others.map((y) => y.name))} ended.` : ''}${q.temp ? ` ${WASD.character.combat.hp.temp} temporary hit points.` : ''}${leftText(p)}` : `${q.name} ended.`);
   }
   const allPowers = (x) => [...POWERS, ...packPowers(x)];
   const ownPower = (id, x) => allPowers(x).find((p) => p.own && p.res === id && has(p, x));

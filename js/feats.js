@@ -14,7 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowIds, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
@@ -40,7 +40,7 @@
       ...WASD.formParts.speedText(s.speeds, null),
       prof.length ? `proficiency with ${WASD.listNames(prof)}` : '',
       mediumText(s.mediumArmor),
-      s.unarmedDie ? `unarmed strikes deal 1${s.unarmedDie} + Strength (a row on the Combat card)` : '',
+      s.unarmedDie ? `unarmed strikes deal 1${s.unarmedDie} + Strength${s.unarmedDex ? ', or Dexterity in light or no armor' : ''} (a row on the Combat card)` : '',
       s.powerAttack ? `a −${-s.powerAttack.hit} to hit, +${s.powerAttack.damage} damage row for ${s.powerAttack.weapons === 'heavy' ? 'heavy melee weapons' : 'ranged weapons'} you are proficient with, on the Combat card` : '',
       (s.skills || []).length ? `proficiency in ${WASD.listNames(s.skills)}` : '',
       (s.saves || []).length ? `proficiency in ${WASD.listNames(s.saves.map(abilityName))} saving throws` : '',
@@ -51,13 +51,16 @@
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
       ...(s.spellCosts || []).map((x) => `${x.spell} ${WASD.rules.spellCostWords(x)}${x.cost ? '' : ', no spell slot'}`),
       ...listPickText(s.listPicks),
+      ...(s.forms || []).map((x) => `the form ${x.name} (a button on the Combat card)${WASD.forms.words(x).length ? `: ${WASD.forms.words(x).join(', ')}` : ''}`),
     ].filter(Boolean);
   }
   function backgroundText(s) {
     const groups = (s.choices || []).map((c) => [Object.keys(PICK_WORDS).find((k) => `background${cap(k)}` === c.group), c.count]).filter(([k]) => k);
+    const skillPicks = (s.pick || {}).skills;
     const gear = (s.equipment || []).concat((s.consumables || []).map((x) => `${x.name} ×${x.qty}`));
     return [
       (s.skills || []).length ? `Skills: ${WASD.listNames(s.skills)}.` : '',
+      skillPicks ? `${cap(many(skillPicks, ...((s.skills || []).length ? ['more skill', 'more skills'] : ['skill', 'skills'])))} of your choice${(s.skillsFrom || []).length ? ` from ${WASD.listNames(s.skillsFrom, 'or')}` : ''}.` : '',
       (s.tools || []).length ? `Tools: ${WASD.listNames(s.tools)}.` : '',
       (s.languages || []).length ? `Languages: ${WASD.listNames(s.languages)}.` : '',
       groups.length ? `${cap(WASD.listNames(groups.map(([k, n]) => many(n, ...PICK_WORDS[k]))))} of your choice (on the Features card).` : '',
@@ -69,35 +72,41 @@
   // ---------- Taking a feat ----------
 
   const needsAbility = (def) => !!(def && def.raise && def.raise.from.length > 1);
-  /** The feat list for a dialog. Fields: featName, and featAbility when the feat raises a score you choose. */
-  function picker(ch, f) {
-    const def = WASD.featData(f.featName);
-    const list = Object.keys(WASD.FEATS).sort((a, b) => a.localeCompare(b));
+  /**
+   * The feat list for a dialog. Fields: featName, and featAbility when the feat raises a score you choose.
+   * n: '2' for the second feat of a pair (featName2, featAbility2); group: only feats of this pair group; level, also: see whyNotFeat.
+   */
+  function picker(ch, f, { n: no = '', group: only = '', level, also } = {}) {
+    const [idName, idAbility] = [`featName${no}`, `featAbility${no}`];
+    const chosen = f[idName];
+    const def = WASD.featData(chosen);
+    const list = Object.keys(WASD.FEATS).filter((n) => !only || WASD.FEATS[n].pair === only).sort((a, b) => a.localeCompare(b));
     const what = def ? applied(def) : [];
     return `
       <div class="field">
-        <label for="featName">Feat</label>
-        <select class="input" id="featName" name="featName" aria-describedby="featName-hint"><option value="">Choose</option>
-          ${list.map((n) => { const why = WASD.whyNotFeat(ch, n); return `<option value="${esc(n)}"${f.featName === n ? ' selected' : ''}${why ? ' disabled' : ''}>${esc(n)}${why ? ` (${esc(why)})` : ''}</option>`; }).join('')}
+        <label for="${idName}">${only ? esc(`Second ${only} feat`) : 'Feat'}</label>
+        <select class="input" id="${idName}" name="${idName}" aria-describedby="${idName}-hint"><option value="">Choose</option>
+          ${list.map((n) => { const why = WASD.whyNotFeat(ch, n, { level, also }); return `<option value="${esc(n)}"${chosen === n ? ' selected' : ''}${why ? ' disabled' : ''}>${esc(n)}${why ? ` (${esc(why)})` : ''}</option>`; }).join('')}
         </select>
-        <p class="hint pre-line" id="featName-hint">${def
-          ? esc(`${f.featName} (prerequisite: ${def.prerequisiteText || 'none'}): ${def.summary}${def.pack ? ` From your pack ${def.pack}.` : ''}${def.repeatable ? ' You can take it more than once.' : ''}${what.length ? ` The app adds: ${what.join('; ')}.` : ''}`)
-          : list.length > 1 ? 'Feats from the free rules (SRD) and from your content packs.' : 'The free rules (SRD) have one feat, Grappler. Add others from a book you own on the Content packs page.'}</p>
+        <p class="hint pre-line" id="${idName}-hint">${def
+          ? esc(`${chosen} (prerequisite: ${def.prerequisiteText || 'none'}): ${def.summary}${def.pack ? ` From your pack ${def.pack}.` : ''}${def.repeatable ? ' You can take it more than once.' : ''}${def.pair ? ` With an Ability Score Improvement you take two ${def.pair} feats, or one and +1 to an ability score.` : ''}${what.length ? ` The app adds: ${what.join('; ')}.` : ''}`)
+          : only ? esc(`Feats your packs mark as ${only}.`) : list.length > 1 ? 'Feats from the free rules (SRD) and from your content packs.' : 'The free rules (SRD) have one feat, Grappler. Add others from a book you own on the Content packs page.'}</p>
       </div>
       ${needsAbility(def) ? `
       <div class="field">
-        <label for="featAbility">Ability to raise by ${def.raise.by}</label>
-        <select class="input" id="featAbility" name="featAbility"><option value="">Choose</option>
-          ${def.raise.from.map((k) => { const { base } = ch.abilities.find((a) => a.key === k); return `<option value="${k}"${f.featAbility === k ? ' selected' : ''}>${abilityName(k)} (${base}${base >= 20 ? ', can’t go higher' : ''})</option>`; }).join('')}
+        <label for="${idAbility}">Ability to raise by ${def.raise.by}</label>
+        <select class="input" id="${idAbility}" name="${idAbility}"><option value="">Choose</option>
+          ${def.raise.from.map((k) => { const { base } = ch.abilities.find((a) => a.key === k); return `<option value="${k}"${f[idAbility] === k ? ' selected' : ''}>${abilityName(k)} (${base}${base >= 20 ? ', can’t go higher' : ''})</option>`; }).join('')}
         </select>
       </div>` : ''}`;
   }
-  function check(ch, f) {
-    const def = WASD.featData(f.featName);
-    if (!def) return { message: 'Choose a feat.', field: 'featName' };
-    const why = WASD.whyNotFeat(ch, f.featName);
-    if (why) return { message: `${f.featName}: ${why}.`, field: 'featName' };
-    return needsAbility(def) && !def.raise.from.includes(f.featAbility) ? { message: 'Choose the ability to raise.', field: 'featAbility' } : null;
+  function check(ch, f, { n = '', group: only = '', level, also } = {}) {
+    const [idName, idAbility] = [`featName${n}`, `featAbility${n}`];
+    const def = WASD.featData(f[idName]);
+    if (!def || (only && def.pair !== only)) return { message: `Choose ${only ? 'the second' : 'a'} feat.`, field: idName };
+    const why = WASD.whyNotFeat(ch, f[idName], { level, also });
+    if (why) return { message: `${f[idName]}: ${why}.`, field: idName };
+    return needsAbility(def) && !def.raise.from.includes(f[idAbility]) ? { message: 'Choose the ability to raise.', field: idAbility } : null;
   }
 
   const hpText = (before) => { const { hp } = WASD.character.combat; return hp.max !== before.combat.hp.max ? ` Max HP ${hp.max}.` : ''; };
@@ -189,6 +198,84 @@
   });
   const pair = (label, text) => (text ? `<div><dt>${label}</dt><dd>${esc(text)}</dd></div>` : '');
 
+  // ---------- Forms a feat gives (js/transform.js) ----------
+
+  /*
+   * Short lines instead of many fields, in the words the app shows them in:
+   *   changes   "Strength 17, +2 Dexterity, +1 AC"     speeds   "climb walk, fly 60"
+   *   weapons   one a line: "Claws, 1d8 slashing, Strength or Dexterity, 5 ft."  ("ranged" for a ranged attack)
+   */
+  const FORM_STATS = ['ac', 'speed', 'toHit', 'damage', 'save', 'check', 'initiative', ...ABILITIES.map((a) => a.key)];
+  const statNamed = (t) => FORM_STATS.find((k) => slug(WASD.rules.STAT_LABELS[k]) === slug(t) || k === slug(t));
+  const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+  function changesOf(line) {
+    return names(line).map((part) => {
+      const t = part.replace(/−/g, '-');
+      const before = /^([+-]\d{1,3})\s+(.+)$/.exec(t); // "+1 AC"
+      const after = /^(.+?)\s+([+-]\d{1,3})$/.exec(t); // "AC +1"
+      const stat = statNamed(before ? before[2] : after ? after[1] : '');
+      if (stat) return { stat, value: Number(before ? before[1] : after[2]) };
+      const set = /^(.+?)\s+(\d{1,2})$/.exec(t);
+      const key = set && ABILITIES.find((a) => slug(a.name) === slug(set[1]) || a.key === slug(set[1]));
+      return key ? { stat: key.key, set: Number(set[2]) } : { bad: part };
+    });
+  }
+  const formSpeedsOf = (line) => names(line).map((part) => {
+    const m = /^(climb|swim|fly)\s+(walk|\d{1,3})(?:\s*ft\.?)?$/i.exec(part);
+    return m ? { kind: m[1].toLowerCase(), feet: m[2].toLowerCase() === 'walk' ? 'walk' : Number(m[2]) } : { bad: part };
+  });
+  const formWeaponsOf = (textLines) => String(textLines || '').split('\n').map((x) => x.trim()).filter(Boolean).map((line) => {
+    const [name, hit, by, ...rest] = line.split(',').map((x) => x.trim());
+    const d = /^(\d{1,2}d\d{1,2})\s+([a-z]+)$/i.exec(hit || '');
+    const ability = String(by || '').split(/\s+or\s+/i).map((x) => (ABILITIES.find((a) => slug(a.name) === slug(x) || a.key === slug(x)) || {}).key);
+    if (!name || !d || !DAMAGE_TYPES.includes(d[2].toLowerCase()) || !ability.length || ability.some((x) => !x)) return { bad: line };
+    const ranged = rest.some((x) => /^ranged$/i.test(x));
+    const range = rest.filter((x) => !/^ranged$/i.test(x)).join(', ');
+    return { name, dice: d[1].toLowerCase(), type: d[2].toLowerCase(), ability, ...(ranged ? { ranged } : {}), ...(range ? { range } : {}) };
+  });
+  const formWeaponText = (a) => [a.name, `${a.dice} ${a.type}`, orList(a.ability.map(abilityName)).replace(/, /g, ' or '), a.ranged ? 'ranged' : '', a.range || ''].filter(Boolean).join(', ');
+  const addForms = (f, forms) => (forms || []).forEach((x) => addRow(f, 'form', {
+    name: x.name, text: x.text || '', beast: x.beast || '', ac: x.ac ? String(x.ac) : '', changes: (x.modifiers || []).map(WASD.rules.formatModifier).join(', '),
+    speeds: (x.speeds || []).map((s) => `${s.kind} ${s.feet}`).join(', '), weapons: (x.attacks || []).map(formWeaponText).join('\n'),
+    regain: x.regain ? String(x.regain) : '', exhaustion: String(x.exhaustion || 0), noSpells: !!x.noSpells, was: x.name,
+  }));
+  /** entry: what was saved before, so the notes of natural weapons (the form has no field for them) are kept. */
+  const formsFrom = (f, entry) => filled(f, 'form', 'name').map((n) => {
+    const p = `form${n}-`;
+    const old = ((entry && entry.forms) || []).find((x) => x.name === f[`${p}was`]) || {};
+    const noteOf = (a) => ((old.attacks || []).find((y) => slug(y.name) === slug(a.name)) || {}).note;
+    return {
+      name: val(f, `${p}name`), text: val(f, `${p}text`), beast: f[`${p}beast`] || '', ac: whole(f, `${p}ac`) || 0, modifiers: changesOf(f[`${p}changes`]), speeds: formSpeedsOf(f[`${p}speeds`]),
+      attacks: formWeaponsOf(f[`${p}weapons`]).map((a) => (noteOf(a) ? { ...a, note: noteOf(a) } : a)), noSpells: !!f[`${p}noSpells`], regain: whole(f, `${p}regain`) || 0, exhaustion: Number(f[`${p}exhaustion`]) || 0,
+    };
+  });
+  const formRows = (f) => rows(f, 'form', 'Form', 'name', { beast: '', exhaustion: '0' }, (p) => input(f, `${p}name`, 'Name', { max: K.MAX.name })
+    + area(f, `${p}text`, 'What it does (optional)', { rows: 3 })
+    + select(f, `${p}beast`, 'Has the statistics of a beast (optional)', [['', 'No, the character’s own'], ...WASD.BEASTS.map((b) => [b.name, b.name])], { hint: 'The beast’s Strength, Dexterity, Constitution, AC, speeds and attacks. Hit points stay the character’s.' })
+    + input(f, `${p}changes`, 'Scores and bonuses (optional)', { hint: 'With commas between them, for example: Strength 17, +1 AC, +10 Speed. A score without a plus becomes that number, unless it is already higher.' })
+    + number(f, `${p}ac`, 'Armor Class at least (optional)', { min: 1, max: 30 })
+    + input(f, `${p}speeds`, 'Other speeds (optional)', { hint: 'For example: climb walk, fly 60. “walk” is the same as the walking speed.' })
+    + area(f, `${p}weapons`, 'Natural weapons (optional)', { rows: 2, max: 1000, hint: 'One on each line, for example: Claws, 1d8 slashing, Strength or Dexterity, 5 ft. Write “ranged” at the end for a ranged attack.' })
+    + tick(f, `${p}noSpells`, 'No spells in this form')
+    + number(f, `${p}regain`, 'Hit points back each turn, at half or less (optional)', { min: 1, max: 50, hint: 'The Constitution modifier is added. The player presses a button.' })
+    + select(f, `${p}exhaustion`, 'Levels of exhaustion when it ends', [['0', 'None'], ...[1, 2, 3, 4, 5].map((x) => [String(x), String(x)])], { narrow: true }));
+  function formError(f) {
+    for (const n of rowIds(f, 'form')) {
+      const p = `form${n}-`;
+      if (!val(f, `${p}name`)) return { message: 'Give the form a name, or remove it.', field: `${p}name` };
+      const bad = badText(f, ['name', 'text', 'changes', 'speeds', 'weapons'].map((k) => p + k));
+      if (bad) return bad;
+      const c = changesOf(f[`${p}changes`]).find((x) => x.bad);
+      if (c) return { message: `“${c.bad}” can’t be read. Write it like Strength 17 or +1 AC.`, field: `${p}changes` };
+      const s = formSpeedsOf(f[`${p}speeds`]).find((x) => x.bad);
+      if (s) return { message: `“${s.bad}” can’t be read. Write it like climb 30, or climb walk.`, field: `${p}speeds` };
+      const w = formWeaponsOf(f[`${p}weapons`]).find((x) => x.bad);
+      if (w) return { message: `“${w.bad}” can’t be read. Write it like: Claws, 1d8 slashing, Strength or Dexterity.`, field: `${p}weapons` };
+      for (const [k, hi] of [['ac', 30], ['regain', 50]]) { const v = whole(f, p + k); if (val(f, p + k) && !(v >= 1 && v <= hi)) return { message: `Enter a whole number from 1 to ${hi}, or leave it empty.`, field: p + k }; }
+    }
+    return null;
+  }
+
   // ---------- Feat ----------
 
   function featFields(s) {
@@ -204,6 +291,9 @@
     f.needsClassCasting = !!s.prerequisiteClassCasting;
     f.needsSmall = s.prerequisiteSize === 'small';
     f.needsArmor = s.prerequisiteArmor || '';
+    f.needsLevel = s.prerequisiteLevel ? String(s.prerequisiteLevel) : '';
+    f.needsFeats = (s.prerequisiteFeats || []).join(', ');
+    f.pairGroup = s.pair || '';
     f.repeatable = !!s.repeatable;
     f.spellClass = s.spellClass || '';
     f.cantripsAttack = !!s.cantripsAttack;
@@ -211,6 +301,8 @@
     f.mediumDex = s.mediumArmor && s.mediumArmor.maxDex ? String(s.mediumArmor.maxDex) : '';
     f.mediumStealth = !!(s.mediumArmor && s.mediumArmor.stealth);
     f.unarmedDie = s.unarmedDie || '';
+    f.unarmedDex = !!s.unarmedDex;
+    addForms(f, s.forms);
     f.powerWeapons = s.powerAttack ? s.powerAttack.weapons : '';
     f.powerHit = s.powerAttack ? String(s.powerAttack.hit) : '-5';
     f.powerDamage = s.powerAttack ? String(s.powerAttack.damage) : '10';
@@ -250,6 +342,7 @@
     return {
       name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteClassCasting: !!f.needsClassCasting, prerequisiteSize: f.needsSmall ? 'small' : '', prerequisiteArmor: f.needsArmor || '',
       prerequisiteRace: names(f.needsRace), prerequisiteText: val(f, 'needsText'), repeatable: !!f.repeatable,
+      prerequisiteLevel: Number(f.needsLevel) || null, prerequisiteFeats: names(f.needsFeats), pair: val(f, 'pairGroup'),
       raise: Number(f.raiseBy) ? { from: KEYS.filter((k) => f[`raise-${k}`]), by: Number(f.raiseBy), save: !!f.raiseSave } : null,
       modifiers: bonusesFrom(f),
       speeds: speedsFrom(f),
@@ -257,7 +350,7 @@
       weaponProf: F.PROFS.filter(([k, v]) => k === 'weapon' && f[`prof-weapon-${v}`]).map(([, v]) => v),
       skills: boxed(f, 'prof-skill', SKILLS), saves: boxed(f, 'prof-save', KEYS), tools: names(f.toolNames), languages: names(f.languageNames),
       pick: picksFrom(f, ['skills', 'skillsOrTools', 'expertise', 'tools', 'languages', 'weapons', 'cantrips', 'spells', 'invocations']),
-      unarmedDie: f.unarmedDie || '',
+      unarmedDie: f.unarmedDie || '', unarmedDex: !!f.unarmedDex, forms: formsFrom(f, entry),
       powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...(f[`uses${n}-die`] ? { die: f[`uses${n}-die`] } : {}), ...againFrom(f[`uses${n}-again`]) })),
       spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots, spellCosts: costsFrom(f, entry),
@@ -288,10 +381,13 @@
             + tick(f, 'needsSmall', 'Or any Small race (with the races above, or alone)')
             + select(f, 'needsArmor', 'Armor proficiency needed', [['', 'None'], ['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor']], { narrow: true })
             + input(f, 'needsRace', 'Race needed (optional)', { max: 400, hint: 'Races or subraces with commas between them; any one is enough. For example: Elf, Half-Elf.' })
+            + select(f, 'needsLevel', 'Character level needed', [['', 'Any level'], ...Array.from({ length: 19 }, (_, i) => [String(i + 2), `Level ${i + 2}`])], { narrow: true })
+            + input(f, 'needsFeats', 'Feats needed (optional)', { max: 400, hint: 'Names of feats with commas between them; all are needed.' })
             + input(f, 'needsText', 'Anything else', { hint: 'The app shows this but can’t check it.' }))}
-          ${tick(f, 'repeatable', 'Can be taken more than once')}`,
+          ${tick(f, 'repeatable', 'Can be taken more than once')}
+          ${input(f, 'pairGroup', 'Two for one (optional)', { max: 60, hint: 'A group name. In Level Up, two feats of the same group, or one of them and +1 to an ability score, count as one Ability Score Improvement.' })}`,
         validate({ fields: f }) {
-          const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText', 'needsRace']) || (names(f.needsRace).length > 6 && { message: 'Up to 6 races.', field: 'needsRace' });
+          const e = (!entry && E.packError(f)) || E.nameError(f, 'feats', '', entry) || (!val(f, 'featText') && { message: 'Write what the feat does.', field: 'featText' }) || badText(f, ['featText', 'needsText', 'needsRace', 'needsFeats', 'pairGroup']) || (names(f.needsFeats).length > 6 && { message: 'Up to 6 feats.', field: 'needsFeats' }) || (names(f.needsRace).length > 6 && { message: 'Up to 6 races.', field: 'needsRace' });
           if (e) return e;
           const n = whole(f, 'needsScore');
           return f.needsAbility && !(n >= 1 && n <= 30) ? { message: 'Enter the score, a whole number from 1 to 30.', field: 'needsScore' } : null;
@@ -321,6 +417,7 @@
         render: ({ fields: f }) => `
           ${group('Armor and weapons', F.PROFS.map(([k, v, label]) => tick(f, `prof-${k}-${v}`, label)).join(''))}
           ${select(f, 'unarmedDie', 'Unarmed strikes deal', [['', '1 + Strength (the usual)'], ['d4', '1d4 + Strength'], ['d6', '1d6 + Strength'], ['d8', '1d8 + Strength'], ['d10', '1d10 + Strength']], { narrow: true, hint: 'Shown as an Unarmed strike row on the Combat card. A Monk’s Martial Arts row is kept instead.' })}
+          ${f.unarmedDie ? tick(f, 'unarmedDex', 'Or with Dexterity, in light or no armor') : ''}
           ${group('Less to hit, more damage', select(f, 'powerWeapons', 'With', [['', 'None'], ['heavy', 'Heavy melee weapons'], ['ranged', 'Ranged weapons']], { narrow: true, hint: 'Weapons the character is proficient with get a second row on the Combat card with these numbers.' })
             + (f.powerWeapons ? number(f, 'powerHit', 'To hit', { min: -10, max: -1 }) + number(f, 'powerDamage', 'Damage', { min: 1, max: 20 }) : ''))}
           ${group('In medium armor', select(f, 'mediumDex', 'Dexterity added to AC, at most', [['', '+2 (the usual)'], ['3', '+3']], { narrow: true })
@@ -370,6 +467,14 @@
           return (names(f.featSpells).length || Number(f['pick-cantrips']) || Number(f['pick-spells'])) && !f.spellAbility ? { message: 'Choose the ability these spells use.', field: 'spellAbility' } : null;
         },
       },
+      {
+        title: 'Forms (optional)',
+        actions: rowActions,
+        render: ({ fields: f }) => `
+          <p>For a feat that lets the character change shape. Each form gets a button on the Combat card, and the sheet changes while they are in it. Most feats have none.</p>
+          ${formRows(f)}`,
+        validate: ({ fields: f }) => formError(f),
+      },
     ],
     review: (s) => {
       const what = applied(s);
@@ -378,6 +483,7 @@
           ${pair('Feat', s.name)}
           ${pair('Prerequisite', WASD.featPrerequisiteText(s) || 'None')}
           ${s.repeatable ? pair('Taken', 'More than once') : ''}
+          ${s.pair ? pair('Two for one', `Two ${s.pair} feats, or one and +1 to an ability score, for one Ability Score Improvement`) : ''}
           ${pair('The app applies', what.length ? cap(what.join('; ')) : 'Nothing: the feat is text')}
         </dl>
         <p class="hint">To use it, pick “A feat instead” at an Ability Score Improvement in Level Up, or press Add a feat on the Feats tab of the Features card.</p>`;
@@ -401,12 +507,13 @@
       gear: [...(s.equipment || []), ...(s.consumables || []).map((x) => `${x.name} x${x.qty}`)].join(', '),
     };
     (s.skills || []).forEach((x) => { f[`prof-skill-${slug(x)}`] = true; });
+    (s.skillsFrom || []).forEach((x) => { f[`from-skill-${slug(x)}`] = true; });
     TABLES.forEach(([k]) => { f[`table-${k}`] = ((s.characteristics || {})[k] || []).join('\n'); });
     return f;
   }
   const backgroundFrom = (f) => ({
     name: val(f, 'entryName'), blurb: val(f, 'blurb'), skills: boxed(f, 'prof-skill', SKILLS), tools: names(f.toolNames), languages: names(f.languageNames),
-    pick: picksFrom(f, ['languages', 'artisan', 'instruments', 'gaming']),
+    pick: picksFrom(f, ['skills', 'languages', 'artisan', 'instruments', 'gaming']), skillsFrom: Number(f['pick-skills']) ? boxed(f, 'from-skill', SKILLS) : [],
     feature: val(f, 'featureName') ? { name: val(f, 'featureName'), summary: val(f, 'featureText') } : null,
     ...gearFrom(f.gear), gold: whole(f, 'gold') || 0,
     characteristics: Object.fromEntries(TABLES.map(([k]) => [k, lines(f[`table-${k}`])])),
@@ -418,17 +525,18 @@
     steps: [
       {
         title: 'Name and proficiencies',
-        rerenderOnChange: (el) => el.id === 'packId',
+        rerenderOnChange: (el) => el.id === 'packId' || el.id === 'pick-skills',
         actions: rowActions,
         render: ({ fields: f }) => `
           ${entry ? '<p>Characters that have it are updated when you save. Their gear stays as it is.</p>' : E.packFields(f)}
           ${input(f, 'entryName', 'Background name', { max: K.MAX.name })}
           ${input(f, 'blurb', 'Short description (optional)', { max: 300, hint: 'Shown when you choose a background.' })}
-          ${boxes(f, 'prof-skill', 'Skills', SKILLS.map((n) => [n, n]), 'Most backgrounds give two.')}
+          ${boxes(f, 'prof-skill', 'Skills', SKILLS.map((n) => [n, n]), 'Most backgrounds give two. Skills the player chooses are below.')}
           ${input(f, 'toolNames', 'Tools (optional)', { max: 400, hint: 'Names with commas between them, for example: Disguise kit, Thieves’ tools.' })}
           ${input(f, 'languageNames', 'Languages (optional)', { max: 400, hint: 'Only fixed ones. Languages the player picks are below.' })}
-          ${group('The player chooses', select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-artisan', 'Kinds of artisan’s tools', COUNTS(2), { narrow: true })
-            + select(f, 'pick-instruments', 'Musical instruments', COUNTS(2), { narrow: true }) + select(f, 'pick-gaming', 'Gaming sets', COUNTS(2), { narrow: true }))}`,
+          ${group('The player chooses', select(f, 'pick-skills', 'Skills', COUNTS(4), { narrow: true }) + select(f, 'pick-languages', 'Languages', COUNTS(4), { narrow: true }) + select(f, 'pick-artisan', 'Kinds of artisan’s tools', COUNTS(2), { narrow: true })
+            + select(f, 'pick-instruments', 'Musical instruments', COUNTS(2), { narrow: true }) + select(f, 'pick-gaming', 'Gaming sets', COUNTS(2), { narrow: true }))}
+          ${Number(f['pick-skills']) ? boxes(f, 'from-skill', 'Skills to choose from (tick none for any)', SKILLS.map((n) => [n, n])) : ''}`,
         validate: ({ fields: f }) => (!entry && E.packError(f)) || E.nameError(f, 'backgrounds', '', entry) || badText(f, ['blurb', 'toolNames', 'languageNames']),
       },
       {

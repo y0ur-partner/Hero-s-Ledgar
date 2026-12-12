@@ -298,7 +298,7 @@ async function optionLists() {
   await click('#pack-new-feat'); await put('#entryName', 'Ploy Learner'); await put('#featText', 'Ploys.'); await next(); await next();
   await click('#lp-add');
   ok([...$('#lp1-list').options].map((o) => o.value).join() === 'Metamagic,Fighting Style,Maneuvers,Ploys', 'the lists to choose from: ' + [...$('#lp1-list').options].map((o) => o.value));
-  await put('#lp1-list', 'Ploys'); await put('#lp1-count', '2'); await next(); await next();
+  await put('#lp1-list', 'Ploys'); await put('#lp1-count', '2'); await next(); await next(); await next();
   ok(/2 choices from Ploys/.test(body()), 'review: ' + body()); await next();
   ok(JSON.stringify(K.list()[0].feats.find((x) => x.name === 'Ploy Learner').listPicks) === '[{"list":"Ploys","count":2}]', 'saved with the feat');
   // The subclass form has the rows from its own level.

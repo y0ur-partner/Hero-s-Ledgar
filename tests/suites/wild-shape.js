@@ -110,7 +110,7 @@ async function taking() {
   await open('combat');
   await click('#wild-back');
   ok(!C().wildshape && C().armorClass === before.ac && ability('con').save === before.con && ch().spellcasting.saveDC === before.dc && C().attacks.map((a) => a.id).join() === before.attacks, 'Turn back: everything as before');
-  ok(/back in normal form\. HP 30 of 30/.test(status()) && document.activeElement.id === 'res-use-wildshape', 'announced, focus on the Wild Shape button');
+  ok(/back in normal form\. HP 30 of 30/.test(status()) && document.activeElement.id === 'wild-choose', 'announced, focus on Choose a beast');
 }
 
 async function hitPoints() {
@@ -208,7 +208,97 @@ async function saved() {
   await click('#library-clear');
 }
 
+// The box on the Combat card, and what a druid subclass from a content pack can change. The circle is made up.
+const K = WASD.packs;
+const CIRCLE = { class: 'Druid', name: 'Circle of Tests', features: { 2: [{ name: 'Testing', summary: 'You test shapes.' }] }, columns: [{ label: 'Test die', values: { 2: '1d4', 6: '1d6' } }],
+  wildShape: { cr: { 2: 1, 6: 2 }, bonusAction: true, heal: '1d8', elementals: 10 },
+  powers: [{ name: 'Glow', level: 2, text: 'You glow.', spends: 'Wild Shape', group: 'Lights', freeSwitch: 10 }, { name: 'Shade', level: 2, text: 'You darken.', spends: 'Wild Shape', group: 'Lights', freeSwitch: 10, modifiers: [{ stat: 'ac', value: 1 }] },
+    { name: 'Bark Skin Test', level: 2, text: 'Tough.', spends: 'Wild Shape', tempPerLevel: 4 }],
+  attacks: [{ name: 'Glow Ray', level: 2, ability: 'wis', spell: true, die: 'Test die', type: 'radiant', range: '60 feet', power: 'Glow' }, { name: 'Plain Ray', level: 2, ability: 'wis', dice: '1d4', type: 'fire' }],
+  extraDamage: [{ name: 'Thorns', level: 2, dice: '1d6', type: 'necrotic', power: 'Bark Skin Test' }] };
+const fileOf = (more) => JSON.stringify({ format: 'heros-ledger-pack', version: 1, id: 'wild', name: 'Wild pack', subclasses: [{ ...CIRCLE, ...more }] });
+const setPack = (more) => { const r = K.check(fileOf(more)); if (r.error) log('FAIL ' + r.error); K.change((p) => { p.length = 0; p.push({ ...r.pack, on: true }); }); };
+const inCircle = (r) => { r.identity.subclass = 'Circle of Tests'; };
+const slot = (l) => ch().spellcasting.slots.find((s) => s.level === l);
+
+async function theBox() {
+  await play('Druid', 1); ok(!$('.wild-form'), 'no box before level 2');
+  await play('Fighter', 5); ok(!$('.wild-form'), 'nor for other classes');
+  await play('Druid', 4);
+  ok(/Wild Shape: normal form Choose a beast 2 of 2 uses left\. Action: a beast of challenge 1\/2 or lower, no flying speed, for up to 2 hours\./.test(flat($('.wild-form'))), 'the box: ' + flat($('.wild-form')));
+  await click('#wild-choose'); await put('#beast-name', 'Wolf'); await click('#wizard-next');
+  ok(C().wildshape && document.activeElement.id === 'wild-back', 'choosing from the box; the focus goes to Turn back');
+  await click('#wild-back'); ok($('#wild-take-wolf') && res().left === 1, 'the wolf has a button now');
+  await click('#wild-take-wolf'); ok(C().wildshape.name === 'Wolf' && res().left === 0 && document.activeElement.id === 'wild-back' && /takes the form of a wolf/.test(status()), 'one press, and it costs a use');
+  await click('#wild-back'); ok($('#wild-take-wolf').getAttribute('aria-disabled') === 'true' && $('#wild-choose').getAttribute('aria-disabled') === 'true', 'none left: the buttons say so');
+  await click('#wild-choose'); ok(!$('#wizard-dialog').open, 'and they do nothing');
+  await click('#wild-take-wolf'); ok(!C().wildshape && res().left === 0, 'nor does the wolf’s');
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed = {}; r.combat.beasts = ['Dragon', 'Wolf', 'Wolf', 7, 'Cat', 'Rat', 'Bat', 'Owl']; }); await tick();
+  ok($$('[data-action="wild-take"]').map((b) => b.dataset.beast).join() === 'Wolf,Cat,Rat,Bat', 'the last four, unknown names left out');
+  await click('#wild-take-rat'); ok(raw().combat.beasts.join() === 'Rat,Wolf,Cat,Bat', 'the newest first');
+  await click('#wild-back');
+}
+
+async function elementals() {
+  const avg = (d, k, b) => Math.floor((d * (k + 1)) / 2) + b;
+  ok(WASD.ELEMENTALS.map((b) => `${b.name} ${b.ac} ${b.hp}`).join() === 'Air Elemental 15 90,Earth Elemental 17 126,Fire Elemental 13 102,Water Elemental 14 114', 'the four elementals of the SRD');
+  ok(WASD.ELEMENTALS.every((b) => { const m = /^(\d+)d(\d+) \+ (\d+)$/.exec(b.hitDice); return avg(Number(m[1]), Number(m[2]), Number(m[3])) === b.hp && WASD.wildShape.attacksOf(b).filter((a) => a.toHit !== null).length === 1; }), 'hit points match their dice, one attack each');
+  ok(WASD.wildShape.speedsOf('0 ft., fly 90 ft. (hover)').other[0].feet === 90, 'a hovering speed is read');
+}
+
+async function circle() {
+  const err = (more) => K.check(fileOf(more)).error || '';
+  ok(/only a Druid/.test(err({ class: 'Monk', features: {} , columns: [], powers: [], attacks: [], extraDamage: [] })) && /1 to 8/.test(err({ wildShape: { cr: { 2: 40 } } })) && /2d6/.test(err({ wildShape: { heal: 'lots' } })) && /can’t be read/.test(err({ wildShape: 'x' })), 'Wild Shape rules are checked');
+  ok(/temporary hit points/.test(err({ powers: [{ name: 'A', text: 'x', tempPerLevel: 99 }] })) && !K.check(fileOf({ powers: [{ name: 'A', text: 'x', freeSwitch: 5 }] })).pack.subclasses[0].powers[0].freeSwitch, 'and powers; a free change needs a group');
+  setPack();
+  // Level 2: challenge 1 now, but still no flying or swimming.
+  await play('Druid', 2, inCircle);
+  ok(/Bonus action: a beast of challenge 1 or lower, no flying or swimming speed, for up to 1 hour/.test(flat($('.wild-form'))), flat($('.wild-form')));
+  await click('#wild-choose'); const names = $$('#beast-name option').map((o) => o.value);
+  ok(names.includes('Brown Bear') && !names.includes('Giant Eagle') && !names.includes('Giant Toad') && !names.includes('Air Elemental') && /It is a bonus action/.test(flat($('#wizard-body'))), 'a brown bear, but no giant eagle');
+  await put('#beast-name', 'Brown Bear'); await click('#wizard-next');
+  // A brown bear has 34 hit points. A level 1 slot gives 1d8.
+  await click('#wild-heal-1'); ok(/at full hit points: 34 of 34\. Nothing was spent/.test(status()) && slot(1).used === 0, status());
+  await damage(20); const before = slot(1).used; await click('#wild-heal-1');
+  ok(C().hp.current > 14 && C().hp.current <= 22 && slot(1).used === before + 1 && /Regained \d hit points\. HP \d+ of 34\. Level 1 slots: 2 of 3 left/.test(status()) && C().hp.own.current === 30, 'a slot heals the bear: ' + status());
+  await click('#wild-heal-1'); await click('#wild-heal-1'); ok(/No spell slots left/.test(flat($('.wild-form'))) && !$('#wild-heal-1') && document.activeElement.id === 'wild-back', 'no slots left; the focus isn’t lost');
+  await click('#wild-back');
+  // Level 10: challenge 2 and the elementals, which take two uses.
+  await play('Druid', 10, inCircle); await click('#wild-choose');
+  ok($$('#beast-name optgroup').pop().label === 'Elementals (2 uses of Wild Shape)' && $$('#beast-name option').some((o) => o.value === 'Polar Bear'), 'elementals are in the list');
+  await put('#beast-name', 'Fire Elemental'); ok(/Damage Immunities ?fire, poison/.test(flat($('#wizard-body'))) && /Large elemental, neutral/.test(flat($('#wizard-body'))), 'with the whole stat block'); await click('#wizard-next');
+  ok(C().wildshape.name === 'Fire Elemental' && res().left === 0 && C().hp.max === 102 && C().armorClass === 13 && attack('beast-touch').toHit === 6 && /Damage Immunities: fire, poison/.test(flat($('.wild-form'))) && /takes the form of a fire elemental/.test(status()), 'a fire elemental for two uses');
+  await click('#hp-undo'); ok(!C().wildshape && res().left === 2, 'Undo gives both back');
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed = { wildshape: 1 }; }); await tick(); await click('#wild-choose'); await put('#beast-name', 'Air Elemental'); await click('#wizard-next');
+  ok(/Air Elemental takes 2 uses of Wild Shape: 1 of 2 left/.test($('#wizard-error').textContent), 'not with one use'); await click('#wizard-cancel');
+
+  // Powers that spend Wild Shape are listed with their cost; of a group only one is on.
+  await play('Druid', 6, inCircle); const id = (n) => `#power-pack-druid-${n}`;
+  ok(flat($('#res-use-wildshape')) === 'Choose a beast' && $(id('glow')) && $(id('shade')) && /Glow 1 use of Wild Shape/.test(flat($(id('glow')).closest('li'))), 'the powers have their own buttons');
+  const ac = C().armorClass; ok(!attack('pack-druid-glow-ray') && attack('pack-druid-plain-ray') && !C().attacks.some((a) => a.name === 'Thorns'), 'their attacks aren’t shown yet');
+  await click(id('glow')); ok(res().left === 1 && attack('pack-druid-glow-ray').toHit === ch().spellcasting.attackBonus && attack('pack-druid-glow-ray').damage[0].dice === '1d6' && /Glow on/.test(status()), 'Glow: its ray, a spell attack for 1d6: ' + status());
+  await click(id('shade')); ok(res().left === 0 && C().armorClass === ac + 1 && !attack('pack-druid-glow-ray') && C().active.map((a) => a.name).join() === 'Shade' && /Glow ended/.test(status()), 'Shade takes its place: ' + status());
+  await click(id('shade')); ok(C().armorClass === ac && !C().active.length, 'and ends');
+  await click(id('bark-skin-test')); ok(!C().hp.temp && /Not enough left/.test(flat($(id('bark-skin-test')).closest('li'))) && $(id('bark-skin-test')).getAttribute('aria-disabled') === 'true', 'none left, and it says so');
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed = {}; }); await tick(); await click(id('bark-skin-test'));
+  ok(C().hp.temp === 24 && C().attacks.some((a) => a.name === 'Thorns') && /24 temporary hit points/.test(status()), '4 temporary hit points a level, and its extra damage: ' + status());
+  await play('Druid', 10, inCircle); await click(id('glow')); ok(/No cost now/.test(flat($(id('shade')).closest('li'))), 'from level 10 changing is free'); await click(id('shade')); ok(res().left === 1 && C().active.map((a) => a.name).join() === 'Shade', 'and costs nothing');
+
+  // The form shows every field and keeps it.
+  location.hash = '#/content'; await tick(150);
+  await click('[data-action="pack-edit"][data-kind="subclasses"]');
+  for (let i = 0; i < 8 && !$('#wildCr'); i++) await click('#wizard-next');
+  ok($('#wildCr').value === '2: 1, 6: 2' && $('#wildBonus').checked && $('#wildHeal').value === '1d8' && $('#wildElementals').value === '10' && $('#pow1-group').value === 'Lights' && $('#pow1-free').value === '10' && $('#pow3-temp').value === '4' && $('#atk1-power').value === 'Glow' && $('#xd1-power').value === 'Bark Skin Test', 'Edit shows the rules');
+  await put('#wildCr', 'high'); await click('#wizard-next'); ok(/like 2: 1, 6: 2/.test($('#wizard-error').textContent) && document.activeElement.id === 'wildCr', 'a wrong list is caught'); await put('#wildCr', '2: 1, 6: 2');
+  const was = JSON.stringify(K.list()[0].subclasses[0]);
+  let said = ''; for (let i = 0; i < 8 && $('#wizard-dialog').open; i++) { said = flat($('#wizard-body')); await click('#wizard-next'); }
+  const sorted = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+  ok(sorted(K.list()[0].subclasses[0]) === sorted(JSON.parse(was)), 'saving without a change keeps everything');
+  ok(/Wild Shape into beasts of a higher challenge \(1 from level 2, 2 from level 6\)/.test(said) && /into an elemental from level 10/.test(said), 'and the review says what the app does');
+  K.change((p) => { p.length = 0; }); await tick();
+}
+
 setTimeout(async () => {
-  try { data(); await taking(); await hitPoints(); await more(); await saved(); } catch (e) { log('EXCEPTION', e.stack); }
+  try { data(); await taking(); await hitPoints(); await more(); await saved(); await theBox(); await elementals(); await circle(); } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
 }, 300);

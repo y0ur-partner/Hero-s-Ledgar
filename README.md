@@ -41,7 +41,9 @@ reorder cards. The visual order is also the screen-reader reading order.
 - **Features:** class, subclass and race features, Fighting Style, and every class choice
   (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
 - **Wild Shape:** choose any SRD beast your druid level allows; the sheet shows its hit points, AC, speeds and attacks,
-  and damage carries over when the form ends.
+  and damage carries over when the form ends. The last beasts used have a button each. Druid subclasses in content packs
+  can allow stronger beasts, elementals and healing with spell slots.
+- **Forms from content packs:** a feat can let a character change shape, with a button for each form on the Combat card.
 - **Favorites:** star the attacks and spells you use most, so they come first.
 - **Notes:** session notes, quests, people and places, with search, saved with the character.
 - **Print or save as PDF:** a black-on-white sheet, with feature text, backstory, notes or large print if you want them.
@@ -107,6 +109,7 @@ js/
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
   data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
   data/beasts.js             Every SRD 5.1 beast (SRD text, CC BY 4.0), for Wild Shape and the Library
+  data/elementals.js         The four SRD 5.1 elementals, for druid subclasses that can become one
   packs.js                   Content packs: the player's own classes, subclasses, spells, feats, backgrounds, items, races and lists, checked and saved
   form-parts.js              Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
   pack-forms.js              The subclass and spell forms, choosing a subclass, Change subclass
@@ -128,6 +131,7 @@ js/
   class-choices.js           Choice pickers: Features card section, Level Up step, New character
   powers.js                  Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
   wild-shape.js              Wild Shape: choosing a beast, its attacks and numbers, turning back
+  transform.js               Forms a content pack's feat lets a character change into
   favorites.js               The star on attacks and spells
   picture.js                 The character's picture: made smaller, described, saved beside the character
   notes.js                   Notes page (#/notes): sessions, quests, people, places

@@ -64,7 +64,7 @@ async function featForm() {
   await go('#/content');
   ok(['subclass', 'spell', 'feat', 'background', 'item'].every((k) => $(`#pack-new-${k}`)), 'the page has a button for each kind');
   await click('#pack-new-feat');
-  ok(heading() === 'Step 1 of 5: Name and text', heading());
+  ok(heading() === 'Step 1 of 6: Name and text', heading());
   await next(); ok(/Enter a name/.test(error()) && focusId() === 'entryName', 'a name is needed');
   await put('#entryName', 'grappler'); await next(); ok(/already in the free rules/.test(error()), 'Grappler is taken');
   await put('#entryName', 'Careful Tester'); await next(); ok(/Write what the feat does/.test(error()) && focusId() === 'featText', 'and its text');
@@ -81,7 +81,8 @@ async function featForm() {
   await put('#featSpells', 'misty step, Nowhere'); await next(); ok(/“Nowhere” isn’t a spell/.test(error()) && focusId() === 'featSpells', 'spells have to exist');
   await put('#featSpells', 'misty step'); await put('#pick-cantrips', '1'); await next(); ok(/Choose the ability/.test(error()) && focusId() === 'spellAbility', 'and need an ability');
   await put('#spellAbility', 'int'); await next();
-  ok(/Step 5 of 5: Review/.test(heading()) && /Constitution 13 or higher; A steady hand/.test(body())
+  ok(heading() === 'Step 5 of 6: Forms (optional)' && !$('#form1-name'), heading()); await next();
+  ok(/Step 6 of 6: Review/.test(heading()) && /Constitution 13 or higher; A steady hand/.test(body())
     && /\+1 Dexterity or Constitution \(to 20 at most\), and proficiency in that ability’s saving throws; \+5 initiative; \+2 hit points per level; proficiency in Arcana; proficiency with Test kit; the language Testish; 1 skill of your choice; 1 cantrip of your choice; Retest \(uses on the Combat card\); the spell Misty Step/.test(body()), 'review: ' + body());
   await next();
   ok(status() === 'Careful Tester saved in My pack.' && focusId() === 'pack-new-feat' && /1 feat/.test(page()) && /The app adds: \+1 Dexterity/.test(page()), 'saved: ' + status());
@@ -167,7 +168,7 @@ async function packOffAndEdit() {
   await click('[data-action="pack-edit"][data-kind="feats"]');
   ok($('#entryName').value === 'Careful Tester' && $('#needsScore').value === '13', 'Edit starts with what was saved');
   await put('#entryName', 'Very Careful Tester'); await next(); ok($('#raiseBy').value === '1' && $('#raise-con').checked && $('#raiseSave').checked && $('#bonus2-value').value === '2', 'bonuses too');
-  await put('#bonus2-value', '1'); await next(); ok($('#prof-skill-arcana').checked && $('#pick-skills').value === '1', 'proficiencies too'); await next(); ok($('#uses1-count').value === '3' && $('#featSpells').value === 'Misty Step' && $('#pick-cantrips').value === '1', 'uses and spells too'); await next(); await next();
+  await put('#bonus2-value', '1'); await next(); ok($('#prof-skill-arcana').checked && $('#pick-skills').value === '1', 'proficiencies too'); await next(); ok($('#uses1-count').value === '3' && $('#featSpells').value === 'Misty Step' && $('#pick-cantrips').value === '1', 'uses and spells too'); await next(); await next(); await next();
   ok(WASD.raw.feats.some((x) => x.name === 'Very Careful Tester') && C().hp.max === hp - 4 && !WASD.character.feats.some((x) => x.missing), 'the new name and bonus reach the character: ' + status());
 }
 
@@ -221,6 +222,95 @@ async function packItems() {
   ok(a.toHit === 7 && a.damage[0].bonus === 5, 'Fighter 1: 3 + 2 + 2 = +7, 1d8+5');
   await go('#/content'); await click('[data-action="pack-remove"][data-kind="items"]'); ok(/keep their own copy/.test($('#confirm-message').textContent), 'Delete says characters keep theirs'); await click('#confirm-yes'); await tick(120);
   ok(C().attacks.find((x) => x.id === 'exam-sword').toHit === 7 && !K.items().length, 'and they do');
+}
+
+// A background that lets the player choose its skills, from a list or from any.
+async function backgroundSkills() {
+  const PICKER = { name: 'Picker', skills: ['History'], pick: { skills: 2 }, skillsFrom: ['Athletics', 'History', 'Arcana', 'Stealth'] };
+  ok(/one of/.test(bg({ pick: { skills: 1 }, skillsFrom: ['Cooking'] })) && /at least 2 skills/.test(bg({ skills: ['History'], pick: { skills: 2 }, skillsFrom: ['Athletics', 'History'] })) && !bg({ pick: { skills: 3 } }), 'the skills to choose from are checked');
+  ok(!('skillsFrom' in K.check(fileOf({ backgrounds: [{ ...BG, skillsFrom: ['Stealth'] }] })).pack.backgrounds[0]), 'without picks the list is dropped');
+  setPacks([{ id: 'a', name: 'A', backgrounds: [PICKER] }]);
+  const id = 'background-picker-skills';
+  ok(WASD.CHOICE_GROUPS[id].list.join() === 'Athletics,Arcana,Stealth' && WASD.CHOICE_ORDER.indexOf(id) < WASD.CHOICE_ORDER.indexOf('expertise'), 'a choice of its own, without the skill it already gives');
+
+  // New character, a Rogue: the background's picks and the class's keep out of each other's way, and Expertise can use both.
+  await go('#/'); await click('#new-character'); await put('#char-name-input', 'Pia'); await next(); await click('#' + $('input[name=className][value=Rogue]').id); await next();
+  await click('#' + $('input[name=race][value=Human]').id); await next();
+  for (let i = 0; i < 2 && !$('#background'); i++) await next();
+  await put('#background', 'Picker');
+  ok(/Skills \(Picker\): choose 2/.test(body()), 'the Skills step asks for them: ' + body().slice(0, 400));
+  const box = (n) => $(`#choice-${id}-${n}`);
+  const mine = () => [...document.querySelectorAll('input[id^="classSkills-"]:checked')].map((x) => x.dataset.skill).sort().join();
+  const before = mine();
+  ok(box('Arcana') && !box('History') && before.includes('Stealth') && box('Stealth').disabled && !box('Arcana').disabled, 'Stealth is a class pick already: ' + before);
+  await click(`#choice-${id}-Athletics`);
+  ok(!/Athletics/.test([...document.querySelectorAll('input[id^="classSkills-"]')].map((x) => x.dataset.skill).join()) && mine() === before, 'a pick leaves the class list, and the class picks stay: ' + mine());
+  await click(`#choice-${id}-Arcana`);
+  const ex = [...document.querySelectorAll('input[id^="expertise-"]')];
+  ok(ex.some((x) => x.dataset.skill === 'Arcana') && ex.some((x) => x.dataset.skill === 'History'), 'Expertise offers them');
+  for (const x of ex.filter((y) => y.checked)) await click('#' + x.id);
+  await click('#' + ex.find((x) => x.dataset.skill === 'Arcana').id); await click('#' + ex.find((x) => x.dataset.skill === 'Stealth').id); await next();
+  if (!/Ability scores/.test(heading())) log('FAIL not at the scores: ' + heading() + ' ' + error());
+  await click('#suggest-scores'); for (let i = 0; i < 6 && $('#wizard-dialog').open; i++) await next();
+  await tick(150);
+  ok(WASD.raw.identity.name === 'Pia' && skill('Athletics').proficiency === 'proficient' && skill('Arcana').proficiency === 'expertise' && skill('History').proficiency === 'proficient' && group(id).picks.length === 2, 'made with Athletics, Arcana (expertise) and History: ' + error());
+
+  // Expertise in a background's own skill is kept (Acolyte: Insight).
+  const f = { charName: 'Ada', className: 'Rogue', race: 'Human', background: 'Acolyte', classSkills: ['Stealth', 'Acrobatics', 'Perception', 'Deception'], expertise: ['Insight', 'Stealth'] };
+  Object.entries(WASD.classData.Rogue.suggested).forEach(([k, v]) => { f['score-' + k] = String(v); });
+  ok(WASD.rules.derive(WASD.newCharacter.build(f)).skills.find((x) => x.name === 'Insight').proficiency === 'expertise', 'Expertise in a background’s own skill is kept');
+
+  // Not chosen yet: it waits on the Features card.
+  WASD.addCharacter(WASD.newCharacter.build({ ...f, background: 'Picker', expertise: [] })); await tick(100);
+  ok(group(id).allowed === 2 && !group(id).picks.length && group(id).options.find((o) => o.id === 'Stealth').why === 'Already proficient', 'open choices wait on the Features card');
+
+  // The form.
+  await go('#/content'); await click('[data-action="pack-edit"][data-kind="backgrounds"]');
+  ok($('#pick-skills').value === '2' && $('#from-skill-stealth').checked && !$('#from-skill-nature').checked, 'Edit shows the list');
+  await click('#from-skill-nature'); await put('#pick-skills', '1'); ok($('#from-skill-nature').checked, 'a new number keeps the list');
+  await next(); await next(); await next(); ok(/1 more skill|1 skill/.test(body()), 'review: ' + body()); await next();
+  const saved = K.list()[0].backgrounds[0];
+  ok(saved.pick.skills === 1 && saved.skillsFrom.includes('Nature') && saved.skillsFrom.includes('Stealth'), 'saved: ' + JSON.stringify(saved));
+}
+
+// Feats that need a character level or another feat, and feats taken two for one (made up).
+async function pairs() {
+  const M = (name, more) => ({ name, summary: 'x', pair: 'Moon', prerequisiteLevel: 4, ...more });
+  const PACK = { id: 'moon', name: 'Moons', feats: [M('Moon Sense'), M('Moon Skin', { prerequisiteFeats: ['Moon Sense'], raise: { from: ['str', 'con'], by: 1 }, modifiers: [{ stat: 'hpPerLevel', value: 1 }] }), M('Moon Fire', { prerequisiteLevel: 12, prerequisiteFeats: ['Moon Skin'] }), { name: 'Plain One', summary: 'x' }] };
+  ok(/1 to 20/.test(feat({ prerequisiteLevel: 30 })) && /feat it needs/.test(feat({ prerequisiteFeats: [5] })) && !feat({ prerequisiteLevel: 8, prerequisiteFeats: ['Not here yet'], pair: 'Moon' }), 'the new prerequisites are checked');
+  setPacks([PACK]); await tick(100);
+  const why = (level, name, has = []) => { const r = mk('Fighter', level); has.forEach((n) => WASD.addFeat(r, n, 'x')); return WASD.whyNotFeat(WASD.rules.derive(r), name); };
+  ok(why(3, 'Moon Sense') === 'needs character level 4' && why(4, 'Moon Sense') === '' && why(4, 'Moon Skin') === 'needs Moon Sense' && why(4, 'Moon Skin', ['Moon Sense']) === '' && why(4, 'Moon Fire', ['Moon Sense', 'Moon Skin']) === 'needs character level 12', 'level and feats are checked');
+  ok(WASD.featData('Moon Skin').prerequisiteText === '4th level; Moon Sense' && WASD.featData('Moon Fire').prerequisiteText === '12th level; Moon Skin', 'in words');
+  const toAsi = async () => { WASD.addCharacter(mk('Fighter', 3)); await go('#/'); await click('#level-up-btn'); await click('#hp-method-average'); await next(); for (let i = 0; i < 3 && !$('#asi-feat'); i++) await next(); await click('#asi-feat'); };
+  const opt = (id, n) => [...$(id).options].find((o) => o.value === n);
+  // Level 3 to 4: the new level counts. The first feat makes you eligible for the second.
+  await toAsi(); const hp = C().hp.max;
+  ok(!opt('#featName', 'Moon Sense').disabled && /needs Moon Sense/.test(opt('#featName', 'Moon Skin').textContent), 'the level being gained counts');
+  await put('#featName', 'Plain One'); ok(!$('#pair-feat'), 'an ordinary feat stands alone');
+  await put('#featName', 'Moon Sense'); ok(/And with this Moon feat/.test(body()) && /you take two Moon feats, or one and \+1/.test(body()), 'a Moon feat asks for the other half');
+  await next(); ok(/Choose a second Moon feat, or \+1/.test(error()) && focusId() === 'pair-feat', error());
+  await click('#pair-feat'); ok([...$('#featName2').options].map((o) => o.value).join() === ',Moon Fire,Moon Sense,Moon Skin' && opt('#featName2', 'Moon Sense').disabled && !opt('#featName2', 'Moon Skin').disabled && opt('#featName2', 'Moon Fire').disabled, 'only Moon feats; the second can need the first');
+  await next(); ok(/Choose the second feat/.test(error()) && focusId() === 'featName2', error());
+  await put('#featName2', 'Moon Skin'); await next(); ok(/ability to raise/.test(error()) && focusId() === 'featAbility2', error());
+  await put('#featAbility2', 'con'); for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
+  // d10 average 6 + Con 2 = 8; Con 15 to 16 gives 4, Moon Skin 4.
+  ok(/Feats: Moon Sense, Moon Skin \(Constitution 15 → 16\)/.test(body()) && new RegExp(`${hp} → ${hp + 16} `).test(body()), 'review: ' + body().slice(0, 400));
+  await next(); await tick(150);
+  ok(WASD.raw.feats.map((x) => x.name).join() === 'Moon Sense,Moon Skin' && C().hp.max === hp + 16 && C().hp.current === hp + 16 && score('con').score === 16 && /New feats: Moon Sense and Moon Skin\./.test(status()), status());
+  // One feat and +1.
+  await toAsi(); await put('#featName', 'Moon Sense'); await click('#pair-score'); await next(); ok(/raise by 1/.test(error()) && focusId() === 'asiA', error());
+  const str = score('str').score; await put('#asiA', 'str'); for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
+  ok(/Feat: Moon Sense; Strength \+1/.test(body()), 'review: ' + body().slice(0, 400)); await next(); await tick(150);
+  ok(WASD.raw.feats.length === 1 && score('str').score === str + 1 && /New feat: Moon Sense\. Strength \+1\./.test(status()), status());
+  // Changing your mind leaves nothing behind.
+  await toAsi(); await put('#featName', 'Moon Sense'); await click('#pair-feat'); await put('#featName2', 'Moon Skin'); await put('#featAbility2', 'con'); await put('#featName', 'Plain One'); for (let i = 0; i < 6 && !/Review/.test(heading()); i++) await next();
+  ok(/Feat: Plain One/.test(body()) && !/Moon/.test(body()), 'an ordinary feat after all'); await click('#wizard-cancel');
+  // The form, and a new name that the other feats follow.
+  await go('#/content'); const edit = (i) => document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[i].click();
+  edit(1); await tick(); ok($('#needsLevel').value === '4' && $('#needsFeats').value === 'Moon Sense' && $('#pairGroup').value === 'Moon', 'the form shows them'); await click('#wizard-cancel');
+  edit(0); await tick(); await put('#entryName', 'Moon Sight'); for (let i = 0; i < 8 && $('#wizard-dialog').open; i++) await next();
+  ok(K.list()[0].feats[1].prerequisiteFeats.join() === 'Moon Sight' && K.list()[0].feats[0].pair === 'Moon' && K.list()[0].feats[0].prerequisiteLevel === 4, 'a new name is followed, and the rest is kept');
 }
 
 // Made-up feats for the rules a pack feat can have: its own spell list, more prerequisites, taken more than once.
@@ -302,7 +392,7 @@ async function featRules() {
   await put('#needsOr', 'wis'); await put('#needsScore', '13'); await click('#needsCasts'); await put('#needsArmor', 'medium'); await click('#repeatable'); await next(); await next(); await next();
   ok(!$('#spellClass'), 'no spell list without picks'); await put('#pick-cantrips', '1');
   ok(!!$('#spellClass') && $('#spellClass').labels[0].textContent.trim() === 'They choose from the spell list of', 'a spell list with picks');
-  await put('#spellClass', 'Druid'); await put('#spellAbility', 'wis'); await next();
+  await put('#spellClass', 'Druid'); await put('#spellAbility', 'wis'); await next(); await next();
   ok(/Intelligence or Wisdom 13 or higher; The ability to cast at least one spell; Proficiency with medium armor/.test(body()) && /Taken More than once/.test(body()) && /1 cantrip of your choice from the druid list/.test(body()), 'review: ' + body());
   await next();
   const saved = K.list()[0].feats.find((x) => x.name === 'Form Test');
@@ -445,7 +535,7 @@ async function aimAndArmor() {
   await click('#wizard-cancel');
   document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[0].click(); await tick(); await next(); await next(); await next();
   ok($('#cantripsAttack') && $('#cantripsAttack').checked, 'and attack-only cantrips');
-  await next();
+  await next(); await next();
   ok(/Review/.test(heading()) && /1 cantrip that needs an attack roll of your choice from the wizard list/.test(body()), body().slice(-250));
   await click('#wizard-cancel');
 
@@ -512,7 +602,7 @@ async function weaponsAndFists() {
   await go('#/content');
   document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[1].click(); await tick(); await next(); await next();
   ok($('#unarmedDie').value === 'd4', 'the feat form shows the die');
-  await next(); await next();
+  await next(); await next(); await next();
   ok(/Review/.test(heading()) && /unarmed strikes deal 1d4 \+ Strength/i.test(body()), body().slice(-200));
   await click('#wizard-cancel');
   document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[0].click(); await tick(); await next(); await next();
@@ -562,7 +652,7 @@ async function powerRows() {
   ok($('#powerWeapons').value === 'ranged' && $('#powerHit').value === '-3' && $('#powerDamage').value === '6', 'the feat form shows the trade');
   await put('#powerHit', '4'); await next();
   ok(/from −10 to −1/.test(error()) && focusId() === 'powerHit', 'a wrong number is caught: ' + error());
-  await put('#powerHit', '-3'); await next(); await next();
+  await put('#powerHit', '-3'); await next(); await next(); await next();
   ok(/Review/.test(heading()) && /a −3 to hit, \+6 damage row for ranged weapons/i.test(body()), body().slice(-250));
   await click('#wizard-cancel');
 }
@@ -646,7 +736,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, spellCosts, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, backgroundSkills, pairs, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, spellCosts, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }
