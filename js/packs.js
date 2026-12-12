@@ -121,6 +121,9 @@
  *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
+ *       spellCosts: [{ spell: 'Bless', counter: 'Charges', cost: 1, perLevel: 1, to: 3 }],
+ *                                                                        spends one of this feat's counters instead of once per long rest: cost at the
+ *                                                                        spell's own level, perLevel more for each higher level up to `to`; cost 0: at will
  *       spellClass: 'Wizard',                                          the class list the picked cantrips and spells come from (any class name)
  *       cantripsAttack: true,                                          the picked cantrips must need an attack roll (roll.attack)
  *       mediumArmor: { maxDex: 3, stealth: true },                     in medium armor: Dexterity added to AC up to 3, no Stealth disadvantage
@@ -1007,6 +1010,26 @@
       hit: int(v.hit, -10, -1, `${name}: the to hit penalty`), damage: int(v.damage, 1, 20, `${name}: the damage bonus`),
     };
   }
+  /**
+   * What a feat's spells cost: [{ spell, counter, cost, perLevel, to }]. The spell and the counter are the feat's own.
+   * cost 0: at will. perLevel: that many more for each level above the spell's own, up to level `to`.
+   */
+  function spellCostsOf(v, name, spells, resources) {
+    const list = listOf(v, `${name}: what its spells cost`, 20).map((x) => {
+      if (!isObject(x)) fail(`${name}: what a spell costs can’t be read.`);
+      const said = nameOf(x.spell, `${name}: the spell that has a cost`);
+      const spell = spells.find((n) => same(n, said));
+      if (!spell) fail(`${name}: ${said} has a cost, but the feat doesn’t give that spell.`);
+      const cost = int(x.cost, 0, 99, `${name}: what ${spell} costs`);
+      if (!cost) return { spell, cost };
+      const counter = resources.find((r) => same(r.name, x.counter || ''));
+      if (!counter) fail(`${name}: ${spell} needs the name of the limited use it spends, one this feat has.`);
+      return { spell, counter: counter.name, cost, ...(x.perLevel ? { perLevel: int(x.perLevel, 1, 20, `${name}: what each higher level of ${spell} costs`), to: int(x.to, 1, 9, `${name}: the highest level ${spell} can be cast at`) } : {}) };
+    });
+    if (list.some((x, i) => list.findIndex((y) => y.spell === x.spell) !== i)) fail(`${name}: a spell has two costs.`);
+    return list;
+  }
+
   function cleanFeat(s, label) {
     if (!isObject(s)) fail(`${label || 'A feat'} can’t be read.`);
     const name = nameOf(s.name, label ? `${label}: the name` : 'The name');
@@ -1022,6 +1045,8 @@
     const spells = namesOf(s.spells, `${name}: a spell name`);
     const pick = picksOf(s.pick, FEAT_PICKS, name);
     const casts = spells.length || pick.cantrips || pick.spells;
+    // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
+    const resources = usesList(s.resources, name, (r, n) => (r.addsTo ? { addsTo: nameOf(r.addsTo, `${n}: the counter it adds to`) } : {}));
     return filled({
       name, summary: text(s.summary, `${name}: the text`, MAX.text), prerequisite: needs, prerequisiteAny: !!s.prerequisiteAny && Object.keys(needs).length > 1,
       prerequisiteCasts: !!s.prerequisiteCasts, prerequisiteClassCasting: !!s.prerequisiteClassCasting, prerequisiteArmor: s.prerequisiteArmor ? oneOf(s.prerequisiteArmor, ['light', 'medium', 'heavy'], `${name}: the armor it needs`) : '',
@@ -1031,12 +1056,12 @@
       raise, modifiers: modifiersOf(s.modifiers, name), speeds: speedsOf(s.speeds, name, null), armorProf: known(s.armorProf, ARMOR, `${name}: armor`), weaponProf: known(s.weaponProf, WEAPONS, `${name}: weapons`),
       skills: known(s.skills, SKILLS, `${name}: skills`), saves: known(s.saves, ABILITIES, `${name}: saving throws`),
       tools: namesOf(s.tools, `${name}: a tool`), languages: namesOf(s.languages, `${name}: a language`), pick,
-      // addsTo: the name of a counter from another source (a subclass's Superiority Dice) these uses join, when the character has it.
-      resources: usesList(s.resources, name, (r, n) => (r.addsTo ? { addsTo: nameOf(r.addsTo, `${n}: the counter it adds to`) } : {})),
+      resources,
       mediumArmor: mediumArmorOf(s.mediumArmor, name),
       unarmedDie: s.unarmedDie ? oneOf(s.unarmedDie, ['d4', 'd6', 'd8', 'd10'], `${name}: the unarmed strike die`) : '',
       powerAttack: s.powerAttack ? powerAttackOf(s.powerAttack, name) : null,
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
+      spellCosts: spellCostsOf(s.spellCosts, name, spells, resources),
       // Any class name: a pack class's list works once its pack is on (the Content packs page says when it isn't).
       spellClass: (pick.cantrips || pick.spells) && s.spellClass ? nameOf(s.spellClass, `${name}: the class list for the spells`) : '',
       cantripsAttack: !!pick.cantrips && !!s.cantripsAttack,
@@ -1564,6 +1589,7 @@
       if (pick.spells) featGroups[own.spells] = { ...common, name: `1st-level spells (${s.name})`, exactLevel: 1, innate: true, withSlots: !!s.spellSlots, legacy: 'featSpells' };
       return {
         ...s, spells: names(s.spells),
+        spellCosts: (s.spellCosts || []).map((x) => ({ ...x, spell: names([x.spell])[0] })).filter((x) => x.spell),
         choices: [...Object.keys(pick).map((k) => ({ group: own[k] || FEAT_PICKS[k], level: 1, count: pick[k] })), ...listChoices(s)],
         prerequisiteText: WASD.featPrerequisiteText(s),
         resources: (s.resources || []).map((r) => ({ ...r, id: `feat-${slug(s.name)}-${slug(r.name)}` })),

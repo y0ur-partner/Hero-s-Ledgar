@@ -49,6 +49,7 @@
       ...pickText(s),
       ...(s.resources || []).map((r) => `${r.name} (uses on the Combat card${r.die ? `, a ${r.die}` : ''}${r.addsTo ? `, added to your ${r.addsTo} if you have them` : ''}${r.again ? `, used again by spending ${WASD.rules.againWords(r.again)}` : ''})`),
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
+      ...(s.spellCosts || []).map((x) => `${x.spell} ${WASD.rules.spellCostWords(x)}${x.cost ? '' : ', no spell slot'}`),
       ...listPickText(s.listPicks),
     ].filter(Boolean);
   }
@@ -235,6 +236,15 @@
     const more = entry && !entry.prerequisiteAny && !or ? Object.fromEntries(Object.entries(before).slice(1)) : {};
     return { prerequisite: { ...(f.needsAbility ? { [f.needsAbility]: n } : {}), ...(or ? { [or]: n } : {}), ...more }, prerequisiteAny: !!or };
   }
+  /** What an imported feat's spells cost (the form shows it but has no fields for it), for the spells and counters still in the form. */
+  function costsFrom(f, entry) {
+    const has = (list, n) => list.some((x) => slug(x) === slug(n));
+    const counters = filled(f, 'uses', 'name').map((n) => val(f, `uses${n}-name`));
+    return ((entry && entry.spellCosts) || []).filter((x) => has(names(f.featSpells), x.spell))
+      // The feat's only counter with a new name is still the one they spend.
+      .map((x) => (x.cost && !has(counters, x.counter) && counters.length === 1 ? { ...x, counter: counters[0] } : x))
+      .filter((x) => !x.cost || has(counters, x.counter));
+  }
   const featFrom = (f, entry) => {
     return {
       name: val(f, 'entryName'), summary: val(f, 'featText'), ...needsFrom(f, entry), prerequisiteCasts: !!f.needsCasts, prerequisiteClassCasting: !!f.needsClassCasting, prerequisiteSize: f.needsSmall ? 'small' : '', prerequisiteArmor: f.needsArmor || '',
@@ -249,7 +259,7 @@
       unarmedDie: f.unarmedDie || '',
       powerAttack: f.powerWeapons ? { weapons: f.powerWeapons, hit: whole(f, 'powerHit'), damage: whole(f, 'powerDamage') } : null,
       resources: filled(f, 'uses', 'name').map((n) => ({ name: val(f, `uses${n}-name`), ...usesFrom(f[`uses${n}-count`]), recharge: f[`uses${n}-rest`], addsTo: val(f, `uses${n}-addsTo`), ...(f[`uses${n}-die`] ? { die: f[`uses${n}-die`] } : {}), ...againFrom(f[`uses${n}-again`]) })),
-      spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots,
+      spells: E.realNames(f.featSpells), spellAbility: f.spellAbility, spellSlots: !!f.spellSlots, spellCosts: costsFrom(f, entry),
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       cantripsAttack: !!Number(f['pick-cantrips']) && !!f.cantripsAttack,
       mediumArmor: { ...(f.mediumDex ? { maxDex: Number(f.mediumDex) } : {}), ...(f.mediumStealth ? { stealth: true } : {}) },
@@ -344,6 +354,7 @@
             + select(f, `${p}die`, 'Its die (optional)', [['', 'No die'], ...DIE_SIZES.map((d) => [d, d])], { narrow: true, hint: 'Shown with the counter, and named when it joins a counter with another die.' }))}
           <h3>Spells</h3>
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
+          ${costsFrom(f, entry).length ? `<p>From the pack’s file, and kept when you save: ${esc(costsFrom(f, entry).map((x) => `${x.spell} ${WASD.rules.spellCostWords(x)}`).join('; '))}.</p>` : ''}
           ${input(f, 'featSpells', 'Spells it gives', { max: 400, hint: 'Names with commas between them.' })}
           ${select(f, 'pick-cantrips', 'Cantrips the player chooses', COUNTS(4), { narrow: true })}
           ${Number(f['pick-cantrips']) ? tick(f, 'cantripsAttack', 'Only cantrips that need an attack roll') : ''}

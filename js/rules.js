@@ -419,9 +419,14 @@
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], resources: [] };
     // Weapons picked for a feat (ids) count like the others, from here on (attacks are worked out below).
     (choices.weapons || []).forEach((id) => { if (!weaponProfs.includes(id)) weaponProfs.push(id); });
-    // Spells a feat always gives: cantrips at will, others once per long rest without a slot.
+    // Spells a feat always gives: cantrips at will, others once per long rest without a slot. A spell with a cost
+    // (spellCosts) spends the feat's counter instead, as often as it lasts; cost 0 is at will.
     featOnce.forEach((d) => (d.spells || []).forEach((name) => {
-      choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!d.spellSlots });
+      const leveled = (spellData(name) || { level: 1 }).level > 0;
+      const costs = (d.spellCosts || []).find((x) => x.spell === name);
+      const counter = costs && costs.cost ? (d.resources || []).find((r) => r.name === costs.counter) : null;
+      choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: leveled, withSlots: !!d.spellSlots, atWill: !!costs && !costs.cost && leveled,
+        charges: counter ? { id: counter.id, joins: counter.addsTo || '', name: counter.name, cost: costs.cost, perLevel: costs.perLevel || 0, to: costs.to || 0 } : null });
     }));
     // Spells a pack race gives at a character level: once per long rest without a slot (cantrips at will).
     raceParts.forEach((p) => Object.keys(p.spellsAt || {}).filter((l) => level >= Number(l)).forEach((l) => p.spellsAt[l].forEach((name) => {
@@ -833,6 +838,7 @@
      */
     const limitOf = (x) => {
       if (!x.arcanum && !x.once && !x.signature && !x.innate) return null;
+      if (x.charges || (x.innate && x.atWill)) return null; // a feat's spell that spends a counter, or costs nothing
       const id = `spell-${spellSlug(x.name)}`;
       return { id, used: (usedMap[id] || 0) > 0, recharge: x.signature ? 'short' : 'long' };
     };
@@ -892,7 +898,7 @@
         .concat(racial.map((n) => ({ name: n, level: 0, prepared: true, always: true, source: (raceSub && (raceSub.cantrips || []).includes(n) ? raceSub.spellSource : raceDef.spellSource) || split.race, data: spellData(n), cls: '', uses: raceAbility })))
         .concat(granted.map((g) => {
           const d = spellData(g.name);
-          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, innate: !!g.innate, withSlots: !!g.withSlots, data: d, cls: g.cls, uses: g.ability };
+          return { name: g.name, level: d ? d.level : 0, prepared: true, always: true, source: g.source, atWill: !!g.atWill, once: !!g.once, ritual: !!g.ritual, counted: !!g.counted, arcanum: !!g.arcanum, innate: !!g.innate, withSlots: !!g.withSlots, ...(g.charges ? { charges: g.charges } : {}), data: d, cls: g.cls, uses: g.ability };
         }))
         // Spell Mastery and Signature Spells mark spells already in the spellbook.
         .map((x) => {
@@ -1017,6 +1023,12 @@
         pool: false, unit: '', recharge: x.limit.recharge, spell: true,
         note: x.once ? 'Cast it from the Spellcasting card (uses a spell slot).' : 'Cast it from the Spellcasting card (no spell slot).',
       })));
+    // Spells that spend a feat's counter: which counter that is now (it can have joined another one) and what is left in it.
+    ((spellcasting || {}).spells || []).filter((x) => x.charges).forEach((x) => {
+      const { joins, ...c } = x.charges;
+      const r = resources.find((y) => y.id === c.id) || resources.find((y) => joins && y.name.toLowerCase() === joins.toLowerCase());
+      x.charges = { ...c, ...(r ? { id: r.id, name: r.name, used: r.used, left: r.left } : { used: 0, left: 0 }) };
+    });
     // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor, no shield).
     const classSpeed = classes.reduce((sum, c) => {
       const sb = c.cd && c.cd.speedBonus;
@@ -1234,6 +1246,8 @@
   }
 
   /** How a spent counter is used again (its again field), in words: "a spell slot of level 2 or higher", "a use of Psionic Energy". */
+  /** What a feat's spell costs: "costs 1 from Charges, 1 more for each higher level up to 3rd", "at will". */
+  const spellCostWords = (c) => (!c.cost ? 'at will' : `costs ${c.cost} from ${c.counter}${c.perLevel ? `, ${c.perLevel} more for each higher level up to ${['', '1st', '2nd', '3rd'][c.to] || `${c.to}th`}` : ''}`);
   const againWords = (a) => (!a ? '' : a.counter ? `a use of ${a.counter}` : a.slot > 1 ? `a spell slot of level ${a.slot} or higher` : 'a spell slot of any level');
 
   WASD.rules = {
@@ -1252,6 +1266,7 @@
     formatPart,
     formatDamage,
     againWords,
+    spellCostWords,
     derive,
     spellData,
     resetSpells: () => { spellIndex = null; },

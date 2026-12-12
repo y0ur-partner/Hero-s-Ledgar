@@ -105,7 +105,11 @@ WASD.registerCard({
       const tags = [];
       if (sp.always) tags.push(sp.source ? `${sp.source}, always known` : 'Always prepared');
       if (sp.atWill) tags.push('At will, no slot');
-      if (sp.arcanum || sp.innate) tags.push(sp.withSlots ? 'Once per long rest without a slot' : 'Once per long rest, no slot');
+      if (sp.charges) {
+        const c = sp.charges;
+        const most = c.perLevel && sp.level ? c.cost + c.perLevel * Math.max(0, c.to - sp.level) : c.cost;
+        tags.push(`Costs ${c.cost}${most > c.cost ? ` to ${most}` : ''} from ${c.name}${sp.withSlots ? ', or a slot' : ''}`);
+      } else if (sp.arcanum || (sp.innate && !sp.atWill)) tags.push(sp.withSlots ? 'Once per long rest without a slot' : 'Once per long rest, no slot');
       if (sp.mastery) tags.push('Spell Mastery: no slot at its level');
       if (sp.signature) tags.push('Signature Spell: always prepared');
       if (sp.once) tags.push('Once per long rest, uses a slot');

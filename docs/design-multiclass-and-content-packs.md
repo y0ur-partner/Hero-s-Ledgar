@@ -227,6 +227,9 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
 - The feat form asks for one score or one of two with the same score. An imported feat that needs more is kept as it is
   unless those fields are changed.
 - Spells a feat gives by name (`spells`) all use its one `spellAbility`.
+- A feat's spells can spend one of its own counters instead of one cast per long rest (`spellCosts`, built 2026-12-11): a
+  cost at the spell's level, optionally more for each higher level up to a limit, or 0 for at will. It is set in the pack's
+  file only. The feat form says the costs and keeps them, but has no fields for them. Subclasses, races and options don't have it.
 - A character file doesn't include its packs.
 
 ### Packs inside character files (built 2026-12-11)

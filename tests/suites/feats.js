@@ -567,6 +567,54 @@ async function powerRows() {
   await click('#wizard-cancel');
 }
 
+/** Spells that spend the feat's own counter (spellCosts): the checks, the numbers, casting, and editing. */
+async function spellCosts() {
+  const LAMP = { ...FEAT, name: 'Lamp Keeper', resources: [{ name: 'Oil', uses: 14, recharge: 'long' }], spells: ['Light', 'Cure Wounds', 'Bless', 'Shield', 'Magic Missile'], spellAbility: 'wis',
+    spellCosts: [{ spell: 'Cure Wounds', counter: 'Oil', cost: 1, perLevel: 1, to: 3 }, { spell: 'Bless', counter: 'Oil', cost: 5 }, { spell: 'Shield', cost: 0 }] };
+  const bad = (cost, more) => feat({ ...LAMP, spellCosts: [cost], ...more });
+  ok(!feat(LAMP) && /doesn’t give that spell/.test(bad({ spell: 'Sleep', counter: 'Oil', cost: 1 })) && /limited use it spends/.test(bad({ spell: 'Bless', counter: 'Wax', cost: 1 })) && /limited use it spends/.test(bad({ spell: 'Bless', cost: 1 }))
+    && /0 to 99/.test(bad({ spell: 'Bless', counter: 'Oil', cost: -1 })) && /highest level/.test(bad({ spell: 'Bless', counter: 'Oil', cost: 1, perLevel: 1 })) && /two costs/.test(feat({ ...LAMP, spellCosts: [LAMP.spellCosts[1], LAMP.spellCosts[1]] })), 'a cost names a spell and a counter of the feat');
+  setPacks([{ id: 'lamp', name: 'Lamps', feats: [LAMP] }]); await tick(100);
+  const raw = mk('Fighter', 4); WASD.addFeat(raw, 'Lamp Keeper', 'Feat'); WASD.addCharacter(raw); await go('#/card/spellcasting');
+  const sp = (n, cls) => WASD.character.spellcasting.spells.find((x) => x.name === n && (cls === undefined || x.cls === cls));
+  const row = (n) => flat(sp(n) && $(`#cast-${sp(n).key}`).closest('li')).slice(0, 160);
+  ok(sp('Cure Wounds').charges.left === 14 && !sp('Cure Wounds').limit && /Costs 1 to 3 from Oil/.test(row('Cure Wounds')) && /Costs 5 from Oil/.test(row('Bless')) && !/once per long rest/i.test(row('Bless')), 'the spells say what they cost: ' + row('Cure Wounds'));
+  ok(sp('Shield').atWill && /At will, no slot/.test(row('Shield')) && !/once per/i.test(row('Shield')) && /Once per long rest, no slot/.test(row('Magic Missile')), 'cost 0 is at will, and a spell without a cost keeps its one cast per rest');
+  ok(C().resources.filter((r) => r.spell).map((r) => r.name).join() === 'Magic Missile (Lamp Keeper)', 'only that one has a counter of its own');
+  await click(`#cast-${sp('Shield').key}`); ok(/Cast Shield at will/.test(status()) && res('Oil').left === 14, 'at will spends nothing: ' + status());
+  await click(`#cast-${sp('Bless').key}`); ok(res('Oil').left === 9 && /Oil: 5 spent, 9 left/.test(status()) && /Concentrating on Bless/.test(status()) && focusId() !== '', 'one way to cast: at once: ' + status());
+  await click(`#cast-${sp('Cure Wounds').key}`);
+  ok($('#wizard-dialog').open && document.querySelectorAll('[name="castHow"]').length === 3 && /At 1st level: 1 from Oil \(9 left\)/.test(body()) && /At 3rd level: 3 from Oil/.test(body()), 'several levels: the dialog asks: ' + body().slice(-140));
+  await click('#cast-how-c3'); await click('#wizard-next');
+  ok(res('Oil').left === 6 && /^Cast Cure Wounds at 3rd level/.test(status()) && /Healing 3d8/.test(WASD.lastRoll.lines.join()), 'at 3rd level it costs 3 and heals 3d8: ' + status());
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed = { [res('Oil').id]: 12 }; }); await tick();
+  ok(/2 left/.test((await click(`#cast-${sp('Cure Wounds').key}`), body())) && document.querySelectorAll('[name="castHow"]').length === 2, 'only the levels it can pay for'); await click('#wizard-cancel');
+  const btn = $(`#cast-${sp('Bless').key}`);
+  ok(btn.getAttribute('aria-disabled') === 'true' && btn.title === 'Bless costs 5 from Oil, and 2 are left.', 'too little left: ' + btn.title);
+  await click(`#cast-${sp('Bless').key}`); ok(res('Oil').left === 2 && !/^Cast Bless/.test(status()), 'and it can’t be cast');
+  WASD.updateCharacter((r) => { r.combat.resourcesUsed = {}; });
+  // A cleric's own Cure Wounds stays apart, with slots.
+  const cleric = mk('Cleric', 3); cleric.spellcasting.spells = [{ name: 'Cure Wounds', prepared: true, cls: 'Cleric' }, { name: 'Shield', cls: 'Cleric' }]; WASD.addFeat(cleric, 'Lamp Keeper', 'Feat');
+  const list = WASD.rules.derive(cleric).spellcasting.spells.filter((x) => x.name === 'Cure Wounds' || x.name === 'Shield');
+  ok(list.length === 4 && new Set(list.map((x) => x.key)).size === 4 && list.filter((x) => x.charges).length === 1, 'the class’s own copies stay apart: ' + list.map((x) => x.key).join());
+  // With spell slots too: both ways are offered.
+  setPacks([{ id: 'lamp', name: 'Lamps', feats: [{ ...LAMP, spellSlots: true }] }]); await tick(100); WASD.addCharacter(cleric); await go('#/card/spellcasting');
+  const own = WASD.character.spellcasting.spells.find((x) => x.name === 'Bless' && x.charges);
+  ok(WASD.spellCast.castOptions(own).map((o) => o.value).join() === 'c1,1,2', 'a counter or a slot: ' + WASD.spellCast.castOptions(own).map((o) => o.label).join(' / '));
+  // Counters that join another one: the joined counter pays.
+  setPacks([{ id: 'lamp', name: 'Lamps', feats: [{ ...LAMP, resources: [{ name: 'Oil', uses: 3, recharge: 'long', addsTo: 'Second Wind' }] }] }]); await tick(100);
+  const joined = mk('Fighter', 4); WASD.addFeat(joined, 'Lamp Keeper', 'Feat'); const j = WASD.rules.derive(joined).spellcasting.spells.find((x) => x.name === 'Cure Wounds');
+  ok(j.charges.name === 'Second Wind' && j.charges.left === 4, `a counter that joined another: ${j.charges.name}, ${j.charges.left} left`);
+  // The form has no fields for costs, but says them and keeps them.
+  setPacks([{ id: 'lamp', name: 'Lamps', feats: [LAMP] }]); await go('#/content');
+  const edit = async (change) => { $('[data-action="pack-edit"][data-kind="feats"]').click(); await tick(); for (let i = 0; i < 8 && $('#wizard-dialog').open; i++) { if ($('#featSpells')) await change(); await next(); } return K.list()[0].feats[0]; };
+  const before = JSON.stringify(K.list()[0].feats[0]);
+  ok(JSON.stringify(await edit(async () => ok(/kept when you save: Cure Wounds costs 1 from Oil, 1 more for each higher level up to 3rd; Bless costs 5 from Oil; Shield at will\./.test(body()), 'the form says the costs: ' + (/From the pack.{0,260}/.exec(body()) || [''])[0]))) === before, 'saving without a change keeps them, and 14 uses');
+  const after = await edit(async () => { await put('#uses1-name', 'Lamp oil'); await put('#featSpells', 'Light, Cure Wounds, Shield'); });
+  ok(after.resources[0].name === 'Lamp oil' && after.spellCosts.map((x) => `${x.spell} ${x.counter || ''}`).join() === 'Cure Wounds Lamp oil,Shield ', 'a renamed counter and a removed spell: ' + JSON.stringify(after.spellCosts));
+  ok(/Cure Wounds costs 1 from Lamp oil/.test(WASD.featUI.applied(WASD.featData('Lamp Keeper')).join('; ')), 'the Feats tab says them too');
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content'); await click('#packs-open-all');
@@ -598,7 +646,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, spellCosts, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

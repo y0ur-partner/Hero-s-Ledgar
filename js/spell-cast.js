@@ -13,6 +13,8 @@
  *     Save spells show the save and your spell save DC.
  *   - Spells with one cast per rest (Mystic Arcanum, Signature Spells without a slot, some
  *     invocations, a feat's spell) are marked used when cast. A rest, or Regain, brings them back.
+ *   - Spells of a feat that spend its counter (a pack's spellCosts) take that many uses from it, more for
+ *     a higher level if the feat allows it. They are cast as often as the counter lasts, without a slot.
  *   - Magic Missile darts, Scorching Ray rays and Eldritch Blast beams are rolled one by one.
  * With several classes each spell uses its own class's ability, save DC and attack bonus, any slot can
  * cast any class's spells, and a Warlock's pact slots are listed beside the shared ones.
@@ -53,15 +55,27 @@
   /** The free cast is extra: the spell can also be cast with a slot. */
   const slotsToo = (sp) => !!(sp.signature || sp.withSlots);
 
+  /** Ways to cast with a feat's counter, one for each level it can pay for: value 'c3' is "at 3rd level". */
+  function chargeOptions(sp) {
+    const c = sp.charges;
+    const opts = [];
+    for (let l = sp.level; l <= (c.perLevel && sp.level ? Math.max(sp.level, c.to) : sp.level); l++) {
+      const cost = c.cost + c.perLevel * (l - sp.level);
+      if (cost <= c.left) opts.push({ value: `c${l}`, cost, level: l, label: `${l ? `At ${ORD[l]} level: ` : ''}${cost} from ${c.name} (${c.left} left)` });
+    }
+    return opts;
+  }
+
   /** Ways to cast: [{ value: '3', label: '3rd-level slot (2 left)' }, { value: 'ritual', ... }]. */
   function castOptions(sp) {
     const sc = WASD.character.spellcasting;
     // At-will invocations (Armor of Shadows...) never use a slot; Mystic Arcanum only once per long rest.
     if (sp.atWill) return [{ value: 'atwill', label: 'At will: no spell slot' }];
+    if (sp.charges && !sp.withSlots) return chargeOptions(sp);
     if (sp.limit && sp.limit.used && !slotsToo(sp)) return []; // back after a long rest
     if (sp.innate && !sp.withSlots) return [{ value: 'atwill', label: 'From your feat: no spell slot, once per long rest' }];
     if (sp.arcanum) return [{ value: 'atwill', label: 'Mystic Arcanum: no spell slot, once per long rest' }];
-    const free = sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
+    const free = sp.charges ? chargeOptions(sp) : sp.mastery && sp.prepared ? [{ value: 'atwill', label: `Spell Mastery: at ${sp.level === 1 ? '1st' : '2nd'} level, no spell slot` }]
       : sp.signature && !sp.limit.used ? [{ value: 'atwill', label: 'Signature Spell: at 3rd level, no spell slot (once per short or long rest)' }]
         : sp.innate && !sp.limit.used ? [{ value: 'atwill', label: 'From your feat: no spell slot (once per long rest)' }] : [];
     const opts = sc.slots.filter((s) => s.level >= sp.level && s.total - s.used > 0)
@@ -84,9 +98,10 @@
   /** Why it can't be cast now, in words. */
   const whyNot = (sp) => (WASD.character.combat.raging ? 'You can’t cast spells while raging.' : sp.limit && sp.limit.used && !slotsToo(sp)
     ? `${sp.name} is used. It comes back after ${restText(sp)}.`
+    : sp.charges && !sp.withSlots ? `${sp.name} costs ${sp.charges.cost} from ${sp.charges.name}, and ${sp.charges.left || 'none'} ${sp.charges.left === 1 ? 'is' : 'are'} left.`
     : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`);
   /** Can this spell be cast right now? Cantrips always; leveled spells need a slot or a ritual. */
-  const castable = (sp) => !WASD.character.combat.raging && (sp.level === 0 || ways(sp).length > 0);
+  const castable = (sp) => !WASD.character.combat.raging && ((sp.level === 0 && !sp.charges) || ways(sp).length > 0);
 
   /** Roll one damage part set; crit doubles the dice. Returns { lines, totals: [{ total, type }] }. */
   function rollDamage(parts, crit) {
@@ -98,8 +113,8 @@
   }
 
   /**
-   * Cast a spell (its key or name). how: null (cantrip), a slot's key (its level, or 'pact'), 'ritual' or 'atwill'.
-   * Spends the slot, sets concentration, rolls, shows "Last roll" and announces.
+   * Cast a spell (its key or name). how: null (cantrip), a slot's key (its level, or 'pact'), 'ritual', 'atwill', or
+   * 'c3' (at 3rd level, with a feat's counter). Spends the slot or the uses, sets concentration, rolls, shows "Last roll" and announces.
    */
   function cast(id, how) {
     const ch = WASD.character;
@@ -111,7 +126,8 @@
     const level = ch.identity.level; // character level: cantrips grow with it, whatever the class
     const mod = ch.abilities.find((a) => a.key === sp.abilityKey).mod;
     const used = how === 'pact' || (typeof how === 'number' && how > 0) ? WASD.spellSlots.shown(how) : null;
-    const slot = used ? used.level : null;
+    const charge = sp.charges ? chargeOptions(sp).find((o) => o.value === how) : null;
+    const slot = used ? used.level : charge ? charge.level : null; // the level it is cast at
     const above = slot ? slot - d.level : 0;
     const extra = r.upcast && above > 0 ? Math.floor(above / (r.upcastEvery || 1)) : 0;
     const times = r.cantripScale && d.level === 0 ? tier(level) : 1;
@@ -121,6 +137,7 @@
     WASD.updateCharacter((raw) => {
       if (used) WASD.spellSlots.rawSlot(raw, used.key).used = Math.min(used.used + 1, used.total);
       if (spendsUse(sp, how)) raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [sp.limit.id]: 1 };
+      if (charge) raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [sp.charges.id]: sp.charges.used + charge.cost };
       if (d.concentration) {
         // granted: this character has no spells of its own, only what a feat or race gives.
         raw.spellcasting = raw.spellcasting || { granted: true, slots: [], spells: [] };
@@ -131,7 +148,7 @@
 
     const lines = [];
     const said = [];
-    const how2 = how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : sp.innate ? ' without a slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level ${used.key === 'pact' ? 'pact ' : ''}slot` : '';
+    const how2 = charge ? (slot ? ` at ${ORD[slot]} level` : '') : how === 'ritual' ? ' as a ritual' : how === 'atwill' ? (sp.arcanum ? ' with Mystic Arcanum' : sp.signature ? ' as a Signature Spell, no slot' : sp.innate && !sp.atWill ? ' without a slot' : ' at will') : slot ? ` with ${slot === 8 ? 'an' : 'a'} ${ORD[slot]}-level ${used.key === 'pact' ? 'pact ' : ''}slot` : '';
     // How many separate attacks/missiles.
     let count = 1;
     if (r.multi === 'darts') count = 3 + Math.max(0, (slot || 1) - 1);
@@ -208,17 +225,17 @@
     };
     WASD.refresh();
     const after = used && WASD.spellSlots.shown(used.key);
-    const left = after ? ` ${ORD[slot]}-level ${after.key === 'pact' ? 'pact ' : ''}slots left: ${after.total - after.used}.` : '';
+    const left = after ? ` ${ORD[slot]}-level ${after.key === 'pact' ? 'pact ' : ''}slots left: ${after.total - after.used}.` : charge ? ` ${sp.charges.name}: ${charge.cost} spent, ${sp.charges.left - charge.cost} left.` : '';
     const summary = said.join('; ');
     WASD.announce(`Cast ${name}${how2}.${summary ? ` ${summary.charAt(0).toUpperCase()}${summary.slice(1)}.` : ''}${d.concentration ? ` Concentrating on ${name}.` : ''}${ended ? ` ${ended} ends.` : ''}${left}${spendsUse(sp, how) ? ` Back after ${restText(sp)}.` : ''}`);
   }
 
-  const howOf = (v) => (v === 'ritual' || v === 'atwill' || v === 'pact' ? v : Number(v));
+  const howOf = (v) => (v === 'ritual' || v === 'atwill' || v === 'pact' || /^c\d$/.test(v) ? v : Number(v));
   WASD.actions['cast-spell'] = (el) => {
     const sp = entry(el.dataset.spell);
     if (!sp || !sp.data) return;
     if (WASD.character.combat.raging) { WASD.announce(whyNot(sp)); return; }
-    if (sp.level === 0) { cast(sp.key, null); return; }
+    if (sp.level === 0 && !sp.charges) { cast(sp.key, null); return; }
     const opts = ways(sp);
     if (!opts.length) { WASD.announce(whyNot(sp)); return; }
     if (opts.length === 1) { cast(sp.key, howOf(opts[0].value)); return; }

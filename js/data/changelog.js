@@ -5,6 +5,14 @@
 WASD.changelog = [
   {
     date: '2026-12-11',
+    title: 'Feat spells that spend charges',
+    items: [
+      'In a content pack, a feat’s spells can spend the feat’s own charges instead of working once per long rest. The Spellcasting card says what each costs, casting takes it off the counter, and if the feat allows higher levels, Cast asks which one. Spells that cost nothing can be cast at will.',
+      'These costs are set in the pack’s file. If you edit such a feat in the app, it keeps them.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Campaign settings',
     items: [
       'For a campaign in its own world, a content pack can have a setting: press Add a setting in the pack on the Content packs page.',
