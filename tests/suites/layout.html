@@ -6,7 +6,7 @@ const firstrun = location.search.includes('firstrun');
 const multi = location.search.includes('multi');
 const routes = firstrun ? ['#/', '#/help', '#/characters', '#/content', '#/library']
   : multi ? ['#/', '#/card/spellcasting', '#/card/combat', '#/card/identity', '#/characters']
-  : ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/identity', '#/characters', '#/content', '#/library', '#/help'];
+  : ['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/identity', '#/characters', '#/content', '#/library', '#/notes', '#/print', '#/help'];
 const widths = [320, 360, 640];
 const large = location.search.includes('large');
 const compact = location.search.includes('compact');
@@ -20,6 +20,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       f.src = base + r;
       document.body.appendChild(f);
       await wait(600);
+      // A long name without spaces, on every screen.
+      if (!firstrun && !multi) { f.contentWindow.WASD.updateCharacter((raw) => { raw.identity.name = 'Extraordinarilylongunbrokennameofsomebody'; }); await wait(50); }
       if (multi) {
         const { WASD } = f.contentWindow;
         const b = { charName: 'Maximiliana', className: 'Barbarian', race: 'Half-Elf' };
@@ -37,6 +39,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const fits = () => doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1; const wide = [];
         for (const q of ['', 'fighter', 'magic', 'extraordinarily', 'x'.repeat(80)]) { await find(q); if (!fits()) wide.push(q || 'everything'); }
         out.push((wide.length ? 'FAIL' : 'PASS') + ' the Library fits with its entries open at ' + w + 'px ' + wide.join()); await find('fighter');
+      }
+      // Notes and Print with long words and everything on; before Print, a druid in a beast's form and the dialog to choose one.
+      if (!firstrun && (r === '#/notes' || r === '#/print')) {
+        const { WASD } = f.contentWindow; const doc = f.contentDocument; const word = 'Extraordinarilylongunbrokennameofsomebody';
+        if (r === '#/print') {
+          const b = { charName: word, className: 'Druid', race: 'Human' }; Object.entries(WASD.classData.Druid.suggested).forEach(([k, v]) => { b['score-' + k] = String(v); });
+          const c = WASD.newCharacter.build(b); for (let i = 0; i < 7; i++) WASD.gainLevel(c, 'Druid'); WASD.addCharacter(c);
+          f.contentWindow.location.hash = '#/card/combat'; await wait(200); doc.getElementById('res-use-wildshape').click(); await wait(100);
+          const beast = doc.getElementById('beast-name'); beast.value = 'Brown Bear'; ['input', 'change'].forEach((t) => beast.dispatchEvent(new f.contentWindow.Event(t, { bubbles: true }))); await wait(100);
+          const box = doc.getElementById('wizard-body'); const dialog = box.scrollWidth <= box.clientWidth + 1; doc.getElementById('wizard-next').click(); await wait(150);
+          out.push((dialog && WASD.raw.combat.wildshape && doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1 ? 'PASS' : 'FAIL') + ' Wild Shape (dialog and form) fits at ' + w + 'px');
+          f.contentWindow.location.hash = '#/print'; await wait(200);
+        }
+        WASD.updateNotes(() => [{ id: 'a', kind: 'session', title: word, date: '2026-03-01', text: word }, { id: 'b', kind: 'quest', title: 'B', text: 'x' }]); WASD.refresh(); await wait(100);
+        doc.querySelectorAll('.note').forEach((d) => { d.open = true; }); if (r === '#/print') ['text', 'story', 'notes', 'large'].forEach((o) => doc.getElementById(`print-${o}`).click());
+        await wait(150);
       }
       // Content packs: a pack with long names, and the first two steps of the subclass form.
       if (!firstrun && r === '#/content') {
@@ -91,6 +109,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         }
         out.push((over > 0 ? 'FAIL sideways scroll ' : 'PASS no sideways scroll ') + w + 'px ' + r + ' scrollW=' + d.scrollWidth + ' clientW=' + d.clientWidth + ' ' + culprit);
       } catch (e) { out.push('FAIL ' + e.message); }
+      if (!firstrun) f.contentWindow.localStorage.removeItem('wasd.roster.v1');
       f.contentWindow.localStorage.removeItem('wasd.packs.v1');
       f.remove();
     }

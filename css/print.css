@@ -1,0 +1,90 @@
+/*
+ * print.css: the paper sheet on the Print page (js/print.js), on the screen and on paper, and the character's picture.
+ * The sheet is black on white in every theme: what you see is what comes out of the printer.
+ */
+.sheet {
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-text: #000000;
+  --color-muted: #333333;
+  --color-border: #555555;
+  --color-accent: #000000;
+  padding: var(--space-4);
+  border: 0.125rem solid #555555;
+  background: #ffffff;
+  color: #000000;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.card-view-body:has(.sheet) { max-width: 64rem; }
+.sheet :is(h2, h3, h4) { margin: 0 0 0.35em; color: #000000; }
+.sheet h2 { font-size: 1.75em; }
+.sheet h3 { font-size: 1.1em; padding-bottom: 0.1em; border-bottom: 0.125rem solid #000000; }
+.sheet h4 { margin-top: 0.6em; font-size: 1em; }
+.sheet p { margin: 0 0 0.35em; }
+.sheet ul { margin: 0; padding: 0; list-style: none; }
+.sheet li { margin: 0 0 0.2em; }
+.sheet__head { display: flex; align-items: center; gap: 1em; margin-bottom: 0.75em; }
+.sheet__head > div { min-width: 0; }
+.sheet__head p { margin: 0; }
+.sheet__picture { flex: none; width: 6em; height: 6em; object-fit: cover; border: 0.0625rem solid #555555; }
+.sheet__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5em, 1fr)); gap: 0.4em; margin: 0 0 0.9em; }
+.sheet__stat { padding: 0.3em 0.5em; border: 0.0625rem solid #555555; }
+.sheet__stat dt { font-size: 0.85em; }
+.sheet__stat dd { margin: 0; font-size: 1.15em; font-weight: 700; }
+.sheet__stat .sheet__note { display: block; font-size: 0.75em; }
+.sheet__note { font-size: 0.9em; font-weight: 400; color: #333333; }
+.sheet__line { display: inline-block; min-width: 3em; border-bottom: 0.0625rem solid #000000; }
+.sheet__boxes { letter-spacing: 0.1em; white-space: nowrap; }
+.sheet__slot { display: inline-block; margin-right: 0.75em; }
+.sheet__key { font-size: 0.85em; color: #333333; }
+.sheet__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20em), 1fr)); gap: 0 1.5em; align-items: start; }
+.sheet__flow { columns: 20em 2; column-gap: 1.5em; }
+.sheet__flow .sheet__part { break-inside: avoid; }
+.sheet__part { margin-bottom: 0.9em; min-width: 0; }
+.sheet__table { width: 100%; border-collapse: collapse; }
+.sheet__table :is(th, td) { padding: 0.15em 0.4em 0.15em 0; border-bottom: 0.0625rem solid #999999; text-align: left; vertical-align: top; }
+.sheet__table thead th { font-size: 0.85em; }
+.sheet__mark { padding: 0 0.2em; border: 0.0625rem solid #555555; font-size: 0.85em; font-weight: 700; }
+.sheet .sheet__skills { columns: 11em auto; column-gap: 1.5em; margin-bottom: 0.35em; }
+.sheet__skills li { break-inside: avoid; }
+.sheet__skills strong { display: inline-block; min-width: 1.8em; }
+.sheet__columns { columns: 20em auto; column-gap: 1.5em; }
+.sheet__foot { margin: 0; font-size: 0.8em; color: #333333; }
+.sheet--large { font-size: 1.25rem; }
+
+/* The picture on the Identity card, and small on the Characters page. */
+.portrait-box { margin-bottom: var(--space-3); }
+.portrait {
+  display: block;
+  max-width: min(100%, 15rem);
+  max-height: 15rem;
+  margin-bottom: var(--space-2);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius);
+}
+.character-row__picture { flex: none; width: 3rem; height: 3rem; object-fit: cover; border: 0.0625rem solid var(--color-border); border-radius: 0.5rem; }
+
+/* Only the Print page gets these: another page printed from the browser's menu stays as it looks on the screen. */
+@media print {
+  @page { margin: 11mm; }
+  html:has(.sheet) { font-size: 12pt !important; color-scheme: light !important; } /* dark would paint the page margins dark */
+  html:has(.sheet), body:has(.sheet) { background: #ffffff !important; }
+  body:has(.sheet) { display: block; min-height: 0; }
+  body:has(.sheet) :is(.skip-link, .zone-header, .zone-action, .back-link, .practice-panel, .view-heading__actions, .print-options) { display: none !important; }
+  .zone-content:has(.sheet) { max-width: none; padding: 0; }
+  .card-view-body:has(.sheet) { max-width: none; }
+  #view-page:has(.sheet) > h1 { display: none; }
+  .sheet { padding: 0; border: 0; font-size: 8.75pt; line-height: 1.25; }
+  .sheet--large { font-size: 14pt; }
+  .sheet__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet--large .sheet__grid { grid-template-columns: minmax(0, 1fr); }
+  .sheet__flow { columns: 2; }
+  .sheet--large .sheet__flow { columns: 1; }
+  .sheet__stats { grid-template-columns: repeat(auto-fit, minmax(6.75em, 1fr)); }
+  .sheet__part, .sheet__table tr, .sheet__stat { break-inside: avoid; }
+  .sheet__part--long { break-inside: auto; }
+  .sheet :is(h3, h4) { break-after: avoid; }
+  .sheet__table thead th { white-space: nowrap; }
+}

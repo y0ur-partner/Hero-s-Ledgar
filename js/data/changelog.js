@@ -4,6 +4,20 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-12',
+    title: 'Notes, printing, Wild Shape, favorites and a picture',
+    items: [
+      'Notes: a page for what happened in each session, quests, people and places. Open it with the Notes button on the hub, or press 8 in the Quick Page. You can search, show one kind only, and mark a quest as done. Notes are saved with the character, and Export puts them in the file.',
+      'Print or save as PDF: a black-on-white sheet, one page for most characters, with boxes to tick for spell slots and limited uses. Add the text of every feature, your backstory or your notes, or choose large print. The button is on the hub and on the Identity card.',
+      'Wild Shape: druids choose a beast on the Combat card, from every beast in the free rules. The sheet then shows the beast’s hit points, Armor Class, speed and attacks, and keeps your own mind and proficiencies. Damage past its last hit point carries over to you, and you turn back.',
+      'Favorites: press the star next to an attack or a spell and it comes first. It comes first on the printed sheet too.',
+      'A picture of your character: add one on the Identity card. It is made smaller and stays in your browser. You can describe it for people who use a screen reader.',
+      'The Library now has the beasts too.',
+      'Fixed: a character name that is one very long word no longer makes pages scroll sideways on a phone.',
+      'The Content packs page no longer says that spell slots of your own classes aren’t counted. They are.',
+    ],
+  },
+  {
     date: '2026-12-11',
     title: 'The Library, and importing several packs at once',
     items: [

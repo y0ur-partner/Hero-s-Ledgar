@@ -8,6 +8,8 @@
  *   #/characters    -> Characters page (js/characters.js)
  *   #/content       -> Content packs page: the player's own subclasses and spells (js/pack-page.js)
  *   #/library       -> Library: look up everything in the free rules and the packs that are on (js/library.js)
+ *   #/notes         -> Notes: sessions, quests, people and places (js/notes.js)
+ *   #/print         -> the character as a paper sheet, to print or save as a PDF (js/print.js)
  *   #/help          -> Help page: tutorial, keyboard keys, what's new (js/help.js)
  *
  * Pages register themselves in WASD.pages[id] = { title, render() }.

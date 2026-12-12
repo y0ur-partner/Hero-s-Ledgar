@@ -17,6 +17,11 @@
  *   WASD.rederive()                   work the sheet out again after the content packs change (js/packs.js)
  *   WASD.charactersWith(test)         names of the saved characters whose sheet passes test(ch)
  *   WASD.renameContent(...)           something in a content pack got another name
+ *   WASD.getNotes() / updateNotes(fn)      the active character's notes (js/notes.js)
+ *   WASD.getPicture() / setPicture(pic)    its picture: { data, alt } or null (js/picture.js)
+ *                                     Both are kept beside the character, not in it: level history has no copies
+ *                                     of them, and going back a level keeps them as they are. The last two return
+ *                                     false when there was no room to save (nothing is changed then).
  *   WASD.startPractice(raw) / endPractice() / inPractice()
  *                                     guided practice: a character kept in memory only, never saved
  *
@@ -49,6 +54,31 @@
   let practice = null;
   const activeEntry = () => practice || roster.characters.find((c) => c.id === roster.active) || null;
 
+  // ---------- Notes and the picture: checked when they are loaded or imported ----------
+
+  const NOTE_KINDS = ['session', 'quest', 'person', 'place', 'other'];
+  const NOTE_LIMITS = { title: 120, text: 10000, count: 1000 };
+  const PICTURE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+  const PICTURE_MAX = 700000; // characters of text; js/picture.js makes them far smaller
+  function cleanNotes(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter((n) => n && typeof n === 'object' && typeof n.title === 'string' && n.title.trim()).slice(0, NOTE_LIMITS.count).map((n) => {
+      let id = typeof n.id === 'string' && /^[a-z0-9-]{1,40}$/.test(n.id) && !seen.has(n.id) ? n.id : newId();
+      while (seen.has(id)) id = newId();
+      seen.add(id);
+      return { id, kind: NOTE_KINDS.includes(n.kind) ? n.kind : 'other', title: n.title.slice(0, NOTE_LIMITS.title), text: typeof n.text === 'string' ? n.text.slice(0, NOTE_LIMITS.text) : '',
+        date: /^\d{4}-\d{2}-\d{2}$/.test(n.date) ? n.date : '', ...(n.done === true ? { done: true } : {}) };
+    });
+  }
+  const cleanPicture = (p) => (p && typeof p.data === 'string' && p.data.length <= PICTURE_MAX && PICTURE.test(p.data)
+    ? { data: p.data, alt: typeof p.alt === 'string' ? p.alt.slice(0, 300) : '' } : null);
+  /** { notes, picture } of a saved or imported character, only with what it has. */
+  function extrasOf(c) {
+    const notes = cleanNotes(c && c.notes);
+    const picture = cleanPicture(c && c.picture);
+    return { ...(notes.length ? { notes } : {}), ...(picture ? { picture } : {}) };
+  }
+
   /** Read the saved list. Anything that can't be used is skipped, never allowed to break the app. */
   function load() {
     let saved = null;
@@ -59,7 +89,7 @@
         if (!c || typeof c.id !== 'string' || !c.raw) return;
         if (!usable(c.raw)) { out.unreadable.push(c); return; }
         const history = (Array.isArray(c.history) ? c.history : []).filter((h) => h && usable(h.raw));
-        out.characters.push({ id: c.id, raw: c.raw, history });
+        out.characters.push({ id: c.id, raw: c.raw, history, ...extrasOf(c) });
       });
       out.active = out.characters.some((c) => c.id === saved.active) ? saved.active : null;
     }
@@ -73,8 +103,16 @@
     return out;
   }
 
+  let toldFull = false;
+  /** Save everything. False when the browser's storage is full or blocked: the player is told once. */
   function save() {
-    try { localStorage.setItem(ROSTER_KEY, JSON.stringify(roster)); } catch (e) { /* storage full or blocked */ }
+    try { localStorage.setItem(ROSTER_KEY, JSON.stringify(roster)); return true; } catch (e) {
+      if (!toldFull && !practice) {
+        toldFull = true;
+        setTimeout(() => { if (WASD.announce) WASD.announce('This browser has no room left to save (or saving is blocked). New changes are lost when you close the page. Export your characters on the Characters page to keep them.'); }, 3000);
+      }
+      return false;
+    }
   }
 
   function rebuild() {
@@ -82,7 +120,11 @@
     WASD.raw = entry ? entry.raw : null;
     WASD.character = entry ? WASD.rules.derive(entry.raw) : null;
     // The maximum can drop (an item taken off, a content pack turned off): current hit points go down with it.
-    if (entry && entry.raw.combat.hp.current > WASD.character.combat.hp.max) entry.raw.combat.hp.current = WASD.character.combat.hp.max;
+    // In Wild Shape the sheet shows the beast's hit points; `own` is the character's.
+    if (!entry) return;
+    const { hp } = WASD.character.combat;
+    const { max } = hp.own || hp;
+    if (entry.raw.combat.hp.current > max) entry.raw.combat.hp.current = max;
   }
 
   /** Tell cards that a different character is showing, so they clear typed values, errors and undo. */
@@ -197,6 +239,8 @@
       if (kind === 'races') { if (raw.identity.race === from) { raw.identity.race = to; retrait(from, to); } return; }
       if (kind === 'subraces') { if (WASD.packs.same(raw.identity.race, className) && raw.identity.subrace === from) { raw.identity.subrace = to; retrait(from, to); } return; }
       const sc = raw.spellcasting || {};
+      const starred = (raw.favorites || {}).spells;
+      if (kind === 'spells' && Array.isArray(starred)) raw.favorites.spells = starred.map((n) => (n === from ? to : n));
       (sc.spells || []).forEach((x) => { if (x.name === from) x.name = to; });
       if (sc.concentrating === from) sc.concentrating = to;
       Object.keys(raw.choices || {}).filter((g) => (WASD.CHOICE_GROUPS[g] || {}).type === 'spell' && Array.isArray(raw.choices[g]))
@@ -210,6 +254,27 @@
     if (!WASD.raw) return;
     change(WASD.raw);
     changed(false);
+  };
+
+  /** Change something kept beside the character. Put back, and false, when it can't be saved. */
+  function changeBeside(key, value) {
+    const entry = activeEntry();
+    if (!entry) return false;
+    const before = entry[key];
+    const set = (v) => { if (v === undefined || v === null || (Array.isArray(v) && !v.length)) delete entry[key]; else entry[key] = v; };
+    set(value);
+    if (!practice && !save()) { set(before); save(); return false; }
+    if (WASD.refresh) WASD.refresh();
+    return true;
+  }
+  WASD.NOTE_KINDS = NOTE_KINDS;
+  WASD.NOTE_LIMITS = NOTE_LIMITS;
+  WASD.getNotes = () => clone((activeEntry() || {}).notes || []);
+  WASD.updateNotes = (change) => { const list = WASD.getNotes(); return changeBeside('notes', cleanNotes(change(list) || list)); };
+  WASD.getPicture = () => clone((activeEntry() || {}).picture || null);
+  WASD.setPicture = function (picture) {
+    const clean = cleanPicture(picture);
+    return picture && !clean ? false : changeBeside('picture', clean);
   };
 
   /** Add a character (from the guided build or an import) and make it active. Returns its id. */
@@ -249,14 +314,15 @@
         label: `${ch.identity.raceLabel} ${ch.identity.classLabel}, level ${ch.identity.level}`,
         active: c.id === roster.active,
         historyCount: c.history.length,
+        picture: c.picture ? c.picture.data : '',
       };
     });
   };
 
-  /** Full data of one character (for export): { raw, history }. */
+  /** Full data of one character (for export): { raw, history, notes, picture } (the last two only if it has them). */
   WASD.getCharacterData = function (id) {
     const c = roster.characters.find((x) => x.id === (id || roster.active));
-    return c ? { raw: clone(c.raw), history: clone(c.history) } : null;
+    return c ? { raw: clone(c.raw), history: clone(c.history), ...clone(extrasOf(c)) } : null;
   };
 
   // ---------- Level history ----------
@@ -304,8 +370,8 @@
    *   - the key numbers must be sensible whole numbers;
    *   - it must be our saved shape (schema) and work with the rules engine.
    * Accepts one character ({ character, history }), a backup of several
-   * ({ characters: [{ character, history }] }) or a bare character object.
-   * Returns { entries: [{ raw, history }] } or { error: 'reason in plain words' }.
+   * ({ characters: [{ character, history }] }) or a bare character object. `notes` and `picture` can be beside `character`.
+   * Returns { entries: [{ raw, history, notes, picture }] } or { error: 'reason in plain words' }.
    */
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   function unsafeText(value) {
@@ -355,7 +421,7 @@
       for (const h of history) {
         if (!h || !int(h.level, 1, 20) || checkRaw(h.raw)) return { error: 'The level history in this file is damaged.' };
       }
-      entries.push({ raw, history: history.map((h) => ({ level: h.level, savedAt: String(h.savedAt || ''), raw: h.raw })) });
+      entries.push({ raw, history: history.map((h) => ({ level: h.level, savedAt: String(h.savedAt || ''), raw: h.raw })), ...extrasOf(item) });
     }
     // The content pack parts the characters use, if the file has them (checked like a pack file).
     const checked = WASD.packs ? WASD.packs.checkPacks(data.packs) : { packs: [] };
@@ -367,7 +433,7 @@
   WASD.importCharacters = function (entries) {
     practice = null;
     const added = entries.map((e) => {
-      const entry = { id: newId(), raw: clone(e.raw), history: clone(e.history).slice(-MAX_HISTORY) };
+      const entry = { id: newId(), raw: clone(e.raw), history: clone(e.history).slice(-MAX_HISTORY), ...clone(extrasOf(e)) };
       roster.characters.push(entry);
       return entry;
     });

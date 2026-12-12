@@ -4,6 +4,7 @@
 // a race, subraces and an option list), gives the characters some of it, and visits its page more often
 const out = [];
 const errors = [];
+window.print = () => {}; // the real one opens the print window
 window.addEventListener('error', (e) => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const params = new URLSearchParams(location.search);
@@ -61,7 +62,7 @@ function addPack() {
 /** A random character with two or three classes, damaged and with some slots to spend, for ?multi=1. */
 function addMix() {
   const names = Object.keys(WASD.classData);
-  const f = { charName: 'Mix', className: pick(names), race: 'Human' };
+  const f = { charName: 'Mix', className: pick([...names, 'Druid', 'Druid', 'Druid']), race: 'Human' }; // more Druids, for Wild Shape
   // With packs, sometimes a pack race or a pack subrace of the SRD's Elf.
   if (params.get('packs') && WASD.raceDef('Chaosling')) Object.assign(f, pick([{}, { race: 'Chaosling', subrace: pick(['', 'Deep Chaosling']), racePick1: 'str', racePick2: 'dex', raceSkill1: 'Stealth' }, { race: 'Elf', subrace: 'Chaos Elf' }]));
   Object.keys(WASD.classData[f.className].suggested).forEach((k) => { f['score-' + k] = '14'; });
@@ -80,7 +81,7 @@ function addMix() {
 }
 
 const log = [];
-const seen = { maxLevel: 0, names: new Set(), classes: new Set(), multi: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
+const seen = { forms: new Set(), maxLevel: 0, names: new Set(), classes: new Set(), multi: new Set(), levelUps: 0, resets: 0, lastLevel: 4 };
 document.addEventListener('wasd:character-replaced', () => { seen.resets++; });
 const failures = {};
 function fail(kind, detail) {
@@ -104,7 +105,18 @@ function checkInvariants(lastEl) {
   seen.lastLevel = r.identity.level;
   seen.maxLevel = Math.max(seen.maxLevel, r.identity.level); seen.names.add(r.identity.name); seen.classes.add(r.identity.race + ' ' + r.identity.className);
   const hp = { ...r.combat.hp, max: WASD.character.combat.hp.max }; // the sheet's maximum: feats and items count
-  if (WASD.character.combat.hp.current !== hp.current) fail('hp-current', `${WASD.character.combat.hp.current} on the sheet, ${hp.current} saved`);
+  // In Wild Shape the sheet shows the beast's hit points; the character's own are beside them.
+  const form = r.combat.wildshape;
+  if (form) {
+    const shown = WASD.character.combat.hp;
+    if (!shown.own) fail('wild-shape-not-applied', JSON.stringify(form));
+    else {
+      hp.max = shown.own.max;
+      if (shown.current !== form.hp || !(form.hp >= 1 && form.hp <= shown.max)) fail('wild-shape-hp', JSON.stringify(form) + ' of ' + shown.max);
+      if (shown.own.current !== hp.current) fail('hp-current', 'own hit points in a form');
+      seen.forms.add(form.beast);
+    }
+  } else if (WASD.character.combat.hp.current !== hp.current) fail('hp-current', `${WASD.character.combat.hp.current} on the sheet, ${hp.current} saved`);
   if (r.equipment.items.filter(WASD.rules.isAttuned).length > 3) fail('attuned-range', '');
   if (!(hp.max >= 1 && hp.current >= 0 && hp.current <= hp.max && hp.temp >= 0)) fail('hp-bounds', JSON.stringify(hp));
   if (Object.values(r.equipment.coins).some((v) => v < 0)) fail('coins-negative', JSON.stringify(r.equipment.coins));
@@ -192,7 +204,7 @@ function checkPage(lastEl) {
         log.push(step + ': Escape');
         dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
       } else if (!dlg && roll < 0.04) {
-        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity', '#/characters', '#/help', '#/content', ...(params.get('packs') ? ['#/content', '#/content', '#/card/identity'] : [])]);
+        const route = pick(['#/', '#/card/combat', '#/card/equipment', '#/card/features', '#/card/skills', '#/card/abilities', '#/card/spellcasting', '#/card/identity', '#/characters', '#/help', '#/content', '#/notes', '#/print', ...(params.get('packs') ? ['#/content', '#/content', '#/card/identity'] : [])]);
         log.push(step + ': go ' + route);
         location.hash = route;
       } else {
@@ -215,7 +227,7 @@ function checkPage(lastEl) {
           log.push(`${step}: ${key} on ${describe(el)}`);
           el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
         } else if (el.closest('#quick-page') && rand() < 0.4) {
-          const key = String(1 + Math.floor(rand() * 7));
+          const key = String(1 + Math.floor(rand() * 8));
           log.push(`${step}: key ${key} in Quick Page`);
           el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
         } else {
@@ -227,7 +239,7 @@ function checkPage(lastEl) {
       checkInvariants(el);
     }
   } catch (e) { out.push('EXCEPTION ' + e.stack); }
-  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | multiclass ${seen.multi.size} | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
+  out.push(`INFO seed ${params.get('seed')}: ${STEPS} steps | multiclass ${seen.multi.size} | level-ups ${seen.levelUps}, max level ${seen.maxLevel} | beast forms ${seen.forms.size} | characters replaced ${seen.resets} | builds seen: ${[...seen.classes].join(', ')}`);
   const kinds = Object.keys(failures);
   out.push(kinds.length ? `INFO ${kinds.length} kinds of failure:` : 'PASS no rule broken in any step');
   kinds.forEach((k) => out.push(`FAIL ${k} (x${failures[k].count}): ${failures[k].detail}\n   leading steps:\n     ${failures[k].steps.join('\n     ')}`));

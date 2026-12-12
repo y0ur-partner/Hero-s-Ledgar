@@ -186,7 +186,27 @@
       speeds: [...(sub.speeds || []), ...(k.speeds || [])] };
   }
 
+  /**
+   * The whole sheet. In Wild Shape (raw.combat.wildshape, js/wild-shape.js) it is worked out with the beast's numbers and
+   * without the equipment, which merges into the form; the character's own hit points are then in combat.hp.own.
+   */
   function derive(raw) {
+    const own = deriveSheet(raw, null);
+    const form = WASD.wildShape ? WASD.wildShape.formOf(raw) : null;
+    if (!form) return own;
+    const items = raw.equipment.items.map((i) => ({ ...i, equipped: false }));
+    const sheet = deriveSheet({ ...raw, equipment: { ...raw.equipment, items } }, form);
+    const { current, max, temp } = own.combat.hp;
+    return {
+      ...sheet,
+      equipment: own.equipment,
+      combat: { ...sheet.combat, hp: { current: form.hp, max: form.beast.hp, temp, own: { current, max } }, hpExtra: own.combat.hpExtra, hpPerLevel: own.combat.hpPerLevel,
+        resources: own.combat.resources, armorNotes: [], armorName: `${form.beast.name}${form.beast.armor ? `, ${form.beast.armor}` : ''}`, wildshape: form },
+    };
+  }
+
+  /** form: the Wild Shape form the character is in, or null (js/wild-shape.js). */
+  function deriveSheet(raw, form) {
     // Every class with its data and (if taken) subclass data. The first one is the starting class.
     const classes = WASD.classesOf(raw).map((c, i) => {
       const cd = (WASD.classData && Object.prototype.hasOwnProperty.call(WASD.classData, c.name) && WASD.classData[c.name]) || null;
@@ -335,6 +355,8 @@
     // flat, for each level, and 1 for each level when they raise the Constitution modifier.
     const hpExtra = (mods.con - abilityMod(withCapstone('con', raw.abilityScores.con))) * level + b('hp') + b('hpPerLevel') * level;
     const hpMax = Math.max(1, raw.combat.hp.max + hpExtra);
+    // Wild Shape: the beast's Strength, Dexterity and Constitution, from here on. The hit points above are the character's own.
+    if (form) ['str', 'dex', 'con'].forEach((k) => { scores[k] = form.beast.scores[k]; mods[k] = abilityMod(scores[k]); });
 
     // Save proficiencies: the starting class's two, plus Diamond Soul (Monk 14: all) or Slippery Mind (Rogue 15: Wisdom).
     const saveProfs = (raw.proficiencies.saves || []).slice();
@@ -443,8 +465,11 @@
       if (choices.skills[n] === 'expertise' || !skillProfs[n]) skillProfs[n] = choices.skills[n];
     });
     const skills = SKILLS.map((s) => {
-      const proficiency = skillProfs[s.name] || 'none';
-      return { name: s.name, ability: s.ability, proficiency, bonus: mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0) + b('check'),
+      // Wild Shape: you gain the beast's skill proficiencies, and use its bonus when that is higher.
+      const beastSkill = form ? form.beast.skills[s.name] : undefined;
+      const proficiency = skillProfs[s.name] || (beastSkill !== undefined ? 'proficient' : 'none');
+      const ownSkill = mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0);
+      return { name: s.name, ability: s.ability, proficiency, bonus: Math.max(ownSkill, beastSkill === undefined ? -99 : beastSkill) + b('check'),
         // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10 on proficient checks.
         minRoll: classWith('reliableTalent') && proficiency !== 'none' ? 10 : 0,
         // Heavy and some medium armor: disadvantage on Stealth (filled in below, once armor is known).
@@ -484,7 +509,7 @@
       // With several ways to work out AC you use the best one. Unarmored Defense counts from one class only.
       const ways = [{ base: 10, add: ['dex'] }];
       // Natural armor from a pack race: its own base, with or without Dexterity. A shield still adds.
-      raceParts.filter((p) => p.unarmored).forEach((p) => ways.push({ base: p.unarmored.base, add: p.unarmored.dex ? ['dex'] : [] }));
+      raceParts.filter((p) => p.unarmored && !form).forEach((p) => ways.push({ base: p.unarmored.base, add: p.unarmored.dex ? ['dex'] : [] }));
       let hasDefense = false;
       classes.forEach((c) => {
         const defense = !!(c.cd && c.cd.unarmoredDefense);
@@ -492,7 +517,7 @@
         if (rule && !(defense && hasDefense) && !(c.cd && c.cd.unarmoredNoShield && shieldOn)) ways.push(rule);
         if (defense) hasDefense = true;
       });
-      armorClass = Math.max(...ways.map((w) => w.base + w.add.reduce((sum, k) => sum + mods[k], 0)));
+      armorClass = Math.max(...ways.map((w) => w.base + w.add.reduce((sum, k) => sum + mods[k], 0)), form ? form.beast.ac : 0);
     }
     armorClass += b('ac');
 
@@ -503,7 +528,7 @@
     // Optional rule: weight. 'capacity' shows carrying capacity (Strength x 15); 'variant' is the SRD's
     // Variant: Encumbrance (over 5 x Strength: speed -10; over 10 x Strength: speed -20 and disadvantage
     // on Strength, Dexterity and Constitution checks, attacks and saves; it replaces armor's Strength column).
-    const loadMode = (raw.options && raw.options.encumbrance) || 'off';
+    const loadMode = form ? 'off' : (raw.options && raw.options.encumbrance) || 'off';
     const weightOf = (i) => {
       if (typeof i.weight === 'number') return i.weight;
       const w = (i.kind === 'weapon' && WASD.weaponData && WASD.weaponData(i.srd, i.id, i.name))
@@ -824,6 +849,18 @@
       }
     }
 
+    // Wild Shape: the beast's attacks instead of yours, with its own to hit and damage. Conditions, rage and extra
+    // critical dice still count. Rows without a roll to hit are extra dice (poison, a charge).
+    if (form) {
+      attacks.splice(0, attacks.length, ...form.attacks.map((a) => {
+        if (a.toHit === null) return { ...a };
+        const ability = a.toHit === mods.str + form.pb ? 'str' : a.toHit === mods.dex + form.pb ? 'dex' : a.melee ? 'str' : 'dex';
+        const boost = boosts(a.id, ability === 'str', a.melee);
+        return { ...a, effects: attackEffects(ability, a.melee), critFrom: a.damage.length ? boost.critFrom : [],
+          damage: a.damage.map((p, i) => (i ? p : { ...p, bonus: p.bonus + boost.damage, ...boost.part })), note: [...boost.notes, a.note].filter(Boolean).join('. ') };
+      }));
+    }
+
     // Spellcasting. Slot totals, cantrips known, spells known and the prepared count come from the
     // class tables (js/data/classes.js); the saved character only keeps which slots are used and
     // which spells it has. Paladins and Rangers start casting at 2nd level. With several classes the
@@ -1041,15 +1078,16 @@
       if (v === 'half') return { speed: Math.floor(o.speed / 2), note: [o.note, `${c.name}: speed halved`].filter(Boolean).join('; ') };
       return { speed: Math.max(0, o.speed - v), note: [o.note, `${c.name}: ${v} feet less`].filter(Boolean).join('; ') };
     }, out), sp);
-    const speed = customSpeed(speedRule(raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed, conditions, exhaustion));
+    const walk = !form ? raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed : form.speeds.walk ? form.speeds.walk + b('speed') + classSpeed : 0;
+    const speed = customSpeed(speedRule(walk, conditions, exhaustion));
     // Other speeds (climb, swim, fly) from a pack race, feat, subclass, kind or optional feature: the highest of each kind.
     // 'walk': equal to your walking speed (as it is now). Conditions and exhaustion change them like walking.
-    const speedSources = [
+    const speedSources = form ? [{ list: form.speeds.other, lv: 20, from: '' }] : [
       ...raceParts.map((p) => ({ list: p.speeds, lv: level, from: p === raceSub ? split.subrace : split.race })),
       ...featDefs.map((d) => ({ list: d.speeds, lv: 20, from: d.name })),
       ...classes.flatMap((c) => [c.sub, ...c.opts].filter(Boolean).map((src) => ({ list: src.pack ? src.speeds : null, lv: c.level, from: src.name }))),
     ];
-    const otherSpeeds = SPEED_KINDS.map((kind) => {
+    const otherSpeeds = [...SPEED_KINDS, ...(form ? ['burrow'] : [])].map((kind) => {
       const all = speedSources.flatMap((x) => (x.list || []).filter((y) => y.kind === kind && x.lv >= (y.level || 1)).map((y) => ({ ...y, from: x.from })));
       if (!all.length) return null;
       const feetOf = (y) => (y.feet === 'walk' ? speed.speed : customSpeed(speedRule(y.feet, conditions, exhaustion)).speed);
@@ -1179,6 +1217,7 @@
         armorNotes,          // Strength requirement, Stealth disadvantage, missing proficiency
         stealthDisadvantage, // name of the armor that gives it, or ''
         armorName: shieldOn ? (armorItem ? `${armorItem.name} and shield` : 'Shield') : (armorItem ? armorItem.name : 'No armor'),
+        // In Wild Shape these are the beast's, and own: { current, max } is the character's (derive above).
         hp: { ...raw.combat.hp, max: hpMax, current: Math.min(hpMax, raw.combat.hp.current) },
         hpExtra,                       // how much of the maximum comes from feats and items now
         hpPerLevel: b('hpPerLevel'),   // of that, for each level

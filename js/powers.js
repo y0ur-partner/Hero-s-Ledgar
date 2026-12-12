@@ -479,6 +479,10 @@
         WASD.combat.healSelf(1, p.name);
         WASD.announce(`Relentless Endurance: ${x.name} has 1 hit point.`);
       } },
+    { id: 'wildshape', name: 'Wild Shape', cls: 'Druid', from: 2, res: 'wildshape', own: true,
+      isOn: (x) => !!x.ch.combat.wildshape, onLabel: 'Turn back', offLabel: 'Choose a beast',
+      text: (x) => (x.ch.combat.wildshape ? `You are in the form of a ${x.ch.combat.wildshape.beast.name.toLowerCase()}. Turning back is a bonus action.` : `Action: take the form of a beast for up to ${WASD.wildShape.hoursText(x.level)}.`),
+      run: (x, p, el) => (x.ch.combat.wildshape ? WASD.wildShape.end() : WASD.wildShape.choose(el, x.level)) },
     { id: 'breath', name: 'Breath Weapon', race: 'Dragonborn', from: 1, res: 'breath', own: true, text: () => 'Action: rolls the damage.',
       needs: () => (breathAttack() ? '' : 'This character has no draconic ancestry.'),
       run: (x, p) => {

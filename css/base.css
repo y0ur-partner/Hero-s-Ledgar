@@ -66,6 +66,7 @@ html { font-size: 100%; } /* never set a px value here: respects user settings *
 
 body {
   margin: 0;
+  overflow-wrap: break-word; /* a long word the player typed (a name) never makes the page wider */
   font-family: var(--font);
   font-size: 1rem;
   line-height: 1.5;

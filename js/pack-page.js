@@ -460,7 +460,7 @@
           <li>When you export a character that uses pack content, you can put the parts it uses in the file. Importing it adds those parts here: a pack you don’t have is added, and a pack you have only gets what it is missing. To move all your packs, export them here.</li>
           <li>The app adds the bonuses, proficiencies, uses and spells you fill in. Everything else stays as text for you to read at the table.</li>
           <li>Text from a published book belongs to its publisher. Keep it for yourself and share only what you may share.</li>
-          <li>Classes and subclasses that cast spells (or give a Fighter or Rogue spells) can be added as text, but the app doesn’t track their spell slots yet.</li>
+          <li>Classes and subclasses can cast spells, and a subclass can give spells to a class that has none, like a Fighter or Rogue: fill in the Spellcasting step of their form. The app then keeps track of their spell slots, spells, save DC and spell attack.</li>
         </ul>
         <p><a href="#/characters">Go to Characters</a></p>`;
     },

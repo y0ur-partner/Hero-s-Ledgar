@@ -8,6 +8,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 60));
 const click = async (sel) => { const el = $(sel); if (el) { el.click(); await tick(); } else log('MISSING', sel); };
 const found = {}; // key -> {impact, help, states:Set, targets:Set}
 let runs = 0;
+window.print = () => {}; // the real one opens the print window
 
 function custom(state) {
   const issues = [];
@@ -192,6 +193,26 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       location.hash = '#/library'; await tick(150); await audit(S('library'));
       for (const q of ['dagger', 'grappler', 'poisoned', 'fire', 'rogue', 'elf']) { await put('#library-find', q); document.querySelectorAll('.library-entry').forEach((d) => { d.open = true; }); await tick(); await audit(S(`library-${q}`)); }
       await put('#library-find', 'zzzz'); await tick(500); await audit(S('library-none')); await click('#library-clear');
+      // Notes: empty, the dialog with an error, notes open and done, nothing found, the delete question
+      location.hash = '#/notes'; await tick(150); await audit(S('notes-empty'));
+      await click('#note-new'); await click('#wizard-next'); await audit(S('note-dialog-error'));
+      await put('#note-title', 'Session 1'); await put('#note-text', 'We met Orla.'); await click('#wizard-next');
+      WASD.updateNotes((l) => [...l, { id: 'q1', kind: 'quest', title: 'Find the lamp', text: 'Soon.', done: true }, { id: 'p1', kind: 'person', title: 'Orla', text: '' }]); WASD.refresh(); await tick();
+      document.querySelectorAll('.note').forEach((d) => { d.open = true; }); await tick(); await audit(S('notes'));
+      await put('#note-find', 'zzzz'); await tick(500); await audit(S('notes-none')); await put('#note-find', ''); await tick(500);
+      document.querySelector('[data-action="note-delete"]').click(); await tick(); await audit(S('note-delete')); await click('#confirm-no');
+      // The picture: its dialog (empty with an error, and with a picture), the Identity card and the list of characters
+      location.hash = '#/card/identity'; await tick(150); await click('#picture-edit'); await click('#wizard-next'); await audit(S('picture-dialog-error')); await click('#wizard-cancel');
+      { const cv = document.createElement('canvas'); cv.width = 40; cv.height = 50; cv.getContext('2d').fillRect(0, 0, 40, 50); WASD.setPicture({ data: cv.toDataURL('image/jpeg'), alt: 'A rogue in a gray cloak' }); WASD.refresh(); await tick(); }
+      await audit(S('identity-picture')); await click('#picture-edit'); await audit(S('picture-dialog')); await click('#wizard-cancel');
+      location.hash = '#/characters'; await tick(150); await audit(S('characters-picture'));
+      // Print: the short sheet, then with everything on it and large print
+      location.hash = '#/print'; await tick(150); await audit(S('print'));
+      for (const o of ['text', 'story', 'notes', 'large']) await click(`#print-${o}`);
+      await audit(S('print-everything')); await click('#print-now'); await click('#print-large');
+      WASD.setPicture(null); WASD.updateNotes(() => []); await tick();
+      // Favorites: a starred attack
+      location.hash = '#/card/combat'; await tick(150); await click('[data-action="favorite"]'); await audit(S('combat-favorite')); await click('[data-action="favorite"]');
       // Content packs: empty, the forms with every step and an error, a pack with entries and warnings, choosing a subclass
       const keep = WASD.getCharacterData();
       location.hash = '#/content'; await tick(150); await audit(S('packs-empty'));
@@ -349,6 +370,13 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       // A once-per-long-rest spell already used (Used tag, Regain button), with a spell attack note
       const lock = mk('Warlock'); lock.identity.level = 11; lock.choices = { arcanum6: ['Circle of Death'] }; lock.combat.conditions = ['poisoned']; lock.combat.resourcesUsed = { 'spell-circle-of-death': 1 };
       WASD.addCharacter(lock); location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-once-used'));
+      location.hash = '#/'; await tick(150);
+      // Wild Shape: choosing a beast (every beast too), the form on the Combat card, the Spellcasting card that says why not
+      const dru = mk('Druid'); dru.identity.level = 8; dru.identity.subclass = 'Circle of the Land'; WASD.addCharacter(dru); location.hash = '#/card/combat'; await tick(150);
+      await click('#res-use-wildshape'); await audit(S('wild-shape-dialog')); await put('#beast-pool', 'all'); await put('#beast-name', 'Giant Scorpion'); await audit(S('wild-shape-dialog-all')); await click('#wizard-cancel');
+      WASD.updateCharacter((r) => { r.combat.wildshape = { beast: 'Brown Bear', hp: 20 }; }); await tick(); await audit(S('combat-wild-shape'));
+      location.hash = '#/card/spellcasting'; await tick(150); await audit(S('spellcasting-wild-shape'));
+      await click('[data-action="favorite"]'); await audit(S('spellcasting-favorite'));
       location.hash = '#/'; await tick(150);
       // Spells: a Wizard's card (concentration, last roll), Change spells, and the Cast dialog
       const wiz = mk('Wizard'); wiz.identity.level = 3; WASD.addCharacter(wiz); location.hash = '#/card/spellcasting'; await tick(150);

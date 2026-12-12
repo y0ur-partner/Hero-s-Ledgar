@@ -1,6 +1,6 @@
 /*
  * IDENTITY CARD: name, race, subrace, class, level, background, the
- * character's Level history (restore an earlier level) and Export.
+ * character's picture (js/picture.js), Level history (restore an earlier level) and Export.
  * OWNER: Person C
  *
  * Every Level Up saves the level being left (WASD.saveSnapshot). Restoring a
@@ -159,6 +159,7 @@
 
       return `
         ${WASD.packForms.missingNote(ch)}
+        ${WASD.picture.cardHTML()}
         <dl class="pair-list">
           <div><dt>Name</dt><dd>${esc(id.name)}</dd></div>
           <div><dt>Race</dt><dd>${esc(id.race)}</dd></div>
@@ -182,9 +183,10 @@
           ? `<p class="hint">Each Level Up saves the level before it. Restore one to go back; the level you leave is kept.</p><ul class="item-list">${rows}</ul>`
           : '<p class="muted">No earlier levels saved yet. Each Level Up saves the level before it.</p>'}
         <${h}>Character file</${h}>
-        <p class="hint" id="file-hint">Save this character, with its level history, as a file on your device. Import files on the <a href="#/characters">Characters page</a>.</p>
+        <p class="hint" id="file-hint">Save this character, with its level history, notes and picture, as a file on your device. Import files on the <a href="#/characters">Characters page</a>.</p>
         <div class="button-row">
           <button type="button" class="btn btn--small" id="export-character" data-action="export-character" aria-describedby="file-hint">Export character</button>
+          <a href="#/print" class="btn btn--small" id="identity-print">Print or save as PDF</a>
         </div>`;
     },
   });

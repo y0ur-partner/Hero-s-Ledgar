@@ -2,7 +2,7 @@
  * quick-page.js: the Quick Page overlay (numbered list of every card).
  * OWNER: Person A
  *
- * Reaches any card in two actions: open Quick Page, pick a card (or press 1-7).
+ * Reaches any card in two actions: open Quick Page, pick a card (or press 1-7). Notes comes after the cards (8).
  * Uses native <dialog>.showModal(), which makes the rest of the page inert
  * (focus can't leave the dialog). We handle: focusing the first item on open,
  * Escape / Close / backdrop click all returning focus to the Quick Page
@@ -34,7 +34,7 @@
       const href = `#/card/${id}`;
       const currentAttr = href === current ? ' aria-current="page"' : '';
       return `<li><a href="${href}"${currentAttr}>${WASD.esc(card.title)}</a></li>`;
-    }).join('');
+    }).join('') + `<li><a href="#/notes"${current === '#/notes' ? ' aria-current="page"' : ''}>Notes</a></li>`;
   }
 
   function open() {

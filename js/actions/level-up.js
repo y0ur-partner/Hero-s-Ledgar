@@ -95,6 +95,10 @@
       WASD.announce('There is no character to level up yet. Create or open one first.');
       return;
     }
+    if (WASD.character.combat.wildshape) {
+      WASD.announce(`${WASD.character.identity.name} is in Wild Shape, so the numbers are the beast’s. Press Turn back on the Combat card first, then Level Up.`);
+      return;
+    }
     const raw = WASD.raw;
     const name = raw.identity.name;
     const level = raw.identity.level;

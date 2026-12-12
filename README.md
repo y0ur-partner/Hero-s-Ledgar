@@ -40,6 +40,12 @@ reorder cards. The visual order is also the screen-reader reading order.
   armor with their own numbers.
 - **Features:** class, subclass and race features, Fighting Style, and every class choice
   (Eldritch Invocations, Pact Boon, Expertise, Metamagic, favored enemy and terrain, Circle of the Land...).
+- **Wild Shape:** choose any SRD beast your druid level allows; the sheet shows its hit points, AC, speeds and attacks,
+  and damage carries over when the form ends.
+- **Favorites:** star the attacks and spells you use most, so they come first.
+- **Notes:** session notes, quests, people and places, with search, saved with the character.
+- **Print or save as PDF:** a black-on-white sheet, with feature text, backstory, notes or large print if you want them.
+- **Picture:** add one of your character, with a description for screen readers.
 - **Library:** look up and read everything in the free rules and your content packs, by name, kind or source, and add
   items, feats and conditions to the character from there.
 - **Content packs:** add your own classes, subclasses, spells, feats, backgrounds, items, races, subraces and option
@@ -85,6 +91,7 @@ css/
   cards.css                  Card shell + shared content patterns (stat tiles, tables, lists)
   components.css             Combat, tabs, equipment, dialogs, dice, spells, choices, practice panel
   quick-page.css             Quick Page overlay
+  print.css                  The sheet on the Print page, on screen and on paper; the character's picture
   themes.css                 Volcanic, Dark, High contrast, Forest and Arcane themes + Large text, Compact mode
 js/
   registry.js                window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
@@ -99,6 +106,7 @@ js/
   data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
   data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
   data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
+  data/beasts.js             Every SRD 5.1 beast (SRD text, CC BY 4.0), for Wild Shape and the Library
   packs.js                   Content packs: the player's own classes, subclasses, spells, feats, backgrounds, items, races and lists, checked and saved
   form-parts.js              Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
   pack-forms.js              The subclass and spell forms, choosing a subclass, Change subclass
@@ -119,13 +127,18 @@ js/
   spell-cast.js              Casting a spell, concentration
   class-choices.js           Choice pickers: Features card section, Level Up step, New character
   powers.js                  Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
+  wild-shape.js              Wild Shape: choosing a beast, its attacks and numbers, turning back
+  favorites.js               The star on attacks and spells
+  picture.js                 The character's picture: made smaller, described, saved beside the character
+  notes.js                   Notes page (#/notes): sessions, quests, people, places
+  print.js                   Print page (#/print): the sheet for paper or PDF
   practice.js                Guided practice: practice character (never saved), guide panel, checked tasks
   cards/                     One file per card module
     combat.js  abilities.js  skills.js  spellcasting.js
     equipment.js  features.js  identity.js
   hub.js                     Hub screen: renders cards, collapse/expand, Edit layout (Up/Down), Full width
-  router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/help; moves focus on navigation
-  quick-page.js              Quick Page overlay: open/close, keys 1–7, focus in/out, Escape
+  router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation
+  quick-page.js              Quick Page overlay: open/close, keys 1–8, focus in/out, Escape
   settings.js                Settings dialog: theme, Large text, Compact mode, header stats
   actions/roll.js            Roll button: dice roller dialog
   actions/level-up.js        Level Up wizard
@@ -160,7 +173,7 @@ Quick Page · Roll · Level Up).
 | Card view  | `#/card/combat`  | One card full width, with *Back to hub* and the card title as the page `<h1>`. |
 | Characters | `#/characters`   | Every character: open, delete, export, import, back up. |
 | Help       | `#/help`         | Tutorial, guided practice, keyboard keys, offline use, What's new. |
-| Quick Page | overlay          | Numbered list of all cards. Click, or press 1–7 on a keyboard. Escape closes. |
+| Quick Page | overlay          | Numbered list of all cards. Click, or press 1–7 on a keyboard (8 is Notes). Escape closes. |
 
 ## How a card module works
 
@@ -233,7 +246,7 @@ suite checks, how to read the results, the 10-minute manual keyboard and screen-
 The rules data in `js/data/` follows D&D 5th edition **2014** rules and was checked against the
 System Reference Document 5.1. Class, race, feature, choice and equipment descriptions are our own short
 paraphrases; the numbers come from the SRD tables. Spell descriptions (`js/data/spells.js`, cantrips to 9th level)
-are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
+and beasts (`js/data/beasts.js`) are the SRD 5.1 text, word for word, as its CC BY 4.0 license allows. Content that is only in the
 Player's Handbook (other subclasses, other backgrounds and feats, spells such as *hex*) is not included.
 Players can type in content from books they own as a content pack, which stays in their browser.
 Please don't add packs with text from published books to this repository.

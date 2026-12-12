@@ -96,12 +96,16 @@
   const spendsUse = (sp, how) => !!sp.limit && (!slotsToo(sp) || how === 'atwill');
   const restText = (sp) => (sp.limit.recharge === 'short' ? 'a short or long rest' : 'a long rest');
   /** Why it can't be cast now, in words. */
-  const whyNot = (sp) => (WASD.character.combat.raging ? 'You can’t cast spells while raging.' : sp.limit && sp.limit.used && !slotsToo(sp)
+  const blocked = () => {
+    const { raging, wildshape } = WASD.character.combat;
+    return raging ? 'You can’t cast spells while raging.' : wildshape && !wildshape.canCast ? 'You can’t cast spells in Wild Shape.' : '';
+  };
+  const whyNot = (sp) => (blocked() || (sp.limit && sp.limit.used && !slotsToo(sp)
     ? `${sp.name} is used. It comes back after ${restText(sp)}.`
     : sp.charges && !sp.withSlots ? `${sp.name} costs ${sp.charges.cost} from ${sp.charges.name}, and ${sp.charges.left || 'none'} ${sp.charges.left === 1 ? 'is' : 'are'} left.`
-    : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`);
+    : `No spell slots of ${ORD[sp.level]} level or higher left for ${sp.name}.`));
   /** Can this spell be cast right now? Cantrips always; leveled spells need a slot or a ritual. */
-  const castable = (sp) => !WASD.character.combat.raging && ((sp.level === 0 && !sp.charges) || ways(sp).length > 0);
+  const castable = (sp) => !blocked() && ((sp.level === 0 && !sp.charges) || ways(sp).length > 0);
 
   /** Roll one damage part set; crit doubles the dice. Returns { lines, totals: [{ total, type }] }. */
   function rollDamage(parts, crit) {
@@ -234,7 +238,7 @@
   WASD.actions['cast-spell'] = (el) => {
     const sp = entry(el.dataset.spell);
     if (!sp || !sp.data) return;
-    if (WASD.character.combat.raging) { WASD.announce(whyNot(sp)); return; }
+    if (blocked()) { WASD.announce(whyNot(sp)); return; }
     if (sp.level === 0 && !sp.charges) { cast(sp.key, null); return; }
     const opts = ways(sp);
     if (!opts.length) { WASD.announce(whyNot(sp)); return; }

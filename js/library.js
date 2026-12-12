@@ -1,7 +1,7 @@
 /*
  * library.js: the Library page (#/library). Look up everything in the app, the free rules (SRD 5.1) and the content
  * packs that are on, with its full text: classes, subclasses, races, subraces, backgrounds, feats, spells, items,
- * conditions, option lists and optional class features.
+ * conditions, option lists, optional class features and the beasts of Wild Shape.
  *
  * "Find by name" also looks at the names inside an entry (a class's features, a list's options) and says which one it
  * found. "Show" and "From" narrow it by kind and by where it comes from. An item, a feat or a condition has a button to
@@ -24,7 +24,7 @@
   /** The kinds, in the order of "Show". */
   const KINDS = [['classes', 'Classes', 'Class'], ['subclasses', 'Subclasses', 'Subclass'], ['classOptions', 'Optional class features', 'Optional class feature'],
     ['races', 'Races', 'Race'], ['subraces', 'Subraces', 'Subrace'], ['backgrounds', 'Backgrounds', 'Background'], ['feats', 'Feats', 'Feat'],
-    ['spells', 'Spells', 'Spell'], ['items', 'Items', 'Item'], ['conditions', 'Conditions', 'Condition'], ['lists', 'Option lists', 'Option list']];
+    ['spells', 'Spells', 'Spell'], ['items', 'Items', 'Item'], ['conditions', 'Conditions', 'Condition'], ['beasts', 'Beasts', 'Beast'], ['lists', 'Option lists', 'Option list']];
   const kindName = (k) => KINDS.find(([id]) => id === k)[1];
 
   // What the player chose. Kept while the app is open, so going to a card and back finds the same place.
@@ -124,6 +124,10 @@
     body: () => `${facts([['Level and school', WASD.spellPicker.facts(s).split(' · ')[0]], ['Concentration', s.concentration ? 'Yes' : ''], ['Ritual', s.ritual ? 'Yes' : '']])}${WASD.spellPicker.text(s)}`,
   }));
 
+  const beastEntries = () => WASD.BEASTS.map((b) => entry('beasts', b.name, '', {
+    about: `${b.size.toLowerCase()}, challenge ${b.cr}`, inside: [...b.traits, ...b.actions].map((x) => x.name), body: () => WASD.wildShape.statBlock(b, 'h3'),
+  }));
+
   // ---------- What can go on the character ----------
 
   /** Buttons say what they do and to whom; the entry's name is added for screen readers. */
@@ -182,7 +186,7 @@
   let index = [];
   function makeIndex() {
     const seen = new Map();
-    index = [...classEntries(), ...subclassEntries(), ...classOptionEntries(), ...raceEntries(), ...backgroundEntries(), ...featEntries(), ...spellEntries(), ...itemEntries(), ...conditionEntries(), ...listEntries()]
+    index = [...classEntries(), ...subclassEntries(), ...classOptionEntries(), ...raceEntries(), ...backgroundEntries(), ...featEntries(), ...spellEntries(), ...itemEntries(), ...conditionEntries(), ...beastEntries(), ...listEntries()]
       .map((e) => {
         const base = `lib-${e.kind.toLowerCase()}-${e.key ? `${slug(e.key)}-` : ''}${slug(e.name)}`;
         const n = (seen.get(base) || 0) + 1; seen.set(base, n);

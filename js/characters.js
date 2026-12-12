@@ -65,12 +65,15 @@
   }
   const packWords = (packs) => (packs.length ? `, with the content pack parts it uses (${packs.map((p) => p.name).join(', ')})` : '');
 
+  /** What is kept beside a character: its notes and picture, if it has them. */
+  const beside = (d) => ({ ...(d.notes ? { notes: d.notes } : {}), ...(d.picture ? { picture: d.picture } : {}) });
+
   /** Export one character (the active one if no id) with its level history, and if the player wants, its pack parts. */
   function exportOne(id, opener) {
     const d = WASD.getCharacterData(id);
     if (!d) return;
     askPacks(d.raw.identity.name, WASD.packs.packsFor([d.raw]), opener, (packs) => {
-      const name = download({ app: "Hero's Ledger", format: 2, exported: today(), character: d.raw, history: d.history, ...(packs.length ? { packs } : {}) }, fileName(d.raw.identity.name));
+      const name = download({ app: "Hero's Ledger", format: 2, exported: today(), character: d.raw, history: d.history, ...beside(d), ...(packs.length ? { packs } : {}) }, fileName(d.raw.identity.name));
       WASD.announce(`Exported ${d.raw.identity.name} as ${name}${d.history.length ? `, with ${d.history.length} saved earlier ${d.history.length === 1 ? 'level' : 'levels'}` : ''}${packWords(packs)}. Check your downloads.`);
     });
   }
@@ -80,7 +83,7 @@
     if (!list.length) { WASD.announce('No characters to export.'); return; }
     const characters = list.map((c) => {
       const d = WASD.getCharacterData(c.id);
-      return { character: d.raw, history: d.history };
+      return { character: d.raw, history: d.history, ...beside(d) };
     });
     askPacks('all characters', WASD.packs.packsFor(characters.map((c) => c.character)), opener, (packs) => {
       const name = download({ app: "Hero's Ledger", format: 2, exported: today(), characters, ...(packs.length ? { packs } : {}) }, `heroes-ledger-backup-${today()}.json`);
@@ -107,7 +110,7 @@
     const file = el.files && el.files[0];
     const fieldId = el.id;
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { showImportError(fieldId, 'That file is too big to be a character file (over 5 MB).'); return; }
+    if (file.size > 20 * 1024 * 1024) { showImportError(fieldId, 'That file is too big to be a character file (over 20 MB).'); return; }
     const reader = new FileReader();
     reader.onerror = () => showImportError(fieldId, 'That file could not be read.');
     reader.onload = () => {
@@ -175,7 +178,7 @@
     const ok = await WASD.confirm({
       opener: el,
       title: `Delete ${c.name}?`,
-      message: `This removes ${c.name} (${c.label}) and every saved earlier level from this browser. It can't be undone. Use Export first if you want to keep a copy.`,
+      message: `This removes ${c.name} (${c.label}), every saved earlier level and any notes from this browser. It can't be undone. Use Export first if you want to keep a copy.`,
       confirmLabel: 'Delete',
     });
     if (!ok) { WASD.announce(`${c.name} was not deleted.`); return; }
@@ -192,6 +195,7 @@
       const list = WASD.listCharacters();
       const rows = list.map((c) => `
         <li class="character-row">
+          ${c.picture ? `<img class="character-row__picture" src="${esc(c.picture)}" alt="">` : ''}
           <div class="character-row__info">
             <strong>${esc(c.name)}</strong>${c.active ? ' <span class="tag tag--on">Open now</span>' : ''}
             <span class="muted">${esc(c.label)}${c.historyCount ? ` · ${c.historyCount} saved earlier ${c.historyCount === 1 ? 'level' : 'levels'}` : ''}</span>

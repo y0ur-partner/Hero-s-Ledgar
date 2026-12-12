@@ -128,12 +128,13 @@ WASD.registerCard({
       const castBtn = sp.data && (sp.prepared || sp.level === 0 || canCast) ? `
             <button type="button" class="btn btn--small" id="cast-${sp.key}" data-action="cast-spell" data-spell="${sp.key}"
                     aria-label="Cast ${esc(full)}"${canCast ? '' : ` aria-disabled="true" title="${esc(WASD.spellCast.whyNot(sp))}"`}>Cast</button>` : '';
+      const star = WASD.favorites.button('spells', sp.name, full, `spell-${sp.key}`);
       const regainBtn = usedUp ? `
             <button type="button" class="btn btn--small" id="regain-${sp.limit.id}" data-action="spell-regain" data-res="${sp.limit.id}" data-spell="${sp.key}" aria-label="Regain ${esc(full)}">Regain</button>` : '';
       return `
         <li class="spell-row">
           <div class="spell-row__head">
-            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p>${regainBtn ? `<span class="item-row__buttons">${castBtn}${regainBtn}</span>` : castBtn}
+            <p class="spell-row__name"><strong>${esc(sp.name)}</strong>${tags.map((t) => ` <span class="tag${t === 'Prepared' || /^Always prepared|always known$/.test(t) ? ' tag--on' : ''}">${esc(t)}</span>`).join('')}</p><span class="item-row__buttons">${castBtn}${regainBtn}${star}</span>
           </div>
           ${usedUp ? `<p class="hint">${slotsToo ? 'Cast it with a spell slot, or without one again after' : 'Comes back after'} ${WASD.spellCast.restText(sp)}.</p>` : ''}
           ${sp.data ? `<p class="muted">${esc(P.facts(sp.data))}</p>${P.details(sp.data)}` : '<p class="hint">The app has no details for this spell. If it is from a content pack, turn the pack on or import it on the <a href="#/content">Content packs page</a>.</p>'}
@@ -142,7 +143,7 @@ WASD.registerCard({
     /** A list of spells grouped by level, with headings of level `tag`. */
     const byLevel = (list, r, tag) => {
       const groups = {};
-      list.forEach((sp) => { (groups[sp.level] = groups[sp.level] || []).push(sp); });
+      list.filter((sp) => !WASD.favorites.has('spells', sp.name)).forEach((sp) => { (groups[sp.level] = groups[sp.level] || []).push(sp); });
       return Object.keys(groups).sort().map((lvl) => `
       <${tag} class="spell-group">${P.LEVEL_NAME[lvl]}</${tag}>
       <ul class="spell-list">${groups[lvl].map((sp) => row(sp, r)).join('')}</ul>`).join('');
@@ -194,6 +195,14 @@ WASD.registerCard({
       </li>`;
     }).join('');
 
+    // Starred spells first, whatever their level or class; they are left out of the lists below.
+    const starred = s.spells.filter((sp) => WASD.favorites.has('spells', sp.name));
+    const rulesOf = (sp) => { const c = several ? s.classes.find((x) => x.name === sp.cls) : s.classes[0]; return c ? P.rulesFor(ch, 'manage', 0, c.name) : null; };
+    const favorites = starred.length ? `
+      <${sub3} class="spell-group">Favorites</${sub3}>
+      <ul class="spell-list">${starred.map((sp) => row(sp, rulesOf(sp))).join('')}</ul>` : '';
+    const inForm = ch.combat.wildshape && !ch.combat.wildshape.canCast ? '<p class="callout">You can’t cast spells in Wild Shape. You keep concentrating on a spell you already cast.</p>' : '';
+
     // Two blocks: numbers, slots and the last roll, then the spells. Side by side in a wide card in Compact mode.
     return `
       <div class="spell-layout"><div class="spell-cols">
@@ -205,6 +214,7 @@ WASD.registerCard({
       </dl>`}
       ${attackNote ? `<p class="hint">Spell attacks: ${esc(attackNote)} (applied when you cast).</p>` : ''}
       ${slots ? `<${h}>Spell slots</${h}>${several ? '<p class="hint">Any slot can cast the spells of any of your classes.</p>' : ''}<ul class="item-list">${slots}</ul>` : ''}
+      ${inForm}
       ${WASD.concentrationHTML('end-conc-spells')}
       ${WASD.lastRoll ? `
         <${h}>Last roll</${h}>
@@ -216,6 +226,7 @@ WASD.registerCard({
       </div>
       <div class="spell-main">
       <${h}>Spells</${h}>
+      ${favorites}
       ${spells}
       </div>
       </div></div>`;

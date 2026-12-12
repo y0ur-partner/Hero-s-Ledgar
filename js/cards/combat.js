@@ -71,19 +71,22 @@
       deathSaves: { ...(c.deathSaves || { successes: 0, failures: 0 }) },
       hitDiceUsed: c.hitDiceUsed || 0,
       hitDiceOther: c.hitDiceOther && { ...c.hitDiceOther },
+      wildshape: c.wildshape && { ...c.wildshape }, // the form and its hit points; `uses` is added when a form is taken (js/wild-shape.js)
     });
     if (undo.length > UNDO_LIMIT) undo.shift();
+    return undo[undo.length - 1];
   }
 
   /** Heal yourself from a power (js/powers.js): can be undone like any healing. Returns the HP gained. */
   function healSelf(n, label) {
-    const before = WASD.raw.combat.hp.current;
+    const before = hpNow().current;
     remember(label);
     WASD.updateCharacter((raw) => {
+      if (raw.combat.wildshape) { raw.combat.wildshape.hp = Math.min(hpNow().max, before + n); return; } // the beast's hit points
       if (raw.combat.hp.current === 0 && n > 0) resetSaves(raw);
       raw.combat.hp.current = Math.min(hpNow().max, raw.combat.hp.current + n);
     });
-    return WASD.raw.combat.hp.current - before;
+    return hpNow().current - before;
   }
   function setTemp(n, label) {
     remember(label);
@@ -91,7 +94,7 @@
   }
   /** Show a result under "Last roll" and read it out. */
   function showRoll(roll, said) { WASD.lastRoll = { note: '', total: '', ...roll }; WASD.refresh(); WASD.announce(said); }
-  WASD.combat = { healSelf, setTemp, showRoll, setCondition, setCustom, isCrit: () => ui.crit, setUsed: (raw, id, n) => { raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [id]: n }; } };
+  WASD.combat = { remember, healSelf, setTemp, showRoll, setCondition, setCustom, isCrit: () => ui.crit, setUsed: (raw, id, n) => { raw.combat.resourcesUsed = { ...(raw.combat.resourcesUsed || {}), [id]: n }; } };
 
   // ---------- HP ----------
 
@@ -110,7 +113,10 @@
 
     const name = WASD.raw.identity.name;
     const before = { ...hpNow() };
-    const { max } = before;
+    // In Wild Shape hpNow is the beast's; damage past its last hit point goes on to the character's own (before.own).
+    const form = WASD.character.combat.wildshape;
+    const max = form && kind === 'damage' ? before.own.max : before.max;
+    let formEnds = '';
     let absorbed = 0;
     let deathNote = '';
 
@@ -127,7 +133,14 @@
         // Temporary HP soaks up damage first.
         absorbed = Math.min(hp.temp, n);
         hp.temp -= absorbed;
-        const rest = n - absorbed;
+        let rest = n - absorbed;
+        if (form && rest > 0) {
+          const left = before.current - rest;
+          if (left > 0) { raw.combat.wildshape.hp = left; return; }
+          rest = -left;
+          delete raw.combat.wildshape;
+          formEnds = ` The ${form.name.toLowerCase()} form drops to 0 HP: ${name} is back in normal form.${rest ? ` ${rest} damage carries over.` : ''}`;
+        }
         if (rest > 0 && before.current === 0) {
           // Damage at 0 HP: a failed death save, or instant death if it is at least the HP maximum.
           const ds = saves(raw);
@@ -140,6 +153,8 @@
           deathNote = ' The damage left over after 0 HP is at least the hit point maximum: instant death.';
         }
         hp.current = Math.max(0, hp.current - rest);
+      } else if (form) {
+        raw.combat.wildshape.hp = Math.min(max, before.current + n);
       } else {
         hp.current = Math.min(max, hp.current + n);
         if (before.current === 0) resetSaves(raw); // regaining any HP resets death saves
@@ -164,6 +179,7 @@
     if (kind === 'damage') {
       msg = `${name} took ${n} damage.`;
       if (absorbed) msg += ` ${absorbed} absorbed by temporary HP.`;
+      msg += formEnds;
       msg += hp.current === 0 ? ` ${name} is down at 0 HP.` : ` HP ${hp.current} of ${hp.max}.`;
       msg += deathNote + concNote + rageNote;
     } else {
@@ -305,6 +321,8 @@
       // Only current and temporary HP go back: the maximum may have changed since (Level Up, Change subclass).
       raw.combat.hp = { ...last.hp, max: raw.combat.hp.max };
       raw.combat.deathSaves = { ...last.deathSaves };
+      if (last.wildshape) raw.combat.wildshape = { ...last.wildshape }; else delete raw.combat.wildshape;
+      if (last.uses !== undefined) WASD.combat.setUsed(raw, 'wildshape', last.uses); // a form taken by mistake: its use comes back
       raw.combat.hitDiceUsed = last.hitDiceUsed;
       if (last.hitDiceOther) raw.combat.hitDiceOther = { ...last.hitDiceOther }; else delete raw.combat.hitDiceOther;
       if (last.before) { raw.combat.active = last.before.active; raw.combat.exhaustion = last.before.exhaustion; } // the rage this damage ended
@@ -369,6 +387,7 @@
     const several = c.hitDicePools.length > 1;
     const die = Number(el.dataset.die) || c.hitDie;
     const pool = c.hitDicePools.find((p) => p.die === die);
+    if (c.wildshape) { WASD.announce('In Wild Shape your own hit dice have to wait. Press Turn back first.'); return; }
     if (c.hitDiceLeft <= 0) { WASD.announce('No hit dice left. A long rest gives some back.'); return; }
     if (pool.left <= 0) { WASD.announce(`No d${die} hit dice left. You can still spend another size.`); return; }
     if (c.hp.current >= c.hp.max) { WASD.announce(`${ch.identity.name} is already at full HP. No hit die spent.`); return; }
@@ -547,7 +566,8 @@
     let longEnded = [];
     WASD.updateCharacter((raw) => {
       const c = raw.combat;
-      c.hp.current = hpNow().max;
+      c.hp.current = (hpNow().own || hpNow()).max;
+      delete c.wildshape; // back in normal form
       c.hp.temp = 0;
       // Half of all your Hit Dice come back, of any size: the largest first, which heal the most.
       let back = regain;
@@ -593,6 +613,7 @@
       raw.combat.conditions = list;
     });
     const c = WASD.character.combat;
+    if (on && id === 'unconscious' && c.wildshape) { WASD.wildShape.end('Unconscious: Wild Shape ends.'); return; }
     WASD.announce(`${cond.name} ${on ? 'on' : 'off'}.${on ? ` ${cond.summary}${cond.rolls ? ' Applied to your rolls.' : ''}` : ''}${c.speedNote ? ` Speed ${c.speed} feet.` : ''}`);
   }
   WASD.actions['condition-add'] = () => {
@@ -815,6 +836,7 @@
       const conds = [...c.conditions.map((id) => WASD.rules.CONDITIONS.find((x) => x.id === id).name), ...(c.customConditions || []).map((x) => (x.maxLevel > 1 ? `${x.name} ${x.level}` : x.name))];
       if (c.exhaustion) conds.push(`Exhaustion ${c.exhaustion}`);
       conds.unshift(...c.active.map((x) => x.name));
+      if (c.wildshape) conds.unshift(`Wild Shape: ${c.wildshape.name}`);
       return `AC ${c.armorClass} · HP ${c.hp.current}/${c.hp.max} · Initiative ${c.initiativeRoll ? c.initiativeRoll.total : signed(c.initiative)} · Speed ${c.speed} ft · Proficiency ${signed(ch.proficiencyBonus)}${conds.length ? ` · ${conds.join(', ')}` : ''}`;
     },
 
@@ -863,7 +885,7 @@
           <p class="hint" id="hp-undo-hint">${lastUndo ? `Last HP change: ${esc(lastUndo.label)}.` : 'No HP changes to undo yet.'}</p>
         </div>`;
 
-      const attacks = c.attacks.map((a) => {
+      const attacks = WASD.favorites.sort('attacks', c.attacks, (a) => a.id).map((a) => {
         const bits = [a.range, a.note].filter(Boolean);
         const detail = bits.length ? ` <span class="muted">(${esc(bits.join(' · '))})</span>` : '';
         const toHit = a.toHit === null
@@ -887,12 +909,13 @@
           <li class="attack">
             <div class="attack__info">
               <strong>${esc(a.name)}</strong>${detail}
-              <div class="attack__stats">${toHit}
-                <span class="attack__stat">Damage <strong>${esc(rules.formatDamage(a.damage))}</strong></span></div>${ammo}
+              <div class="attack__stats">${toHit}${a.damage.length ? `
+                <span class="attack__stat">Damage <strong>${esc(rules.formatDamage(a.damage))}</strong></span>` : ''}</div>${ammo}
             </div>
-            <div class="attack__buttons">${hitBtn}
+            <div class="attack__buttons">${hitBtn}${a.damage.length ? `
               <button type="button" class="btn btn--small" id="roll-dmg-${a.id}" data-action="roll-damage" data-attack="${a.id}"
-                      aria-label="Roll damage for ${esc(a.name)}">Roll damage</button>
+                      aria-label="Roll damage for ${esc(a.name)}">Roll damage</button>` : ''}
+              ${WASD.favorites.button('attacks', a.id, a.name, `attack-${a.id}`)}
             </div>
           </li>`;
       }).join('');
@@ -947,7 +970,7 @@
 
       const several = c.hitDicePools.length > 1; // one button per die size
       const dieButtons = c.hitDicePools.map((p, i) => `
-          <button type="button" class="btn btn--small" id="spend-hit-die${i ? `-${p.die}` : ''}" data-action="spend-hit-die" data-die="${p.die}" aria-describedby="rest-hint"${p.left ? '' : ' aria-disabled="true"'}>Spend a ${several ? `d${p.die} ` : ''}hit die</button>`).join('');
+          <button type="button" class="btn btn--small" id="spend-hit-die${i ? `-${p.die}` : ''}" data-action="spend-hit-die" data-die="${p.die}" aria-describedby="rest-hint"${p.left && !c.wildshape ? '' : ' aria-disabled="true"'}>Spend a ${several ? `d${p.die} ` : ''}hit die</button>`).join('');
       const slotKinds = (ch.spellcasting || {}).slots || []; // the hint only mentions slots you have
       const rests = `
         <${h}>Rest</${h}>
@@ -1027,9 +1050,10 @@
           <div class="stat stat--big"><dt>${icon('shield')} Armor Class</dt><dd>${c.armorClass}</dd><dd class="stat__note">${esc(c.armorName)}</dd></div>
           <div class="stat stat--big"><dt>${icon('heart')} Hit Points</dt>
             <dd>${hp.current}<span aria-hidden="true"> / </span><span class="visually-hidden"> of </span>${hp.max}</dd>
-            ${hp.temp ? `<dd class="stat__note">+${hp.temp} temporary</dd>` : ''}</div>
+            ${hp.temp ? `<dd class="stat__note">+${hp.temp} temporary</dd>` : ''}${c.wildshape ? `<dd class="stat__note">${esc(c.wildshape.name)} form. Your own: ${hp.own.current} of ${hp.own.max}</dd>` : ''}</div>
         </dl>
         ${state}
+        ${WASD.wildShape.formHTML(ch, h)}
         ${activeHtml}
         ${ch.spellcasting ? WASD.concentrationHTML('end-conc-combat') : ''}
         ${deathSaves}
@@ -1090,7 +1114,7 @@
                   aria-pressed="${ui.crit}" aria-describedby="crit-hint">Critical hit</button>
           <p class="hint" id="crit-hint">Doubles the damage dice. A natural ${c.critOn < 20 ? `${c.critOn} or 20` : '20'} turns it on; any other roll to hit turns it off.</p>
         </div>
-        <ul class="attack-list">${attacks || '<li>No weapons equipped. Equip a weapon on the Equipment card.</li>'}</ul>
+        <ul class="attack-list">${attacks || (c.wildshape ? '<li>This beast has no attacks.</li>' : '<li>No weapons equipped. Equip a weapon on the Equipment card.</li>')}</ul>
         ${lastRoll}
         ${powersHtml}
         ${companionsHTML(ch, h)}

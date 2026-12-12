@@ -204,8 +204,10 @@
   WASD.actions['practice-show'] = () => {
     const s = STEPS[state.index];
     const first = s.show();
+    const { hash } = location;
     // The page may have changed: find the control again after the redraw.
     setTimeout(() => {
+      if (location.hash !== hash || document.querySelector('dialog[open]')) return; // the player has already gone on
       const el = (first && document.body.contains(first) ? first : null) || (s.show() || null);
       if (!el) return;
       el.focus();

@@ -66,7 +66,7 @@
       title: 'The bottom bar',
       html: `
         <ul class="plain-list plain-list--spaced">
-          <li><strong>Quick Page</strong> jumps to any card. On a keyboard, press its number (1 to 7).</li>
+          <li><strong>Quick Page</strong> jumps to any card. On a keyboard, press its number (1 to 7, and 8 for Notes).</li>
           <li><strong>Roll</strong> rolls any dice, with a modifier.</li>
           <li><strong>Level Up</strong> goes one step at a time. Nothing is saved until you confirm. To multiclass, press <strong>Choose another class</strong> on its first step.</li>
           <li>The line above these buttons shows, and reads out, every change.</li>
@@ -126,13 +126,19 @@
           <li><strong>Enter</strong> or <strong>Space</strong>: press a button.</li>
           <li><strong>Arrow keys</strong>: switch tabs, choices and options.</li>
           <li><strong>Escape</strong>: close a dialog without saving.</li>
-          <li><strong>Quick Page, then 1 to 7</strong>: jump to a card.</li>
+          <li><strong>Quick Page, then 1 to 7</strong>: jump to a card. <strong>8</strong> opens Notes.</li>
         </ul>
         <h2>Your own content</h2>
         <p>The app comes with the free rules (SRD). On the Content packs page you can add subclasses, spells, feats, backgrounds and items from a book you own, or your homebrew. The Library has everything, the free rules and your packs, to look up and read.</p>
         <div class="button-row">
           <a href="#/content" class="btn" id="help-content">Content packs</a>
           <a href="#/library" class="btn" id="help-library">Library</a>
+        </div>
+        <h2>Notes and paper</h2>
+        <p>Keep session notes, quests and people on the Notes page. The Print page makes a black-on-white sheet for paper or a PDF.</p>
+        <div class="button-row">
+          <a href="#/notes" class="btn" id="help-notes">Notes</a>
+          <a href="#/print" class="btn" id="help-print">Print</a>
         </div>
         <h2>Use it offline</h2>
         <p>Open Hero's Ledger once while online: it saves itself on your device and then works without internet.
