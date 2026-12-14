@@ -52,7 +52,7 @@ choices: { fightingStyles: [...], fightingStylesOf: { Paladin: ['Defense'] } }
 
 1. `js/data/multiclass.js`: the prerequisites and proficiencies tables, `WASD.classesOf(raw)`, `WASD.gainLevel(raw, cls)`,
    `WASD.whyNotClass(ch, cls)`, `WASD.slotsFor(classes)` and the features that don't add up.
-2. `js/rules.js`: every class rule uses the level in that class; proficiency bonus, cantrip dice and racial traits use the total.
+2. `js/core/rules.js`: every class rule uses the level in that class; proficiency bonus, cantrip dice and racial traits use the total.
 3. **Level Up**: a "Class" step (which class gains this level, what it brings, why a class isn't open yet). It comes first
    for a character with several classes. With one class it appears after "Choose another class" on the Hit points
    step, so an ordinary level up has no extra step.
@@ -105,10 +105,10 @@ It is kept only in their browser. The app never includes or uploads that content
 | **Item** | Based on an SRD weapon or armor (`base`), any of several (`bases`: ids, or `any`: the player picks one when adding it, and the character's copy keeps that one as its `base`) or with its own numbers (`stats`); `modifiers`, `extra` damage dice, `attunement`, `charges`, `text`, `weight` |
 | **Race** | `blurb`, `size` (Small or Medium), `speed`, `bonuses` (ability score increases), `abilityPicks` (scores the player chooses, optionally not those with an increase), `skills`, `languages`, `tools`, `armorProf`, `weaponProf` (categories or SRD weapons), `pick` (skills, languages, tools, cantrips from one class's list or any), `feat` (one feat of the player's choice, picked in New character after the ability scores), `heavyArmorNoSlow`, `unarmored` (natural armor), `features` (traits), `cantrips`, `spellsAt` (by character level, once per long rest), `spellAbility`, `listPicks` by character level, and the shared effects below |
 | **Subrace** | `race` (an SRD race or a pack race) and the same as a race, without `size`, `abilityPicks` or skill picks. Its `speed`, if given, replaces the race's |
-| **Condition** (`conditions`, the user's decision 2026-12-11: in packs) | `name` (not a free-rules condition's), `summary`, `attack` / `check` (`adv` or `dis`), `saveAdv` / `saveDis` / `saveFail` (abilities), `speed` (`zero`, `half` or feet less), `modifiers` (not ability scores), `levels` (level 2, 3…: each adds its own effects to the ones before, like exhaustion), `duration` (`amount`, `unit`: rounds, minutes or hours: a countdown on the Combat card, ending at 0), `ends` (`short`: either rest; `long`). A character has them in `combat.customConditions` (`{ name, level, left }`); `js/rules.js` adds their bonuses with the feats', their rolls to the roll sources and their speed after the free rules' conditions. One whose pack is off is kept and does nothing. Form in `js/conditions.js` |
+| **Condition** (`conditions`, the user's decision 2026-12-11: in packs) | `name` (not a free-rules condition's), `summary`, `attack` / `check` (`adv` or `dis`), `saveAdv` / `saveDis` / `saveFail` (abilities), `speed` (`zero`, `half` or feet less), `modifiers` (not ability scores), `levels` (level 2, 3…: each adds its own effects to the ones before, like exhaustion), `duration` (`amount`, `unit`: rounds, minutes or hours: a countdown on the Combat card, ending at 0), `ends` (`short`: either rest; `long`). A character has them in `combat.customConditions` (`{ name, level, left }`); `js/core/rules.js` adds their bonuses with the feats', their rolls to the roll sources and their speed after the free rules' conditions. One whose pack is off is kept and does nothing. Form in `js/packs/forms/conditions.js` |
 | **Option list** | `name`, `blurb`, `options` (`name`, optional `summary`, optional `level`: the level in the class that chooses it, or character level for a race or feat; earlier it is shown but can't be chosen; optional `uses` and `recharge`: a counter). `listPicks` can also name the SRD's Metamagic and Fighting Style. With `addsTo` the options join another list instead: the free rules' `Eldritch Invocations`, `Metamagic`, `Pact Boon` or `Fighting Style`, or another pack's list by its name (Maneuvers). An option can also have `pact` (chain, blade, tome or a pack Pact Boon's name), `needsSpell`, `needsAny` (up to 5 names: a spell you know, a feature you have or an option you chose) and `spell` with `cast` (`atWill`, `once` with a slot, `free` once per long rest without one); a fighting style can have `classes` (none: every class with a Fighting Style). An option added to one of the free rules' lists can also have `cantrips` (`{ count, from: class }`: picked from that class's list, as spells of the class that chose it, in a group of its own) and `listPicks` (`[{ list, count }]`); a class's own Fighting Style gives these too. Any option's counter can be `prof` (`true` or `2`) instead of `uses`, and `joins` adds it to a counter of that name when the character has one |
 
-Shared effects, applied in `js/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
+Shared effects, applied in `js/core/rules.js`: `modifiers` (AC, saves, checks, initiative, passive Perception, speed, hit points,
 weapon and spell attacks, spell save DC, ability scores), proficiencies, `pick` (how many skills, tools, languages or spells the
 player chooses; a feat can also offer skills or tools in any mix), `resources` (limited uses: a number, an ability modifier, the proficiency bonus or twice it (`prof: 2`); a feat's can join a counter of
 another name with `addsTo`, such as a subclass's Superiority Dice; `again` lets a spent counter be used again by spending a spell slot of
@@ -116,22 +116,22 @@ a level or higher (`{ slot: 2 }`, 1 for any) or a use of another counter (`{ cou
 with an ability modifier, `times: 2` makes it twice that, at least 2). A class or subclass can also have magic item rules: `attunement` (how
 many magic items, 4 to 10, by class level; 3 otherwise), `attunedSaves` (from that level, +1 to saving throws for each attuned magic item) and
 `magicWeapons` (`ability`, `level`: that ability for attack and damage rolls with magic weapons when it is higher; a weapon item is magic when it
-has bonuses, extra damage, attunement, charges or a description) and `spells`. The tool lists include vehicles (land, water). The full file format is at the top of `js/packs.js`.
+has bonuses, extra damage, attunement, charges or a description) and `spells`. The tool lists include vehicles (land, water). The full file format: `content-pack-format.md`.
 
-**Campaign setting** (`setting`, the user's decision 2026-12-11, for a One Piece campaign; only the first pack that is on with one counts, and the page says so): `classes` and `races` (the free rules' ones New character and Level Up offer; a pack's own always; characters keep theirs), `spellLists` (by class name, the free rules' or a pack's: that class's spell picker offers only these, cantrips too), `weaponProfs` (by class: more weapons by name, a free-rules weapon or a pack weapon item matched by its name, `name:<slug>` in `weaponProfs`), `words` (`js/setting-words.js`: Creations, Tricks, Creativity in text, `aria-label`, `title` and announcements, after each render through a MutationObserver; the free rules' spell descriptions are kept, in `.spell-details > p` and `[data-keep-words]`). Edited in a dialog from each pack's section (Add a setting / Change setting). The user chose to keep the app's own Barbarian, Bard, Fighter and Rogue (their automation) and layer the setting's changes, instead of replacing them.
+**Campaign setting** (`setting`, the user's decision 2026-12-11, for a One Piece campaign; only the first pack that is on with one counts, and the page says so): `classes` and `races` (the free rules' ones New character and Level Up offer; a pack's own always; characters keep theirs), `spellLists` (by class name, the free rules' or a pack's: that class's spell picker offers only these, cantrips too), `weaponProfs` (by class: more weapons by name, a free-rules weapon or a pack weapon item matched by its name, `name:<slug>` in `weaponProfs`), `words` (`js/packs/setting-words.js`: Creations, Tricks, Creativity in text, `aria-label`, `title` and announcements, after each render through a MutationObserver; the free rules' spell descriptions are kept, in `.spell-details > p` and `[data-keep-words]`). Edited in a dialog from each pack's section (Add a setting / Change setting). The user chose to keep the app's own Barbarian, Bard, Fighter and Rogue (their automation) and layer the setting's changes, instead of replacing them.
 
 **Pack rules** (`rules`): optional rules for every character while the pack is on, turned on per pack on the Content packs page. `moveRaceIncreases`: in New character, each ability score increase of the race or subrace can go to another ability score; two increases (moved or picked) never go to the same one, and no score goes above 20 that way. Only the ability scores: languages and proficiencies stay as the race has them.
 
 ### How it works
 
-- **Library** (`#/library`, `js/library.js`): everything in use to look up and read, the free rules and the packs that are
+- **Library** (`#/library`, `js/pages/library.js`): everything in use to look up and read, the free rules and the packs that are
   on, from the same data and describers as the rest of the app (nothing is copied). Entries the app doesn't use (a name
   already taken, a missing class or race) are left out. Items, feats and conditions can be added to the character there,
   through the cards' own dialogs.
-- **Importing several files** (`importMany` in `js/pack-page.js`): each file is checked by itself, all good ones are saved
+- **Importing several files** (`importMany` in `js/pages/pack-page.js`): each file is checked by itself, all good ones are saved
   in one step, one question covers every pack that is already there (Cancel keeps those and adds the new ones), and the
   page lists what happened to each file.
-- **Content packs page** (`#/content`, `js/pack-page.js`): add, edit, turn on or off, rename, export, import, delete.
+- **Content packs page** (`#/content`, `js/pages/pack-page.js`): add, edit, turn on or off, rename, export, import, delete.
   Saved as `wasd.packs.v1`, apart from characters.
 - **Choosing a subclass:** Level Up has a Subclass step (New character: the Class step) only when a pack gives a choice.
   Without packs nothing changed. **Change subclass** on the Identity card is for characters that already took the SRD's one.
@@ -147,13 +147,13 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
   player picks again. Renaming the feat moves its picks.
 - **A feat taken twice** (`repeatable`) is saved twice. Its bonuses and picks count twice (an option list gives a pick for
   each, such as a damage type), but it has one counter for its uses and one copy of its spells.
-- **A feat's forms** (`forms`, `js/transform.js`) are shapes the character changes into with a button on the Combat card:
+- **A feat's forms** (`forms`, `js/play/transform.js`) are shapes the character changes into with a button on the Combat card:
   ability scores and bonuses, an Armor Class it can't be lower than, speeds, natural weapons (proficient), no spells, hit
   points back at the start of a turn, levels of exhaustion when it ends, and `beast`: an SRD beast whose body replaces the
   character's, with the same rules as Wild Shape except that the hit points stay the character's own. Saved as
   `raw.combat.form = { feat, name, gear }`; a form whose feat or pack is gone does nothing. Anything else a form does
   (size, senses, resistances, how long it lasts) is its text.
-- **Wild Shape in a druid subclass** (`wildShape`, `js/wild-shape.js`): `cr` (the highest challenge by druid level; the
+- **Wild Shape in a druid subclass** (`wildShape`, `js/play/wild-shape.js`): `cr` (the highest challenge by druid level; the
   limits on flying and swimming stay), `bonusAction`, `heal` (dice for each level of a spell slot spent in a form) and
   `elementals` (the four SRD elementals in `js/data/elementals.js`, from that level, for two uses).
 - **A feat's powers** (`powers` on a feat) work like a subclass's, without a level; "for each level" is the character's.
@@ -210,21 +210,21 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
   says so. Fighting styles also join `WASD.FIGHTING_STYLES` and the `fightingStyle.options` of the classes they name (on
   copies), so a class's own Fighting Style can be one. Renaming a list follows in the lists that add to it. Turning the
   pack off leaves the picks saved but unused.
-- **Optional class features** (`js/class-options.js`, `WASD.packs.classOptionsFor`) are turned on per character, as the
+- **Optional class features** (`js/packs/forms/class-options.js`, `WASD.packs.classOptionsFor`) are turned on per character, as the
   book has it ("consulting with your DM"): each class that has some gets a choice group `optional-<class>` with one more
   pick for each feature from its level, so Level Up shows a new one when it opens. It is a checkbox list that is never
-  counted as open (`optional`), first in `CHOICE_ORDER`. `js/rules.js` reads which are on from the save, before anything
+  counted as open (`optional`), first in `CHOICE_ORDER`. `js/core/rules.js` reads which are on from the save, before anything
   else (`c.opts`). A feature it `replaces` (`WASD.isReplaced`: by name; "X improvement" goes with X, and a row naming
   several, "Favored Enemy and Natural Explorer improvements", only when all are replaced) is hidden on the Features card
   with its choice groups (`WASD.FEATURE_GROUPS`: Favored Enemy, Natural Explorer), its counters and its extra damage row
   (Divine Strike). Its own features are listed as "<class> <level>" from the pack. Its picks are choice groups
   `opt-<class>--<feature>-<kind>` (expertise after Expertise, the rest before it). Renaming the feature or its class moves
   what was turned on and picked. One with a `subclass` counts only for that subclass (renaming the subclass follows).
-- **Companions** are worked out in `js/rules.js` each time (`ch.companions`): their numbers follow the character's level in
+- **Companions** are worked out in `js/core/rules.js` each time (`ch.companions`): their numbers follow the character's level in
   that class, proficiency bonus and abilities. Only the damage each has taken is saved (`combat.companions[id].lost`), so a
   new level raises the maximum without healing it. A long rest brings them to full. Their attacks use the Roll to hit and
   Roll damage buttons, with the roll mode but not the character's conditions, Halfling Lucky or improved critical range.
-- **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs.js`): known fields only, limits on
+- **Safety:** a file or saved pack is copied field by field (`clean...` in `js/packs/check-*.js`): known fields only, limits on
   length, no `<`, `>` or backticks. Every text is escaped when shown. Saved packs that can't be read are kept, not deleted.
 
 ### Limits
@@ -267,7 +267,7 @@ only what is missing.
   spellcasting, plus the spells on a pack class's own list. Items are left out (a character has its own copy). Pack-level
   `rules` are left out. Each entry comes from the first pack that is on and has it, or any pack. The result is small packs
   in the pack format (`packs` in the file, next to `character` or `characters`).
-- **Export** (`js/characters.js`): when there is pack content, a dialog lists it in words (`packsText`) and asks Include
+- **Export** (`js/pages/characters.js`): when there is pack content, a dialog lists it in words (`packsText`) and asks Include
   (checked) or Leave out, with a note about book text; Cancel exports nothing. Export all asks once for all characters.
 - **Import** (`WASD.checkImport`, then `WASD.packs.mergeIn` before the characters are added): the packs are checked like a
   pack file (`checkPacks`); a damaged one refuses the whole file. A pack this browser has (same id) keeps what it has and

@@ -7,7 +7,7 @@
  *   WASD.TOOLS       { artisan, instruments, gaming, other, vehicles }
  *   WASD.backgrounds { Acolyte: { skills, choices, feature, equipment, gold, characteristics } }
  *   WASD.FEATS       { Grappler: { prerequisite: { str: 13 }, summary } }
- * Content packs (js/packs.js) add their own to WASD.backgrounds and WASD.FEATS while they are on (those have `pack`).
+ * Content packs (js/packs/packs.js) add their own to WASD.backgrounds and WASD.FEATS while they are on (those have `pack`).
  * Look one up with WASD.backgroundData(name) and WASD.featData(name): null when there is none.
  *
  * What a feat needs (whyNotFeat checks it; Grappler has only a score):

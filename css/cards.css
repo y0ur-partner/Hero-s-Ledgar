@@ -101,8 +101,6 @@
 .stat dt { font-size: 0.875rem; color: var(--color-muted); }
 .stat dt { display: flex; align-items: center; gap: var(--space-1); }
 .stat dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
-.stat--primary { grid-column: 1 / -1; border-width: 0.125rem; }
-.stat--primary dd { font-size: 1.75rem; }
 
 /* Simple label: value list (Identity, Equipment...) */
 .pair-list { margin: 0 0 var(--space-3); }

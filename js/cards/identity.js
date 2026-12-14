@@ -1,11 +1,11 @@
 /*
  * IDENTITY CARD: name, race, subrace, class, level, background, the
- * character's picture (js/picture.js), Level history (restore an earlier level) and Export.
+ * character's picture (js/play/picture.js), Level history (restore an earlier level) and Export.
  * OWNER: Person C
  *
  * Every Level Up saves the level being left (WASD.saveSnapshot). Restoring a
  * level asks first; the level you leave is saved too, so you can switch back.
- * Import and the full character list are on the Characters page (js/characters.js).
+ * Import and the full character list are on the Characters page (js/pages/characters.js).
  */
 (function (WASD) {
   'use strict';

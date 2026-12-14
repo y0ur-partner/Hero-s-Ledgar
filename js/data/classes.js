@@ -18,11 +18,11 @@
  *   features: { level: [ { name, summary } ] }   class features gained at each level
  *   asi: [4, 8, ...]                   levels with an Ability Score Improvement (a Level Up step)
  *   track: { label: [value at 1, at 2, ...] }    class table numbers that change by level
- *   speedBonus, unarmored, saveAura, halfProf   class rules applied in js/rules.js
+ *   speedBonus, unarmored, saveAura, halfProf   class rules applied in js/core/rules.js
  *   subclass: { level, title, name, features, critOn, choices, ... }   the SRD's one subclass for
  *                                      the class, taken automatically at `level` (e.g. Fighter 3: Champion)
  *                                      unless a content pack has others: WASD.subclassesFor(class)
- * Classes from content packs (js/packs.js) are added to WASD.classData while their pack is on, in this
+ * Classes from content packs (js/packs/packs.js) are added to WASD.classData while their pack is on, in this
  * shape, with `pack` (the pack's name). Code that lists or looks up classes reads WASD.classData each time.
  * RACES:
  *   - Every SRD race: Human, Elf, Dwarf, Halfling, Dragonborn, Gnome,
@@ -72,7 +72,7 @@ WASD.classData = {
       'Rage damage': ['+2', '+2', '+2', '+2', '+2', '+2', '+2', '+2', '+3', '+3'],
     },
     speedBonus: { values: [0, 0, 0, 0, 10, 10, 10, 10, 10, 10], needs: 'noHeavyArmor', name: 'Fast Movement' },
-    rageFrom: 1, recklessFrom: 2, feralInstinct: 7, indomitableMight: 18,           // used in js/rules.js and js/powers.js
+    rageFrom: 1, recklessFrom: 2, feralInstinct: 7, indomitableMight: 18,           // used in js/core/rules.js and js/play/powers.js
     critDice: { name: 'Brutal Critical', steps: [[9, 1], [13, 2], [17, 3]] },       // extra weapon dice on a melee critical hit
     features: {
       1: [
@@ -549,7 +549,7 @@ WASD.classData = {
       spellcasting: { ability: 'cha', slots: [{ level: 1, total: 2, used: 0 }], spells: [] },
       dragonAncestor: true, // the guided build asks for the Draconic Bloodline's dragon
     },
-    flexibleCasting: true, // sorcery points to spell slots and back (js/powers.js)
+    flexibleCasting: true, // sorcery points to spell slots and back (js/play/powers.js)
     asi: [4, 8],
     track: {
       'Sorcery points': [null, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -739,7 +739,7 @@ WASD.featuresAt = function (className, level, subclassName) {
 };
 
 /**
- * Every subclass a class can choose: the SRD's one, then those in the player's content packs (js/packs.js; they have `pack`).
+ * Every subclass a class can choose: the SRD's one, then those in the player's content packs (js/packs/packs.js; they have `pack`).
  * A class from a pack has only a stand-in (`none`) until a pack adds subclasses for it.
  */
 WASD.subclassesFor = function (className) {
@@ -832,7 +832,7 @@ WASD.raceData = {
   Halfling: {
     bonuses: { dex: 2 },
     small: true, // Small: disadvantage on attack rolls with heavy weapons
-    lucky: true, // rerolls a 1 on the d20 (js/dice.js)
+    lucky: true, // rerolls a 1 on the d20 (js/core/dice.js)
     speed: 25,
     languages: ['Common', 'Halfling'], // SRD 5.1 race Languages
     blurb: '+2 Dexterity. Small, lucky and brave.',
@@ -941,7 +941,7 @@ WASD.raceData = {
   },
 };
 
-/** A race's data by name, or null (also for names like "constructor"). Content packs add races (js/packs.js). */
+/** A race's data by name, or null (also for names like "constructor"). Content packs add races (js/packs/packs.js). */
 WASD.raceDef = (name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(WASD.raceData, name) ? WASD.raceData[name] : null);
 
 /**

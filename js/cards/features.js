@@ -1,8 +1,8 @@
 /*
  * FEATURES CARD: three scrolling tabs.
- *   Features   Fighting Style picker, Choices (js/class-choices.js), class table numbers
+ *   Features   Fighting Style picker, Choices (js/play/class-choices.js), class table numbers
  *              (e.g. Rages 3), then class, subclass and race features
- *   Feats      feats taken, Add a feat and Remove (js/feats.js)
+ *   Feats      feats taken, Add a feat and Remove (js/play/feats.js)
  *   Backstory  background, personality traits and backstory
  * OWNER: Person C
  */

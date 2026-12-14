@@ -4,7 +4,7 @@
  * Each theme only overrides the color tokens from base.css. The theme is set
  * on <html data-theme="..."> by the small script in index.html's <head>
  * (saved choice, or the device's dark / more-contrast setting on first visit)
- * and changed from the Settings dialog (js/settings.js).
+ * and changed from the Settings dialog (js/actions/settings.js).
  *
  * Every theme was checked for WCAG AA: 4.5:1 for text, 3:1 for borders,
  * icons and the focus ring, on every background the UI uses.

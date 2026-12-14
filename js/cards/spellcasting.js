@@ -1,7 +1,7 @@
 /*
  * SPELLCASTING CARD: save DC, spell attack, spell slots (use and regain), spells.
  * OWNER: Person C
- * Change spells opens the spell picker (js/spell-picker.js); Cast is in js/spell-cast.js.
+ * Change spells opens the spell picker (js/play/spell-picker.js); Cast is in js/play/spell-cast.js.
  * A long rest (Combat card) restores every slot; a short rest restores pact slots.
  */
 (function () {

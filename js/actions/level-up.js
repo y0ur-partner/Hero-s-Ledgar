@@ -4,7 +4,7 @@
  *
  *   0. Class           which class gains this level. Only for a character with several classes, or after
  *                      "Choose another class" on the Hit points step (multiclassing, js/data/multiclass.js)
- *   0. Subclass        only at the class's subclass level, and only when a content pack (js/packs.js) has
+ *   0. Subclass        only at the class's subclass level, and only when a content pack (js/packs/packs.js) has
  *                      others than the SRD's one. "Choose another class" is then on this step
  *   1. Hit points      take the average, roll the hit die in the app, or type a real-dice roll
  *   2. Ability Score Improvement   only at the class's ASI levels (e.g. 4 and 8): +2 to one
@@ -15,9 +15,9 @@
  *                      class, so without packs it is taken automatically at its level. Missing data is shown
  *                      as missing, never invented.
  *   5. Class choices   only when the level adds picks (invocations, Expertise, Metamagic, a feat's skills...),
- *                      see js/class-choices.js. It comes before the spell steps.
+ *                      see js/play/class-choices.js. It comes before the spell steps.
  *   6. Spells          Cantrips / Spells / Prepared spells, only when the class table gives new ones
- *                      (js/spell-picker.js)
+ *                      (js/play/spell-picker.js)
  *   7. Review          nothing changes until "Confirm level up"
  *
  * Confirming first saves the current level in the character's Level history
@@ -594,5 +594,4 @@
   }
 
   btn.addEventListener('click', open);
-  WASD.levelUp = { open, differences };
 })(window.WASD);

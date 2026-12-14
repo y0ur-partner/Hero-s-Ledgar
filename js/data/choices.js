@@ -73,7 +73,7 @@
       ],
     },
     invocations: { name: 'Eldritch Invocations', type: 'option', options: INVOCATIONS },
-    // A fighting style from a feat, race or pack subclass ("Fighting Style" list in js/packs.js). One a class already has can't be picked.
+    // A fighting style from a feat, race or pack subclass ("Fighting Style" list in js/packs/packs.js). One a class already has can't be picked.
     extraFightingStyle: {
       name: 'Fighting Style (extra)', type: 'option', taken: 'fightingStyles',
       options: Object.keys(WASD.FIGHTING_STYLES).map((n) => opt(WASD.slug(n), n, WASD.FIGHTING_STYLES[n].summary)),
@@ -173,7 +173,7 @@
     signatureSpells: { name: 'Signature Spells', type: 'spell', className: 'Wizard', exactLevel: 3, fromKnown: true, mark: 'signature', source: 'Signature Spells' },
     druidCantrip: { name: 'Bonus Cantrip (Circle of the Land)', type: 'spell', className: 'Druid', maxLevel: 0, source: 'Bonus Cantrip' },
     highElfCantrip: { name: 'High Elf cantrip', type: 'spell', className: 'Wizard', maxLevel: 0, source: 'High Elf', ability: 'int' },
-    // A race or subrace from a content pack: the class list, ability and name come from the race (groupDefs in js/rules.js).
+    // A race or subrace from a content pack: the class list, ability and name come from the race (groupDefs in js/core/rules.js).
     raceCantrips: { name: 'Cantrips (race)', type: 'spell', anyClass: true, maxLevel: 0, source: 'Race' },
     magicalSecrets: { name: 'Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, counted: true, source: 'Magical Secrets' },
     loreSecrets: { name: 'Additional Magical Secrets', type: 'spell', anyClass: true, upToSlots: true, source: 'Additional Magical Secrets' },

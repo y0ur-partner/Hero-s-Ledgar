@@ -10,10 +10,10 @@
  *     WASD.resetCharacter() deletes every character and adds a fresh Kira.
  *
  * RAW INPUTS ONLY. Modifiers, saves, skill bonuses, AC, to-hit, proficiency
- * bonus, passive Perception and spell DC are calculated by js/rules.js.
+ * bonus, passive Perception and spell DC are calculated by js/core/rules.js.
  */
 window.KIRA = {
-  schema: 2, // saved-data version, see js/character-store.js
+  schema: 2, // saved-data version, see js/core/character-store.js
 
   identity: {
     name: 'Kira',

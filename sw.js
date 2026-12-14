@@ -8,7 +8,7 @@
  * Characters are not stored here: they stay in the browser's localStorage.
  * Only runs when the site is served over https (e.g. GitHub Pages), not from file://.
  */
-const CACHE = 'heros-ledger-v1';
+const CACHE = 'heros-ledger-v2';
 const EXTRA = ['./', 'index.html', 'manifest.webmanifest',
   'fonts/atkinson-hyperlegible-latin-400-normal.woff2', 'fonts/atkinson-hyperlegible-latin-700-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];

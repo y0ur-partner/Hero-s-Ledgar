@@ -1,4 +1,4 @@
-// Forms suite: forms a content pack's feat lets a character change into (js/transform.js, js/rules.js), on the Combat card,
+// Forms suite: forms a content pack's feat lets a character change into (js/play/transform.js, js/core/rules.js), on the Combat card,
 // in the feat form, in print and in the Library. Everything here is made up for the tests (no rulebook text) except the SRD wolf.
 // Expected numbers are worked out by hand from the SRD 5.1 (2014 rules).
 const out = [];

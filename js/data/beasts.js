@@ -5,7 +5,7 @@
  * Made from the SRD PDF. If one is wrong, fix its entry, keeping its text identical to the SRD.
  *   { name, size, alignment (missing: unaligned), cr: '1/4', ac, armor ('natural armor' or ''), hp, hitDice, speed,
  *     scores, skills: { Perception: 3 }, senses, languages, traits: [{ name, text }], actions: [{ name, text }], about }
- * js/wild-shape.js reads the attacks, speeds and extra dice out of the text.
+ * js/play/wild-shape.js reads the attacks, speeds and extra dice out of the text.
  */
 WASD.BEASTS = [
   { name: 'Ape', size: 'Medium', cr: '1/2', ac: 12, armor: '', hp: 19, hitDice: '3d8 + 6', speed: '30 ft., climb 30 ft.',

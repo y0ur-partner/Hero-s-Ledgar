@@ -6,7 +6,7 @@
  * The result shows every individual die AND the total, in text, and is
  * announced through the dialog's own live region (the page behind a modal
  * dialog is inert, so the action-bar status can't be heard while it is open).
- * Below it is the roll history: every roll on every card too (js/roll-log.js).
+ * Below it is the roll history: every roll on every card too (js/core/roll-log.js).
  * Attack to-hit and damage rolls live on the Combat card (cards/combat.js).
  */
 (function (WASD) {

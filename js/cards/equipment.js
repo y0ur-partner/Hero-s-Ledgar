@@ -2,7 +2,7 @@
  * EQUIPMENT CARD: three tabs.
  *   Items                  what you carry, with an Equipped button on armor, shields, weapons and
  *                          accessories, Attuned on magic items that need it, Edit and Remove on every
- *                          item, and "Add an item" (the dialogs are in js/items.js)
+ *                          item, and "Add an item" (the dialogs are in js/play/items.js)
  *   Modifiers              what equipped items add (+1 AC, +5 Speed, +3 Strength ...)
  *   Currency & consumables coins, and things you use up (arrows, potions)
  * OWNER: Person C

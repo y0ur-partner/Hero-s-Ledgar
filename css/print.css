@@ -1,5 +1,5 @@
 /*
- * print.css: the paper sheet on the Print page (js/print.js), on the screen and on paper, and the character's picture.
+ * print.css: the paper sheet on the Print page (js/pages/print.js), on the screen and on paper, and the character's picture.
  * The sheet is black on white in every theme: what you see is what comes out of the printer.
  */
 .sheet {

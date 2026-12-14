@@ -1,6 +1,6 @@
 /*
  * elementals.js: the four elementals of the SRD 5.1 a druid subclass from a content pack can let Wild Shape take
- * (js/wild-shape.js), word for word (CC BY 4.0, see README.md). The same shape as js/data/beasts.js, and:
+ * (js/play/wild-shape.js), word for word (CC BY 4.0, see README.md). The same shape as js/data/beasts.js, and:
  *   { kind: 'elemental', vulnerable, resist, immune, immuneTo (conditions) }
  * If one is wrong, fix its entry, keeping its text identical to the SRD.
  */

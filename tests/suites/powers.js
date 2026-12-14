@@ -1,4 +1,4 @@
-// Powers suite: class and race powers that are buttons (js/powers.js), extra critical dice (Brutal
+// Powers suite: class and race powers that are buttons (js/play/powers.js), extra critical dice (Brutal
 // Critical, Savage Attacks) and Compact mode. Expected numbers are worked out by hand (2014 rules, SRD 5.1).
 const out = [];
 const log = (...a) => out.push(a.join(' '));

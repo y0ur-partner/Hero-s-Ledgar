@@ -10,7 +10,7 @@
  *   choices                              more picks at higher levels (js/data/choices.js)
  * and raises WASD.CLASS_MAX_LEVEL to 20 and the spell slot tables to 9th level.
  *
- * Rules applied in js/rules.js (not just listed): Primal Champion (+4 Strength and Constitution,
+ * Rules applied in js/core/rules.js (not just listed): Primal Champion (+4 Strength and Constitution,
  * up to 24), Diamond Soul (all saves), Slippery Mind (Wisdom saves), Superior Critical (18-20),
  * Improved Divine Smite (+1d8 radiant on melee weapon hits), Reliable Talent, Supreme Healing,
  * and unlimited Rage (Barbarian 20) and Wild Shape (Druid 20).

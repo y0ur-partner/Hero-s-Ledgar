@@ -13,8 +13,8 @@
  * Race and subrace are separate choices on the Race step. The SRD has one
  * subrace for Elf, Dwarf, Gnome and Halfling, so it is pre-selected. Dragonborn
  * pick a dragon ancestry; Half-Elves pick two +1 abilities and two skills.
- * Content packs can add races, and subraces to any race (js/packs.js); they ask for the same kinds of picks.
- * The Cleric's Divine Domain is the SRD's only one, Life. With a content pack that has others (js/packs.js),
+ * Content packs can add races, and subraces to any race (js/packs/packs.js); they ask for the same kinds of picks.
+ * The Cleric's Divine Domain is the SRD's only one, Life. With a content pack that has others (js/packs/packs.js),
  * Clerics, Sorcerers and Warlocks choose on the Class step.
  */
 (function (WASD) {

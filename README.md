@@ -54,7 +54,7 @@ reorder cards. The visual order is also the screen-reader reading order.
   lists with forms, and export or import them as files.
 
 **For every player**
-- Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `ACCESSIBILITY.md`).
+- Fully keyboard operable, built for screen readers, checked against WCAG 2.2 AA (see `docs/ACCESSIBILITY.md`).
 - 6 themes (High contrast by default, Dark, Parchment, Volcanic, Forest, Arcane), Large text and Compact mode.
 - Works offline after one visit, and can be installed on a phone or tablet.
 - Everything is saved in the browser. Nothing is sent anywhere.
@@ -79,12 +79,14 @@ No install, no build step.
 index.html                   Page shell: header / content / action zones, dialogs, script tags
 sw.js, manifest.webmanifest  Offline use and "add to home screen" (icons/ has the app icons)
 README.md                    This file
-PLAN.md                      Build plan and status
 AI-DISCLOSURE.md             Record of AI-generated work (course requirement)
-ACCESSIBILITY.md             How accessibility was tested, what was fixed, known limits
 CLAUDE.md                    Standing rules for AI coding sessions
 demo/kira.json               Demo character to import
-docs/                        Design notes (multiclassing and content packs)
+docs/
+  PLAN.md                    Build plan and status
+  ACCESSIBILITY.md           How accessibility was tested, what was fixed, known limits
+  content-pack-format.md     Every field a content pack file can have
+  design-multiclass-and-content-packs.md   How multiclassing and content packs work, and why
 tests/                       Automated tests + how to test: see tests/README.md
 fonts/                       Atkinson Hyperlegible (bundled, so the page works offline)
 css/
@@ -96,62 +98,76 @@ css/
   print.css                  The sheet on the Print page, on screen and on paper; the character's picture
   themes.css                 Volcanic, Dark, High contrast, Forest and Arcane themes + Large text, Compact mode
 js/
-  registry.js                window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
-  dialog.js                  WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
-  tabs.js                    WASD.tabs.render(): one accessible tab component (Equipment, Features)
-  dice.js                    Dice rolling, advantage and disadvantage (no DOM)
-  roll-log.js                Roll history: every roll in play, saved for the open character (no DOM)
-  wizard.js                  WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
-  data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
-  data/classes-high.js       Levels 11 to 20 for every class, spell slots to 9th level
-  data/multiclass.js         Multiclassing: prerequisites, proficiencies, shared spell slots, WASD.classesOf() / gainLevel()
-  data/backgrounds.js        SRD languages, tools, the Acolyte background and the Grappler feat
-  data/equipment.js          SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
-  data/choices.js            Class/subclass/race choice groups and options, WASD.resolveChoices()
-  data/spells.js             Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
-  data/beasts.js             Every SRD 5.1 beast (SRD text, CC BY 4.0), for Wild Shape and the Library
-  data/elementals.js         The four SRD 5.1 elementals, for druid subclasses that can become one
-  packs.js                   Content packs: the player's own classes, subclasses, spells, feats, backgrounds, items, races and lists, checked and saved
-  form-parts.js              Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
-  pack-forms.js              The subclass and spell forms, choosing a subclass, Change subclass
-  feats.js                   Feats (the list in Level Up, the Feats tab, Add a feat) and the feat and background forms
-  items.js                   Add an item, Edit an item, and the item form: magic items and items with their own numbers
-  races.js                   The race and subrace forms for content packs
-  lists.js                   The option list form for content packs (lists of choices, like maneuvers)
-  pack-casting.js            Spellcasting fields for pack classes and subclasses: caster type, ability, spell list, slot table
-  pack-classes.js            The class form for content packs (whole classes, with or without spellcasting)
-  pack-page.js               Content packs page (#/content): on/off, export, import (one or several files), delete
-  library.js                 Library page (#/library): look up and read everything in the free rules and the packs that are on
-  data/changelog.js          "What's new" entries for the Help page
-  rules.js                   5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
-  character-store.js         Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
-  characters.js              Start screen, Characters page (#/characters), export and import
-  help.js                    Help page (#/help) and the tutorial
-  spell-picker.js            Choosing spells (New character, Level Up, Change spells)
-  spell-cast.js              Casting a spell, concentration
-  class-choices.js           Choice pickers: Features card section, Level Up step, New character
-  powers.js                  Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
-  wild-shape.js              Wild Shape: choosing a beast, its attacks and numbers, turning back
-  transform.js               Forms a content pack's feat lets a character change into
-  favorites.js               The star on attacks and spells
-  picture.js                 The character's picture: made smaller, described, saved beside the character
-  notes.js                   Notes page (#/notes): sessions, quests, people, places
-  print.js                   Print page (#/print): the sheet for paper or PDF
-  practice.js                Guided practice: practice character (never saved), guide panel, checked tasks
-  cards/                     One file per card module
-    combat.js  abilities.js  skills.js  spellcasting.js
-    equipment.js  features.js  identity.js
-  hub.js                     Hub screen: renders cards, collapse/expand, Edit layout (Up/Down), Full width
-  router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation
-  quick-page.js              Quick Page overlay: open/close, keys 1–8, focus in/out, Escape
-  settings.js                Settings dialog: theme, Large text, Compact mode, header stats
-  actions/roll.js            Roll button: dice roller and roll history dialog
-  actions/level-up.js        Level Up wizard
-  actions/new-character.js   New character wizard
+  core/                      What everything else stands on
+    registry.js              window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
+    dialog.js                WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
+    tabs.js                  WASD.tabs.render(): one accessible tab component (Equipment, Features)
+    wizard.js                WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
+    dice.js                  Dice rolling, advantage and disadvantage (no DOM)
+    rules.js                 5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
+    character-store.js       Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
+    roll-log.js              Roll history: every roll in play, saved for the open character (no DOM)
+    router.js                #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation
+  data/                      The free rules (SRD 5.1) and "What's new"
+    classes.js               Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
+    classes-high.js          Levels 11 to 20 for every class, spell slots to 9th level
+    multiclass.js            Multiclassing: prerequisites, proficiencies, shared spell slots, WASD.classesOf() / gainLevel()
+    choices.js               Class/subclass/race choice groups and options, WASD.resolveChoices()
+    backgrounds.js           SRD languages, tools, the Acolyte background and the Grappler feat
+    equipment.js             SRD 5.1 weapon and armor tables, WASD.weaponData() / WASD.armorData()
+    spells.js                Every SRD 5.1 spell, cantrips to 9th level (SRD text, CC BY 4.0)
+    beasts.js                Every SRD 5.1 beast (SRD text, CC BY 4.0), for Wild Shape and the Library
+    elementals.js            The four SRD 5.1 elementals, for druid subclasses that can become one
+    changelog.js             "What's new" entries for the Help page
+  packs/                     Content packs, the player's own content. File format: docs/content-pack-format.md
+    shared.js                What these files share: the free rules' data as it was, limits, allowed values, small helpers
+    check-parts.js           Checking a pack: text, numbers, dice, and parts several kinds have (attacks, powers, picks...)
+    check-classes.js         Checking classes, subclasses and optional class features
+    check-content.js         Checking spells, feats, backgrounds, items, races, conditions and option lists
+    check-pack.js            The kinds of entry (KINDS), and checking a whole pack or an imported file
+    build.js                 Puts what the packs that are on contain into the app's data, one step per kind
+    packs.js                 WASD.packs, what the rest of the app uses: the saved packs, and packs inside character files
+    setting-words.js         A campaign setting's own words for spells and spellcasting
+  packs/forms/               The dialogs to type content in
+    form-parts.js            Fields shared by the long forms: groups you can add and remove, bonuses, limited uses
+    pack-forms.js            The subclass and spell forms, choosing a subclass, Change subclass
+    pack-classes.js          The class form for content packs (whole classes, with or without spellcasting)
+    pack-casting.js          Spellcasting fields for pack classes and subclasses: caster type, ability, spell list, slot table
+    class-options.js         The form for optional class features
+    races.js                 The race and subrace forms for content packs
+    lists.js                 The option list form for content packs (lists of choices, like maneuvers)
+    conditions.js            The condition form for content packs
+  play/                      What the cards use: powers, shapes, spells, feats, items
+    powers.js                Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
+    wild-shape.js            Wild Shape: choosing a beast, its attacks and numbers, turning back
+    transform.js             Forms a content pack's feat lets a character change into
+    spell-cast.js            Casting a spell, concentration
+    spell-picker.js          Choosing spells (New character, Level Up, Change spells)
+    class-choices.js         Choice pickers: Features card section, Level Up step, New character
+    feats.js                 Feats (the list in Level Up, the Feats tab, Add a feat) and the feat and background forms
+    items.js                 Add an item, Edit an item, and the item form: magic items and items with their own numbers
+    favorites.js             The star on attacks and spells
+    picture.js               The character's picture: made smaller, described, saved beside the character
+  cards/                     One file per card: combat, abilities, skills, spellcasting, equipment, features, identity
+  pages/                     Screens and pages
+    hub.js                   Hub screen: renders cards, collapse/expand, Edit layout (Up/Down), Full width
+    quick-page.js            Quick Page overlay: open/close, keys 1–8, focus in/out, Escape
+    characters.js            Start screen, Characters page (#/characters), export and import
+    pack-page.js             Content packs page (#/content): on/off, export, import (one or several files), delete
+    library.js               Library page (#/library): look up and read everything in the free rules and the packs that are on
+    notes.js                 Notes page (#/notes): sessions, quests, people, places
+    print.js                 Print page (#/print): the sheet for paper or PDF
+    help.js                  Help page (#/help) and the tutorial
+    practice.js              Guided practice: practice character (never saved), guide panel, checked tasks
+  actions/                   Dialogs opened by the main buttons
+    roll.js                  Roll button: dice roller and roll history dialog
+    level-up.js              Level Up wizard
+    new-character.js         New character wizard
+    settings.js              Settings dialog: theme, Large text, Compact mode, header stats
   app.js                     Bootstrap: loads the characters, fills the header, starts the router
 ```
 
-Script load order in `index.html` matters: registry → data → rules/store → cards → hub/router/quick-page → actions → app.
+Script load order in `index.html` matters: core → data → rules → packs → character store → play and pack forms → cards → pages → actions → app. The seven files directly in `js/packs/` also load in the order listed above.
 
 ## Changing the character
 
@@ -163,7 +179,7 @@ WASD.updateCharacter((raw) => { raw.combat.hp.current -= 5; });   // saves, reca
 
 The redraw keeps keyboard focus on the element with the same `id`, so give buttons inside cards stable ids.
 Characters are saved in `localStorage` (`wasd.roster.v1`). If you change the **shape** of the saved
-character (rename or move fields), bump `SCHEMA` in `js/character-store.js` (and in the test fixture
+character (rename or move fields), bump `SCHEMA` in `js/core/character-store.js` (and in the test fixture
 `tests/fixtures/kira.js`). Old saved data is then ignored instead of breaking the page.
 We use plain `<script>` tags (not ES modules) so the page works when opened straight from disk.
 
@@ -200,7 +216,7 @@ WASD.registerCard({
 
 Rules:
 - **Never hardcode character data in a card.** Read it from `ch` (built by `WASD.rules.derive()` from the open character).
-- **No game math in cards.** Add calculations to `js/rules.js`.
+- **No game math in cards.** Add calculations to `js/core/rules.js`.
 - **Escape text** from the character with `WASD.esc()` before putting it in HTML.
 - **Sub-headings use `ctx.sub`**, never a fixed `<h3>`, so the heading outline is right on both screens.
 - Don't put `<h1>`/`<h2>` in a card body. The shell already provides the card heading.
@@ -212,9 +228,9 @@ names its area.
 
 | Area | Covers | Main files |
 |---|---|---|
-| **A: Shell & navigation** | Hub, Quick Page, routing, zones, Edit layout, settings, Level Up (task 2) | `index.html`, `css/base.css`, `css/layout.css`, `js/registry.js`, `js/hub.js`, `js/router.js`, `js/quick-page.js`, `js/settings.js`, `js/app.js`, `js/actions/level-up.js` |
+| **A: Shell & navigation** | Hub, Quick Page, routing, zones, Edit layout, settings, Level Up (task 2) | `index.html`, `css/base.css`, `css/layout.css`, `js/core/registry.js`, `js/pages/hub.js`, `js/core/router.js`, `js/pages/quick-page.js`, `js/actions/settings.js`, `js/app.js`, `js/actions/level-up.js` |
 | **B: Combat lookup** | The cards used mid-fight (task 1) and the dice roller | `js/cards/combat.js`, `js/cards/abilities.js`, `js/cards/skills.js`, `js/actions/roll.js` |
-| **C: Character content & creation** | Data model, the "story" cards, the guided build (task 3), spells | `js/characters.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js`, `js/actions/new-character.js` |
+| **C: Character content & creation** | Data model, the "story" cards, the guided build (task 3), spells | `js/pages/characters.js`, `js/cards/spellcasting.js`, `js/cards/equipment.js`, `js/cards/features.js`, `js/cards/identity.js`, `js/actions/new-character.js` |
 
 ## Naming
 

@@ -36,7 +36,7 @@
       if (!roll) { rolls.length = 0; return; }
       rolls.unshift(roll);
       rolls.length = Math.min(rolls.length, ROLL_HISTORY);
-      // The long history behind the Roll button has every roll (js/roll-log.js).
+      // The long history behind the Roll button has every roll (js/core/roll-log.js).
       WASD.rollLog.add({ title: roll.title, total: roll.total, detail: [...roll.lines.map((l) => String(l).replace(/\.$/, '')), roll.note].filter(Boolean).join('; ') });
     },
   });
@@ -77,14 +77,14 @@
       deathSaves: { ...(c.deathSaves || { successes: 0, failures: 0 }) },
       hitDiceUsed: c.hitDiceUsed || 0,
       hitDiceOther: c.hitDiceOther && { ...c.hitDiceOther },
-      wildshape: c.wildshape && { ...c.wildshape }, // the form and its hit points; `uses` is added when a form is taken (js/wild-shape.js)
-      form: c.form && { ...c.form }, // a pack feat's form (js/transform.js)
+      wildshape: c.wildshape && { ...c.wildshape }, // the form and its hit points; `uses` is added when a form is taken (js/play/wild-shape.js)
+      form: c.form && { ...c.form }, // a pack feat's form (js/play/transform.js)
     });
     if (undo.length > UNDO_LIMIT) undo.shift();
     return undo[undo.length - 1];
   }
 
-  /** Heal yourself from a power (js/powers.js): can be undone like any healing. Returns the HP gained. */
+  /** Heal yourself from a power (js/play/powers.js): can be undone like any healing. Returns the HP gained. */
   function healSelf(n, label) {
     const before = hpNow().current;
     remember(label);
@@ -180,7 +180,7 @@
         concNote = ` To keep concentrating on ${conc}, make a Constitution saving throw, DC ${Math.max(10, Math.floor(n / 2))}.`;
       }
     }
-    // Falling unconscious ends a rage, unless a feature may still keep you up (js/powers.js).
+    // Falling unconscious ends a rage, unless a feature may still keep you up (js/play/powers.js).
     const rageNote = kind === 'damage' && hp.current === 0 && before.current > 0 ? WASD.powers.onDown(undo[undo.length - 1]) : '';
     let msg;
     if (kind === 'damage') {
@@ -444,7 +444,7 @@
     return v && v > 0 ? v : null;
   };
   WASD.inputs['res-amount'] = (el) => { resUi[el.dataset.res] = el.value; };
-  // Some resources do something when used (Second Wind heals, Rage starts a rage): see js/powers.js.
+  // Some resources do something when used (Second Wind heals, Rage starts a rage): see js/play/powers.js.
   WASD.actions['res-use'] = (el) => { if (!WASD.powers.runFor(el.dataset.res, el)) changeResource(el.dataset.res, 1); };
   WASD.actions['res-regain'] = (el) => changeResource(el.dataset.res, -1);
   // Use again: some counters, once spent, can be used again by spending a spell slot or a use of another counter.
@@ -635,7 +635,7 @@
   };
 
   // ---------- The player's own conditions (content packs): levels, a countdown, ended by a rest ----------
-  // Saved as raw.combat.customConditions [{ name, level, left }]; js/rules.js works out what they do.
+  // Saved as raw.combat.customConditions [{ name, level, left }]; js/core/rules.js works out what they do.
   const customOf = (raw, name) => (raw.combat.customConditions || []).find((x) => x.name === name);
   const unitWord = (unit, n) => `${n} ${n === 1 ? unit.replace(/s$/, '') : unit}`;
   function setCustom(name, on) {

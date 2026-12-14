@@ -6,7 +6,7 @@
  * and the user's default font-size setting. Avoid px for font sizes.
  *
  * Colors come from the team style guide. Contrast is measured against the
- * page background #faf7f2 (ratios in PLAN.md). Themes (css/themes.css)
+ * page background #faf7f2 (ratios in docs/PLAN.md). Themes (css/themes.css)
  * override ONLY these custom properties.
  */
 

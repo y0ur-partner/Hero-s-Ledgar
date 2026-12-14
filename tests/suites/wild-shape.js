@@ -1,4 +1,4 @@
-// Wild Shape suite: the SRD beasts (js/data/beasts.js) and what Wild Shape does (js/wild-shape.js, js/rules.js).
+// Wild Shape suite: the SRD beasts (js/data/beasts.js) and what Wild Shape does (js/play/wild-shape.js, js/core/rules.js).
 // Expected numbers are worked out by hand from the SRD 5.1 stat blocks and the 2014 rules.
 const out = [];
 const log = (...a) => out.push(a.join(' '));

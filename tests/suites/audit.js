@@ -40,7 +40,7 @@ function custom(state) {
 
 /**
  * axe doesn't scroll, so at scroll position 0 a control can sit half under the sticky bottom bar and be
- * reported as too small. That is a false positive (focusing it scrolls it clear: ACCESSIBILITY.md fix 3),
+ * reported as too small. That is a false positive (focusing it scrolls it clear: docs/ACCESSIBILITY.md fix 3),
  * so it is skipped only when the bar overlaps it AND the control itself is at least 24 px tall.
  */
 function underStickyBar(selector) {
@@ -62,7 +62,7 @@ async function audit(state) {
   res.violations.forEach((v) => {
     v.nodes.forEach((n) => {
       const target = n.target.join(' ');
-      if (v.id === 'target-size' && underStickyBar(target)) return; // documented false positive, see ACCESSIBILITY.md
+      if (v.id === 'target-size' && underStickyBar(target)) return; // documented false positive, see docs/ACCESSIBILITY.md
       const key = v.id + ' | ' + target;
       found[key] = found[key] || { impact: v.impact, help: v.help, states: new Set(), targets: new Set(), detail: (n.any[0] || n.all[0] || n.none[0] || {}).message };
       found[key].states.add(state);
