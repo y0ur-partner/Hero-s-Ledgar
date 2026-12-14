@@ -5,7 +5,7 @@
  *
  * "Find by name" also looks at the names inside an entry (a class's features, a list's options) and says which one it
  * found. "Show" and "From" narrow it by kind and by where it comes from. An item, a feat or a condition has a button to
- * add it to the open character: the same dialogs as on the cards (js/play/items.js, js/play/feats.js) with the choice made, and
+ * add it to the open character: the same dialogs as on the cards (js/play/item-dialogs.js, js/play/feats.js) with the choice made, and
  * the Combat card's conditions (js/cards/combat.js).
  *
  * Nothing is copied here: the list is made again from the app's data each time the page is drawn. What a pack entry
@@ -15,10 +15,10 @@
   'use strict';
 
   const { esc, slug } = WASD;
+  const { cap } = WASD.words;
   const K = WASD.packs;
   const PAGE = 30; // results shown at a time
   const SRD = 'Free rules';
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const abilityName = (k) => WASD.rules.abilityName(k);
 
   /** The kinds, in the order of "Show". */

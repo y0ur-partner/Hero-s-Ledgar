@@ -23,7 +23,7 @@
   const btn = document.getElementById('new-character');
   const { esc, signed } = WASD;
   const ABILITIES = WASD.rules.ABILITIES;
-  const shortName = (key) => key.charAt(0).toUpperCase() + key.slice(1);
+  const { cap } = WASD.words;
 
   /** Base scores the player picked, e.g. { str: 15, ... }; missing ones are null. */
   /*
@@ -438,7 +438,7 @@
           const c = WASD.classData[k];
           const subs = WASD.subclassesFor(k).map((s) => s.name).join(', ');
           const sub = c.subclass ? ` ${c.subclass.title} at level ${c.subclass.level}${subs ? `: ${subs}` : ''}.` : '';
-          return { value: k, desc: `${c.blurb ? `${c.blurb} ` : ''}d${c.hitDie} hit die. Saves: ${c.saves.map(shortName).join(', ')}.${sub}${c.pack ? ` From your pack ${c.pack}.` : ''}` };
+          return { value: k, desc: `${c.blurb ? `${c.blurb} ` : ''}d${c.hitDie} hit die. Saves: ${c.saves.map(cap).join(', ')}.${sub}${c.pack ? ` From your pack ${c.pack}.` : ''}` };
         }), f.className);
         // Draconic Bloodline sorcerers pick their dragon ancestor at 1st level.
         const subs = f.className && subOptions(f).length ? `<div class="race-options">${WASD.packForms.subclassChoices(f.className, f.subclassPick, 'subclassPick')}</div>` : '';

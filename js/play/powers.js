@@ -18,7 +18,7 @@
   'use strict';
 
   const { signed, esc } = WASD;
-  const ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+  const { ORD } = WASD.words;
   const sum = (list) => list.reduce((a, b) => a + b, 0);
 
   /** Everything a power needs to know about the character now. */

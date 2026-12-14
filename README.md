@@ -100,6 +100,7 @@ css/
 js/
   core/                      What everything else stands on
     registry.js              window.WASD namespace, registerCard(), esc(), announce(), icon(), data-action handling
+    words.js                 Small text helpers for the whole app: "2 spells", "A, B or C", "3rd"
     dialog.js                WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
     tabs.js                  WASD.tabs.render(): one accessible tab component (Equipment, Features)
     wizard.js                WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
@@ -137,6 +138,10 @@ js/
     races.js                 The race and subrace forms for content packs
     lists.js                 The option list form for content packs (lists of choices, like maneuvers)
     conditions.js            The condition form for content packs
+    entry-form.js            What most content pack dialogs are made of: the steps, Review, saving
+    pack-feats.js            The feat form for content packs
+    pack-backgrounds.js      The background form for content packs
+    pack-items.js            The item form for content packs
   play/                      What the cards use: powers, shapes, spells, feats, items
     powers.js                Class and race powers as buttons (Rage, Second Wind, Divine Smite...)
     wild-shape.js            Wild Shape: choosing a beast, its attacks and numbers, turning back
@@ -144,8 +149,9 @@ js/
     spell-cast.js            Casting a spell, concentration
     spell-picker.js          Choosing spells (New character, Level Up, Change spells)
     class-choices.js         Choice pickers: Features card section, Level Up step, New character
-    feats.js                 Feats (the list in Level Up, the Feats tab, Add a feat) and the feat and background forms
-    items.js                 Add an item, Edit an item, and the item form: magic items and items with their own numbers
+    feats.js                 Feats: the list in Level Up, the Feats tab, Add a feat
+    items.js                 What an item is and does, and putting it on a character
+    item-dialogs.js          Add an item and Edit: magic items and items with their own numbers
     favorites.js             The star on attacks and spells
     picture.js               The character's picture: made smaller, described, saved beside the character
   cards/                     One file per card: combat, abilities, skills, spellcasting, equipment, features, identity

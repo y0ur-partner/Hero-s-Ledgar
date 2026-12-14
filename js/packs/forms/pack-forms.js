@@ -13,11 +13,11 @@
   'use strict';
 
   const { esc } = WASD;
+  const { cap, many } = WASD.words;
   const { slug } = WASD;
   const K = WASD.packs;
   const ABILITIES = WASD.rules.ABILITIES;
   const ORD = ['Cantrip', '1st level', '2nd level', '3rd level', '4th level', '5th level', '6th level', '7th level', '8th level', '9th level'];
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const SKILLS = WASD.rules.SKILLS.map((x) => x.name);
   const COUNTS = (max) => [['0', 'None'], ...Array.from({ length: max }, (_, i) => [String(i + 1), String(i + 1)])];
   // The kinds of tools a subclass can let the player choose from (WASD.TOOLS in js/data/backgrounds.js).
@@ -315,7 +315,6 @@
       ...(pick.cantrips && ownAbility ? { cantripAbility: f.cantripAbility } : {}),
     };
   }
-  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   /** The subclass's skills, tools and languages, in words. */
   function subPickText(s) {
     const p = s.pick || {};

@@ -14,10 +14,10 @@
   'use strict';
 
   const { esc, slug } = WASD;
+  const { ORD } = WASD.words;
   const { input, select, tick, group, levelsFrom } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const { abilityName } = WASD.rules;
-  const ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
   const TYPES = [
     ['', 'Doesn’t cast spells'],

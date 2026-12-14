@@ -13,6 +13,7 @@
   'use strict';
 
   const { esc } = WASD;
+  const { orList, ordinal } = WASD.words;
   const P = () => WASD.spellPicker;
 
   /** One pick (radios) for option and skill groups that allow exactly one; lists otherwise. */
@@ -101,8 +102,6 @@
     return g.summary;
   }
   /** "Arcana, History or Nature" */
-  const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
-  const ordinal = (n) => ['', '1st', '2nd', '3rd'][n] || `${n}th`;
 
   /**
    * The picker for group g (from sheet ch) in a dialog. opts.compact: a dropdown instead of

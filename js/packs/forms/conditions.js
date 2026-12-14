@@ -11,6 +11,7 @@
   'use strict';
 
   const { esc } = WASD;
+  const { cap } = WASD.words;
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
@@ -20,7 +21,6 @@
   const ROLL = [['', 'No change'], ['adv', 'Advantage'], ['dis', 'Disadvantage']];
   const SPEED = [['', 'No change'], ['zero', 'Speed 0'], ['half', 'Speed halved'], ...[5, 10, 15, 20, 30].map((n) => [String(n), `${n} feet less`])];
   const SAVES = [['saveAdv', 'Advantage on saving throws'], ['saveDis', 'Disadvantage on saving throws'], ['saveFail', 'Saving throws that fail automatically']];
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
   /** The effect fields of the condition (p '') or of one level (p 'lvl3-'). */
   const effectFields = (f, p) => `

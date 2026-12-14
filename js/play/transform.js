@@ -16,6 +16,7 @@
   'use strict';
 
   const { esc } = WASD;
+  const { orList } = WASD.words;
   const { abilityName, abilityMod, formatModifier } = WASD.rules;
 
   function list(raw) {
@@ -33,7 +34,6 @@
 
   // ---------- In words ----------
 
-  const orList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
   function words(form) {
     const scores = (form.modifiers || []).map((m) => `${formatModifier(m)}${m.set ? ' (unless already higher)' : ''}`);
     return [

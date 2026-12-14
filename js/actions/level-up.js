@@ -63,12 +63,12 @@
     const tb = track(b);
     Object.keys({ ...ta, ...tb }).forEach((k) => add(k, ta[k] || '—', tb[k] || '—'));
     // Spell slots per slot level, and how many cantrips and spells the class table allows. "—" = none.
-    const ord = (n) => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][n - 1];
+    const { ORD } = WASD.words;
     // With several classes, Pact Magic slots are a line of their own, apart from the shared slots.
-    const slotMap = (sheet) => Object.fromEntries(((sheet.spellcasting || {}).slots || []).map((x) => (many && x.pact ? ['pact', `${x.total} (${ord(x.level)} level)`] : [x.level, x.total])));
+    const slotMap = (sheet) => Object.fromEntries(((sheet.spellcasting || {}).slots || []).map((x) => (many && x.pact ? ['pact', `${x.total} (${ORD[x.level]} level)`] : [x.level, x.total])));
     const sa = slotMap(a);
     const sb = slotMap(b);
-    const slotLines = Object.keys({ ...sa, ...sb }).sort().map((n) => [n === 'pact' ? 'Pact Magic slots' : `${ord(Number(n))}-level spell slots`, String(sa[n] || '—'), String(sb[n] || '—')]);
+    const slotLines = Object.keys({ ...sa, ...sb }).sort().map((n) => [n === 'pact' ? 'Pact Magic slots' : `${ORD[n]}-level spell slots`, String(sa[n] || '—'), String(sb[n] || '—')]);
     // Each casting class has its own numbers. One (or none): the sheet's, with plain labels.
     const casting = (b.spellcasting || {}).classes || [];
     const sets = casting.length > 1

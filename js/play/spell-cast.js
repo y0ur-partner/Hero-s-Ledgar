@@ -27,7 +27,7 @@
   'use strict';
 
   const { signed } = WASD;
-  const ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+  const { ORD } = WASD.words;
   const RITUAL_CLASSES = ['Bard', 'Cleric', 'Druid', 'Wizard'];
   const ABIL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 

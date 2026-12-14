@@ -23,8 +23,8 @@
   'use strict';
 
   const { esc } = WASD;
+  const { cap } = WASD.words;
   const LEVEL_NAME = ['Cantrips', '1st level', '2nd level', '3rd level', '4th level', '5th level', '6th level', '7th level', '8th level', '9th level'];
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const { slug } = WASD;
   const levelOf = (name) => (WASD.rules.spellData(name) || { level: 0 }).level;
 

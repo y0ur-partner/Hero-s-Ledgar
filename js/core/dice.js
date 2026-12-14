@@ -67,9 +67,6 @@
    */
   WASD.rollMode = 'normal'; // 'normal' | 'advantage' | 'disadvantage'
   WASD.rollSkip = false;    // true: the next roll ignores conditions, exhaustion, load and untrained armor
-  /** "A, B and C" (or with word 'or': "A, B or C"). */
-  const list = (names, word = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`);
-  WASD.listNames = list;
   /**
    * Roll a d20 with the current mode: { roll, rolls: [a, b?], mode, text }. Resets the mode.
    *   effects: { adv: [names], dis: [names] } from the rules (conditions, load...); "Ignore" skips these
@@ -97,7 +94,7 @@
       const one = [WASD.dice.roll(1, 20)[0]];
       const luck = luckyReroll(one, opts);
       const r = one[0];
-      const why = adv ? `, advantage${advFrom.length ? ` from ${list(advFrom)}` : ''} cancelled by ${disFrom.length ? list(disFrom) : 'disadvantage'}` : '';
+      const why = adv ? `, advantage${advFrom.length ? ` from ${WASD.listNames(advFrom)}` : ''} cancelled by ${disFrom.length ? WASD.listNames(disFrom) : 'disadvantage'}` : '';
       return { roll: r, rolls: [r], mode: 'normal', text: `${r}${luck}${why}` };
     }
     const mode = adv ? 'advantage' : 'disadvantage';
@@ -105,7 +102,7 @@
     const rolls = [WASD.dice.roll(1, 20)[0], WASD.dice.roll(1, 20)[0]];
     const luck = luckyReroll(rolls, opts);
     const kept = adv ? Math.max(...rolls) : Math.min(...rolls);
-    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${luck}${from.length ? `, from ${list(from)}` : ''}` };
+    return { roll: kept, rolls, mode, text: `${kept} (${mode}: ${rolls[0]} and ${rolls[1]})${luck}${from.length ? `, from ${WASD.listNames(from)}` : ''}` };
   };
   WASD.inputs['roll-skip'] = (el) => {
     WASD.rollSkip = el.checked;

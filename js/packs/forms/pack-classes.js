@@ -11,6 +11,7 @@
   'use strict';
 
   const { esc, slug } = WASD;
+  const { cap, many } = WASD.words;
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
@@ -22,8 +23,6 @@
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
   const STYLES = Object.keys(WASD.FIGHTING_STYLES);
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const isCategory = (x) => x === 'simple' || x === 'martial';
   const weaponNamed = (n) => WASD.WEAPONS.find((w) => K.same(w.name, n) || w.id === n);
   const ARMORS = () => WASD.ARMOR.filter((a) => a.cat !== 'shield');

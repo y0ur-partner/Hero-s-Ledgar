@@ -206,7 +206,7 @@
     const out = { name, kind };
     if (table && s.stats) out.stats = (kind === 'weapon' ? cleanWeapon : cleanArmor)(s.stats, name);
     else if (table && s.bases !== undefined && s.bases !== null) {
-      // Any of these (or 'any'): the player picks one when the item is added to a character (js/play/items.js).
+      // Any of these (or 'any'): the player picks one when the item is added to a character (js/play/item-dialogs.js).
       out.bases = s.bases === 'any' ? 'any' : known(s.bases, table.map((x) => x.id), `${name}: a ${kind} it can be`);
       if (out.bases !== 'any' && out.bases.length < 2) fail(`${name}: give two or more ${kind === 'weapon' ? 'weapons' : 'kinds of armor'} it can be, or any.`);
     } else if (table) out.base = oneOf(s.base, table.map((x) => x.id), `${name}: the ${kind} it is based on`);

@@ -4,6 +4,7 @@
 (function (WASD) {
   'use strict';
 
+  const { cap } = WASD.words;
   const { FORMAT, VERSION, MAX, SRD_CLASSES, SRD_RACES, same, newId, Problem, fail, isObject, listOf, nameOf, known, namesOf, cleanSubclass,
     cleanClassOption, cleanClass, cleanSpell, cleanFeat, cleanBackground, cleanItem, cleanRace, cleanSubrace, cleanCondition, cleanList } = WASD.packParts;
 
@@ -29,7 +30,6 @@
     const name = nameOf(p.name, 'The pack’s name');
     const out = { id: typeof p.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(p.id) ? p.id : newId(), name, on: p.on !== false };
     KIND_NAMES.forEach((k) => {
-      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
       out[k] = listOf(p[k], cap(KINDS[k].many), MAX[k]).map((s, i) => KINDS[k].clean(s, `${cap(KINDS[k].one)} ${i + 1}`));
       const twice = out[k].find((s, i) => out[k].findIndex((x) => sameEntry(x, s)) !== i);
       if (twice) fail(`${twice.name} is in the pack twice.`);

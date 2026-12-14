@@ -10,17 +10,17 @@
   'use strict';
 
   const { esc } = WASD;
+  const { cap, many } = WASD.words;
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { open, boxes, boxed, COUNTS, picksFrom, pickFields, pair, PICK_WORDS } = F.entryForm;
+  const { open, boxes, boxed, COUNTS, picksFrom, pickFields, pair } = F.entryForm;
+  const { PICK_WORDS } = WASD.featUI;
   const { val, names, whole, input, number, area, select, tick, group, onSelect, levelsFrom, badText, rowIds, addRow, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const KEYS = ABILITIES.map((a) => a.key);
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const isCategory = (x) => x === 'simple' || x === 'martial';
   const weaponNamed = (n) => WASD.WEAPONS.find((w) => K.same(w.name, n) || w.id === n);
   const spellNamed = (n) => WASD.spells.find((s) => K.same(s.name, n));

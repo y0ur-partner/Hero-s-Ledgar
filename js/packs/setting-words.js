@@ -8,13 +8,13 @@
 (function (WASD) {
   'use strict';
 
+  const { cap } = WASD.words;
   // Longest first, so "spellcasting ability" is changed before "spellcasting".
   const PAIRS = [
     ['spellcasting ability', 'creative ability'], ['spell save DC', 'creation save DC'], ['spell attack', 'creation attack'],
     ['spell slots', 'creation slots'], ['spell slot', 'creation slot'], ['spellcasting', 'creativity'],
     ['spells', 'creations'], ['spell', 'creation'], ['cantrips', 'tricks'], ['cantrip', 'trick'],
   ];
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // Whole words only, any case: "Spells" -> "Creations", "SPELLS" -> "CREATIONS".
   const RULES = PAIRS.map(([from, to]) => [new RegExp(`\\b${from.replace(/ /g, '\\s+')}\\b`, 'gi'), to]);
   function swap(text) {

@@ -293,7 +293,6 @@
 
   // ---------- Attack rows a subclass or optional class feature adds (ATTACK in docs/content-pack-format.md) ----------
 
-  const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
   const DICE = /^([1-9]\d?)d(4|6|8|10|12|20)$/;
   const addAttacks = (f, list) => (list || []).forEach((a) => addRow(f, 'atk', {
     name: a.name, level: String(a.level), ability: a.ability[0], ability2: a.ability[1] || '', hit: a.spell ? 'spell' : 'weapon',
@@ -312,11 +311,11 @@
         + select(f, `${p}hit`, 'Attack bonus', [['weapon', 'Like a weapon'], ['spell', 'Like a spell attack']], { narrow: true })
         + select(f, `${p}die`, 'Damage die', [['', 'Dice I type'], ...dieColumns(f), ['Martial Arts', 'The Monk’s Martial Arts die']])
         + (f[`${p}die`] ? select(f, `${p}count`, 'How many of that die', COUNT10, { narrow: true }) : input(f, `${p}dice`, 'Damage dice', { max: 6, hint: 'For example: 1d6.' }))
-        + select(f, `${p}type`, 'Damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true })
+        + select(f, `${p}type`, 'Damage type', WASD.packs.DAMAGE.map((t) => [t, t]), { narrow: true })
         + tick(f, `${p}noMod`, 'No ability modifier on the damage')
         + input(f, `${p}range`, 'Range (optional)', { max: 40, hint: 'For example: 30/120 feet. Leave empty for a melee attack.' })
         + input(f, `${p}extraDice`, 'Extra damage dice (optional)', { max: 6, hint: 'Rolled with it, for example: 1d4.' })
-        + (val(f, `${p}extraDice`) ? select(f, `${p}extraType`, 'Extra damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true }) : '')
+        + (val(f, `${p}extraDice`) ? select(f, `${p}extraType`, 'Extra damage type', WASD.packs.DAMAGE.map((t) => [t, t]), { narrow: true }) : '')
         + input(f, `${p}note`, 'Note (optional)', { max: 200, hint: 'For example: bonus action, once per turn.' })
         + onlyWith(f, p))}`;
   const attacksFrom = (f) => filled(f, 'atk', 'name').map((n) => {
@@ -453,8 +452,8 @@
         + (dieColumns(f).length ? select(f, `${p}die`, 'Die', [['', 'Dice I type'], ...dieColumns(f)]) : '')
         + (f[`${p}die`] ? select(f, `${p}count`, 'How many of that die', COUNT10, { narrow: true }) : input(f, `${p}dice`, 'Dice (optional)', { max: 6, hint: 'For example: 1d6. Leave empty for a bonus only.' }))
         + select(f, `${p}by`, 'Plus', EXTRA_BY, { narrow: true })
-        + select(f, `${p}type`, 'Damage type', [['weapon', 'The weapon’s type'], ...DAMAGE_TYPES.map((t) => [t, t])], { narrow: true })
-        + (f[`${p}type`] && f[`${p}type`] !== 'weapon' ? select(f, `${p}type2`, 'Or the player chooses between it and', [['', 'No other type'], ...DAMAGE_TYPES.filter((t) => t !== f[`${p}type`]).map((t) => [t, t])], { narrow: true }) : '')
+        + select(f, `${p}type`, 'Damage type', [['weapon', 'The weapon’s type'], ...WASD.packs.DAMAGE.map((t) => [t, t])], { narrow: true })
+        + (f[`${p}type`] && f[`${p}type`] !== 'weapon' ? select(f, `${p}type2`, 'Or the player chooses between it and', [['', 'No other type'], ...WASD.packs.DAMAGE.filter((t) => t !== f[`${p}type`]).map((t) => [t, t])], { narrow: true }) : '')
         + input(f, `${p}note`, 'When (optional)', { max: 200, hint: 'For example: once on each of your turns, when a weapon attack hits.' })
         + onlyWith(f, p))}`;
   const extraDamageFrom = (f) => filled(f, 'xd', 'name').map((n) => {
@@ -531,7 +530,7 @@
             + (f[`${q}hit`] === 'number' ? number(f, `${q}hitNum`, 'To hit bonus', { min: -5, max: 20 }) + tick(f, `${q}hitProf`, 'Add your proficiency bonus to hit') : '')
             + input(f, `${q}dice`, 'Damage dice', { max: 6, hint: 'For example: 1d8.' })
             + number(f, `${q}bonus`, 'Damage bonus', { min: -5, max: 20 }) + tick(f, `${q}damageProf`, 'Add your proficiency bonus to the damage')
-            + select(f, `${q}type`, 'Damage type', DAMAGE_TYPES.map((t) => [t, t]), { narrow: true })
+            + select(f, `${q}type`, 'Damage type', WASD.packs.DAMAGE.map((t) => [t, t]), { narrow: true })
             + input(f, `${q}range`, 'Range (optional)', { max: 40, hint: 'For example: 5 ft.' })
             + input(f, `${q}note`, 'Note (optional)', { max: 200 }));
         }).join(''))}`;

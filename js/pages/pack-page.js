@@ -1,18 +1,18 @@
 /*
  * pack-page.js: the Content packs page (#/content). Add, edit, turn on or off, export, import and delete the
  * player's own classes, subclasses, spells, feats, backgrounds, items, races, subraces and option lists. The data is
- * in js/packs/packs.js, the dialogs in js/packs/forms/pack-forms.js, js/packs/forms/pack-classes.js, js/play/feats.js, js/play/items.js, js/packs/forms/races.js and js/packs/forms/lists.js.
+ * in js/packs/packs.js, the dialogs in js/packs/forms/.
  */
 (function (WASD) {
   'use strict';
 
   const { esc, slug } = WASD;
+  const { cap, many } = WASD.words;
   const K = WASD.packs;
   const F = WASD.packForms;
   let importError = '';
   let importResult = null; // after several files: { title, rows: [{ file, text, bad }] }, shown under the field
 
-  const many = (n, one, more) => `${n} ${n === 1 ? one : more || `${one}s`}`;
   const countText = (p) => K.KIND_NAMES.filter((k) => p[k].length).map((k) => many(p[k].length, K.KINDS[k].one, K.KINDS[k].many)).join(', ') || 'Empty';
   const packOf = (el) => K.list().find((p) => p.id === el.dataset.pack);
   const keyOf = (kind, s) => (kind === 'subclasses' || kind === 'classOptions' ? `${slug(s.class)}-${slug(s.name)}` : kind === 'subraces' ? `${slug(s.race)}-${slug(s.name)}` : slug(s.name));
@@ -41,7 +41,6 @@
   /** The dialog for a kind of entry: F.class, F.subclass, F.classOption, F.spell, F.feat, F.background, F.item, F.race, F.subrace or F.list. */
   const formOf = (kind) => (kind === 'lists' ? F.list : kind === 'classOptions' ? F.classOption : F[K.KINDS[kind].one]);
   const idOf = (kind) => K.KINDS[kind].one.replace(/ /g, '-'); // 'option list' -> 'option-list'
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   WASD.actions['pack-add'] = (el) => formOf(el.dataset.kind)({ opener: el });
   WASD.actions['pack-edit'] = (el) => {
     const entry = entryOf(el);
