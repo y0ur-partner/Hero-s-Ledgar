@@ -349,32 +349,39 @@
   const POWER_STATS = () => Object.keys(WASD.rules.STAT_LABELS).filter((k) => !ABILITIES.some((a) => a.key === k)).map((k) => [k, WASD.rules.STAT_LABELS[k]]);
   const POWER_BONUS = [1, 2];
   const addPowers = (f, list) => (list || []).forEach((q) => addRow(f, 'pow', {
-    name: q.name, level: String(q.level), text: q.text, spends: q.spends || '', armor: q.armor || '', noShield: !!q.noShield,
+    name: q.name, level: String(q.level || 1), text: q.text, spends: q.spends || '', armor: q.armor || '', noShield: !!q.noShield,
     temp: q.tempPerLevel ? String(q.tempPerLevel) : '', group: q.group || '', free: q.freeSwitch ? String(q.freeSwitch) : '',
+    advAttack: (q.advantage || []).includes('attack'), advCheck: (q.advantage || []).includes('check'), advSave: (q.advantage || []).includes('save'), weapon: q.weapon ? String(q.weapon) : '', stays: !!q.stays,
     ...Object.fromEntries((q.modifiers || []).slice(0, 2).flatMap((m, i) => [[`b${i + 1}stat`, m.stat], [`b${i + 1}by`, m.ability || String(m.value)]])),
   }));
   /** The amount of a power's bonus: a number, or an ability modifier. */
   const BONUS_BY = [...ABILITIES.map((a) => [a.key, `Your ${a.name} modifier (at least 1)`]), ...[1, 2, 3, 4, 5, 10, 15].map((n) => [String(n), `+${n}`])];
-  const powerRows = (f, { from, unit }) => `
+  /** feat: a feat's powers, which have no level. */
+  const powerRows = (f, { from, unit, feat }) => `
       <h3>Powers switched on</h3>
       <p class="hint">A power the player starts and ends, like a rage. While it is on, its bonuses are added for you. It can spend a use of one of the limited uses above.</p>
       ${rows(f, 'pow', 'Power', 'name', { level: String(from), armor: '', b1stat: '', b2stat: '' }, (p) => input(f, `${p}name`, 'Name', { max: 60 })
-        + select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true })
+        + (feat ? '' : select(f, `${p}level`, `From ${unit}`, levelsFrom(from), { narrow: true }))
         + input(f, `${p}text`, 'What it does', { max: 200, hint: 'Shown while it is on. For example: bonus action, lasts 1 minute.' })
         + input(f, `${p}spends`, 'Spends a use of (optional)', { max: 60, hint: 'The name of a limited use, for example the power’s own uses.' })
         + select(f, `${p}armor`, 'Works only', [['', 'In any armor'], ['light', 'In light armor or none'], ['none', 'Without armor']], { narrow: true })
         + tick(f, `${p}noShield`, 'Not with a shield')
-        + select(f, `${p}temp`, 'Temporary hit points when it starts', [['', 'None'], ...COUNT10.map(([n]) => [n, `${n} for each class level`])], { narrow: true })
+        + select(f, `${p}temp`, 'Temporary hit points when it starts', [['', 'None'], ...COUNT10.map(([n]) => [n, `${n} for each ${feat ? 'level' : 'class level'}`])], { narrow: true })
         + input(f, `${p}group`, 'One of a group (optional)', { max: 60, hint: 'Powers with the same group name: only one is on at a time.' })
         + (val(f, `${p}group`) ? select(f, `${p}free`, 'Changing to another of the group is free', [['', 'Never'], ...levelsFrom(from).map(([n, t]) => [n, `From ${t.toLowerCase()}`])], { narrow: true }) : '')
         + POWER_BONUS.map((i) => select(f, `${p}b${i}stat`, `Bonus ${i} (optional)`, [['', 'None'], ...POWER_STATS()], { narrow: true })
-          + (f[`${p}b${i}stat`] ? select(f, `${p}b${i}by`, `Bonus ${i} amount`, BONUS_BY, { narrow: true }) : '')).join(''))}`;
+          + (f[`${p}b${i}stat`] ? select(f, `${p}b${i}by`, `Bonus ${i} amount`, BONUS_BY, { narrow: true }) : '')).join('')
+        + tick(f, `${p}advAttack`, 'Advantage on attack rolls') + tick(f, `${p}advCheck`, 'Advantage on ability checks') + tick(f, `${p}advSave`, 'Advantage on saving throws')
+        + select(f, `${p}weapon`, 'Weapons, natural weapons and unarmed strikes: to hit and damage', [['', 'No bonus'], ['halfProf', '+ half the proficiency bonus'], ...[1, 2, 3, 4, 5].map((n) => [String(n), `+${n}`])], { narrow: true, hint: 'Not added to a magic weapon’s own bonus: the higher one counts.' })
+        + tick(f, `${p}stays`, 'Stays on through rests'))}`;
   const powersFrom = (f) => filled(f, 'pow', 'name').map((n) => {
     const p = `pow${n}-`;
     const by = (i) => f[`${p}b${i}by`] || 'int';
     return {
       name: val(f, `${p}name`), level: Number(f[`${p}level`]), text: val(f, `${p}text`), ...(val(f, `${p}spends`) ? { spends: val(f, `${p}spends`) } : {}),
       ...(f[`${p}armor`] ? { armor: f[`${p}armor`] } : {}), ...(f[`${p}noShield`] ? { noShield: true } : {}),
+      advantage: [['advAttack', 'attack'], ['advCheck', 'check'], ['advSave', 'save']].filter(([k]) => f[p + k]).map(([, v]) => v),
+      ...(f[`${p}weapon`] ? { weapon: f[`${p}weapon`] === 'halfProf' ? 'halfProf' : Number(f[`${p}weapon`]) } : {}), ...(f[`${p}stays`] ? { stays: true } : {}),
       ...(f[`${p}temp`] ? { tempPerLevel: Number(f[`${p}temp`]) } : {}), ...(val(f, `${p}group`) ? { group: val(f, `${p}group`), ...(f[`${p}free`] ? { freeSwitch: Number(f[`${p}free`]) } : {}) } : {}),
       modifiers: POWER_BONUS.filter((i) => f[`${p}b${i}stat`]).map((i) => ({ stat: f[`${p}b${i}stat`], ...(/^\d+$/.test(by(i)) ? { value: Number(by(i)) } : { ability: by(i) }) })),
     };
@@ -389,7 +396,8 @@
     }
     return null;
   }
-  const powerText = (list, lo) => (list || []).map((q) => `${q.name} (a power to switch on, on the Combat card${q.level > (lo || 1) ? ` from level ${q.level}` : ''})`);
+  const powerGives = (q) => [WASD.rules.advantageWords(q.advantage || []), q.weapon ? `+${q.weapon === 'halfProf' ? ' half your proficiency bonus' : q.weapon} to hit and damage with weapons, natural weapons and unarmed strikes` : ''].filter(Boolean).join('; ');
+  const powerText = (list, lo) => (list || []).map((q) => `${q.name} (a power to switch on, on the Combat card${q.level > (lo || 1) ? ` from level ${q.level}` : ''}${powerGives(q) ? `: ${powerGives(q)}` : ''})`);
 
   // ---------- Other speeds: climb, swim, fly (SPEEDS in js/packs.js) ----------
 

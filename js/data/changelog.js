@@ -4,6 +4,16 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-13',
+    title: 'A history of all your rolls, and feat powers in content packs',
+    items: [
+      'The Roll button now opens a roll history too: every roll on every card, newest first, with the time. Before, checks, saves, death saves and hit dice were not kept.',
+      'It keeps the last 100 rolls, also after you close the page. Press Clear roll history to empty it. Opening another character starts a new one.',
+      'A feat in a content pack can have powers to switch on and off on the Combat card, as subclasses already could.',
+      'A power can give advantage on attack rolls, ability checks and saving throws, or make your weapons, unarmed strikes and natural weapons (the claws of a form or a beast) better. A magic weapon keeps its own bonus when that is higher. A power can also stay on through rests.',
+    ],
+  },
+  {
     date: '2026-12-12',
     title: 'Wild Shape on the Combat card, and forms in content packs',
     items: [

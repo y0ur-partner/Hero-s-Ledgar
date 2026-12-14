@@ -50,6 +50,7 @@
     if (what === 'Initiative' && WASD.powers) notes.push(WASD.powers.onInitiative()); // Perfect Self, Superior Inspiration
     const note = notes.filter(Boolean).join(' ');
     WASD.lastCheck = { what, roll, rollText: d.text, mod, total, note, again, save: /saving throw$/.test(what) };
+    WASD.rollLog.add({ title: what, total, detail: `d20 rolled ${d.text}, ${WASD.signed(mod)}${note ? `. ${note}` : ''}` });
     WASD.showCheck();
     WASD.announce(`${prefix}${what}: rolled ${d.text}, ${WASD.signed(mod)}, total ${total}.${note ? ` ${note}` : ''}`);
   };

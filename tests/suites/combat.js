@@ -175,11 +175,33 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     $('#roll-count').value = '2';
     $('[data-sides="6"]').click(); await tick(150);
     ok(/2d6\+3: rolled \d, \d/.test($('#roll-detail').textContent), 'two dice listed: ' + $('#roll-detail').textContent);
+    // The roll history: every roll of this page so far, newest first, with its time.
+    const rollsNow = () => [...document.querySelectorAll('#roll-history li')].map((x) => x.textContent.replace(/\s+/g, ' ').trim());
+    ok(/^Dice roller: 2d6\+3: \d+ .*rolled \d, \d, modifier \+3$/.test(rollsNow()[0]) && rollsNow().length === WASD.rollLog.list().length, 'the dice roller is in the history: ' + rollsNow()[0]);
+    ok($('#roll-log').getAttribute('tabindex') === '0' && $('#' + $('#roll-log').getAttribute('aria-labelledby')).textContent === 'Roll history', 'a labelled box that takes focus');
     $('#roll-count').value = '0';
     $('[data-sides="100"]').click(); await tick(100);
     ok(!$('#roll-error').hidden, 'bad count shows error');
     $('#roll-dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await tick(100);
     ok(!$('#roll-dialog').open && document.activeElement.id === 'roll-btn', 'Escape closes, focus returns to Roll');
+    location.hash = '#/card/abilities'; await tick(100); click('#save-dex'); await tick(100);
+    location.hash = '#/card/combat'; await tick(100); click('#roll-hit-shortsword'); await tick(100);
+    WASD.updateCharacter((r) => { r.combat.hp.current = 0; }); await tick(100); click('#death-roll'); await tick(100);
+    click('#roll-btn'); await tick(100);
+    ok(/^Death save: \d+, /.test(rollsNow()[0]) && /^Shortsword: roll to hit: \d+ to hit/.test(rollsNow()[1]) && /^Dexterity saving throw: \d+ .*d20 rolled/.test(rollsNow()[2]), 'death saves, attacks and saves are kept: ' + rollsNow().slice(0, 3).join(' | '));
+    const kept = JSON.parse(localStorage.getItem('wasd.rolls.v1'));
+    ok(kept.rolls.length === WASD.rollLog.list().length && kept.id === WASD.listCharacters().find((c) => c.active).id, 'saved for this character');
+    document.dispatchEvent(new Event('wasd:character-replaced'));
+    ok(WASD.rollLog.list().length === kept.rolls.length && WASD.rollLog.list()[0].title === 'Death save', 'read back as after a reload');
+    for (let i = 0; i < 120; i++) WASD.rollLog.add({ title: `<b>${i}` });
+    ok(WASD.rollLog.list().length === 100 && WASD.rollLog.list()[0].title === '<b>119', 'a hundred at most');
+    click('#roll-log-clear'); await tick(150);
+    ok(!WASD.rollLog.list().length && $('#roll-log').hidden && document.activeElement.id === 'close-roll' && /Roll history cleared/.test($('#roll-result').textContent) && /No rolls yet/.test($('#roll-log-hint').textContent), 'Clear empties it, says so, and focus moves to Close');
+    click('#close-roll'); await tick(100);
+    WASD.rollLog.add({ title: 'Mine' }); WASD.startPractice(JSON.parse(JSON.stringify(window.KIRA))); await tick(100);
+    ok(!WASD.rollLog.list().length, 'practice starts without rolls'); WASD.rollLog.add({ title: 'Practice' }); WASD.endPractice(); await tick(100);
+    ok(WASD.rollLog.list().map((r) => r.title).join() === 'Mine', 'practice rolls aren’t saved, yours are still there');
+    WASD.updateCharacter((r) => { r.combat.hp.current = r.combat.hp.max; });
 
     // Delete character (Characters page) uses the confirm dialog: Cancel is focused first and keeps everything.
     location.hash = '#/characters'; await tick(150);

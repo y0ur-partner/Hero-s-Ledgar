@@ -145,8 +145,12 @@
       </div>
       <!-- Screen-reader announcement of each result (the page behind this dialog is inert). -->
       <p id="roll-result" class="visually-hidden" role="status" aria-live="polite"></p>
-      <h3 class="roll-history-title">Recent rolls</h3>
-      <ul id="roll-history" class="plain-list"></ul>
+      <h3 class="roll-history-title" id="roll-log-title">Roll history</h3>
+      <p class="hint" id="roll-log-hint"></p>
+      <div class="roll-log" id="roll-log" role="region" aria-labelledby="roll-log-title" aria-describedby="roll-log-hint" tabindex="0" hidden>
+        <ol id="roll-history" class="plain-list"></ol>
+      </div>
+      <div class="button-row"><button type="button" id="roll-log-clear" class="btn btn--small" hidden>Clear roll history</button></div>
       <button type="button" id="close-roll" class="btn">Close</button>
     </div>
   </dialog>
@@ -230,6 +234,7 @@
   <script src="js/rules.js"></script>
   <script src="js/packs.js"></script>
   <script src="js/character-store.js"></script>
+  <script src="js/roll-log.js"></script>
   <script src="js/spell-picker.js"></script>
   <script src="js/spell-cast.js"></script>
   <script src="js/class-choices.js"></script>

@@ -14,7 +14,7 @@
   const K = WASD.packs;
   const F = WASD.packForms;
   const E = F.entry;
-  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowIds, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
+  const { val, names, whole, input, number, area, select, tick, group, onSelect, badText, addRow, rowIds, rowActions, rows, filled, addBonuses, bonusRows, bonusesFrom, bonusError, bonusText, USES, usesValue, usesFrom, usesError, againValue, againFrom, againField, listRows, listPicksFrom, addListPicks, listPickText, powerRows, addPowers, powersFrom, powerError, powerText, addSpeeds, speedFields, speedsFrom, speedError, speedText } = WASD.formParts;
   const ABILITIES = WASD.rules.ABILITIES;
   const SKILLS = WASD.rules.SKILLS.map((s) => s.name);
   const { abilityName } = WASD.rules;
@@ -51,6 +51,7 @@
       (s.spells || []).length ? `the ${s.spells.length === 1 ? 'spell' : 'spells'} ${WASD.listNames(s.spells)}` : '',
       ...(s.spellCosts || []).map((x) => `${x.spell} ${WASD.rules.spellCostWords(x)}${x.cost ? '' : ', no spell slot'}`),
       ...listPickText(s.listPicks),
+      ...powerText(s.powers, 1),
       ...(s.forms || []).map((x) => `the form ${x.name} (a button on the Combat card)${WASD.forms.words(x).length ? `: ${WASD.forms.words(x).join(', ')}` : ''}`),
     ].filter(Boolean);
   }
@@ -303,6 +304,7 @@
     f.unarmedDie = s.unarmedDie || '';
     f.unarmedDex = !!s.unarmedDex;
     addForms(f, s.forms);
+    addPowers(f, s.powers);
     f.powerWeapons = s.powerAttack ? s.powerAttack.weapons : '';
     f.powerHit = s.powerAttack ? String(s.powerAttack.hit) : '-5';
     f.powerDamage = s.powerAttack ? String(s.powerAttack.damage) : '10';
@@ -357,7 +359,7 @@
       spellClass: Number(f['pick-cantrips']) || Number(f['pick-spells']) ? f.spellClass || '' : '',
       cantripsAttack: !!Number(f['pick-cantrips']) && !!f.cantripsAttack,
       mediumArmor: { ...(f.mediumDex ? { maxDex: Number(f.mediumDex) } : {}), ...(f.mediumStealth ? { stealth: true } : {}) },
-      listPicks: listPicksFrom(f, false),
+      listPicks: listPicksFrom(f, false), powers: powersFrom(f),
     };
   };
   F.feat = ({ opener, entry }) => open({
@@ -440,7 +442,7 @@
         },
       },
       {
-        title: 'Uses and spells (optional)',
+        title: 'Uses, powers and spells (optional)',
         rerenderOnChange: onSelect,
         actions: rowActions,
         render: ({ fields: f }) => `
@@ -450,6 +452,7 @@
             + select(f, `${p}rest`, 'Uses come back after', [['long', 'A long rest'], ['short', 'A short or long rest']]) + againField(f, p)
             + input(f, `${p}addsTo`, 'Adds to this counter, if the character has it (optional)', { max: K.MAX.name, hint: 'For example: Superiority Dice. The uses join that counter instead of getting their own.' })
             + select(f, `${p}die`, 'Its die (optional)', [['', 'No die'], ...DIE_SIZES.map((d) => [d, d])], { narrow: true, hint: 'Shown with the counter, and named when it joins a counter with another die.' }))}
+          ${powerRows(f, { from: 1, unit: 'character level', feat: true })}
           <h3>Spells</h3>
           <p class="hint">Cantrips can be cast at will, other spells once per long rest without a spell slot.</p>
           ${costsFrom(f, entry).length ? `<p>From the pack’s file, and kept when you save: ${esc(costsFrom(f, entry).map((x) => `${x.spell} ${WASD.rules.spellCostWords(x)}`).join('; '))}.</p>` : ''}
@@ -462,7 +465,7 @@
           ${select(f, 'spellAbility', 'Spellcasting ability for these spells', [['', 'Choose'], ...ABILITIES.map((a) => [a.key, a.name])], { narrow: true })}
           ${tick(f, 'spellSlots', 'They can also be cast with spell slots')}`,
         validate({ fields: f }) {
-          const e = usesError(f) || badText(f, filled(f, 'uses', 'name').map((n) => `uses${n}-addsTo`)) || E.spellError(f, 'featSpells');
+          const e = usesError(f) || powerError(f) || badText(f, filled(f, 'uses', 'name').map((n) => `uses${n}-addsTo`)) || E.spellError(f, 'featSpells');
           if (e) return e;
           return (names(f.featSpells).length || Number(f['pick-cantrips']) || Number(f['pick-spells'])) && !f.spellAbility ? { message: 'Choose the ability these spells use.', field: 'spellAbility' } : null;
         },

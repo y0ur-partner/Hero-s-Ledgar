@@ -76,6 +76,9 @@
  *     POWER, switched on and off on the Combat card: { name, level, text, spends: 'a counter's name', armor: 'none' | 'light',
  *       noShield: true, modifiers: [{ stat: 'ac', ability: 'int' } | { stat: 'speed', value: 10 }],   counted while it is on
  *       tempPerLevel: 4,                                               starting it gives 4 temporary hit points for each class level
+ *       advantage: ['attack', 'check', 'save'],                        advantage on these d20 rolls
+ *       weapon: 'halfProf' | 1 to 5,                                   this much to hit and damage with weapons, natural weapons and unarmed strikes, when it is more than the weapon's own bonus
+ *       stays: true,                                                   rests don't end it
  *       group: 'Moon Shapes', freeSwitch: 10 }                         one of a group is on at a time; from that level changing to another is free
  *       An ATTACK or EXTRA with power: 'Its name' shows only while that power is on.
  *     WILD SHAPE, a Druid subclass's: wildShape: { cr: { 2: 1, 6: 2 } (the highest challenge by level, instead of the class's),
@@ -131,6 +134,7 @@
  *         noSpells: true, regain: 5, exhaustion: 1 }],                 no casting; regain + Con at half HP or less, each turn; levels when it ends
  *       powerAttack: { weapons: 'heavy' | 'ranged', hit: -5, damage: 10 },   a second row for those weapons (heavy: melee only)
  *       resources: [{ name, uses | ability | prof, recharge, addsTo: 'Superiority Dice' }],   addsTo: joins that counter if there is one
+ *       powers: [POWER],                                               no level: on from the moment the feat is taken
  *       spells: ['Bless'], spellAbility: 'wis', spellSlots: true,
  *       spellCosts: [{ spell: 'Bless', counter: 'Charges', cost: 1, perLevel: 1, to: 3 }],
  *                                                                        spends one of this feat's counters instead of once per long rest: cost at the
@@ -345,6 +349,8 @@
         spends: p.spends ? nameOf(p.spends, `${n}: the counter it spends`) : '',
         armor: p.armor ? oneOf(p.armor, ['none', 'light'], `${n}: the armor it allows`) : '', noShield: !!p.noShield, modifiers,
         tempPerLevel: p.tempPerLevel ? int(p.tempPerLevel, 1, 10, `${n}: the temporary hit points`) : null,
+        advantage: known(p.advantage, ['attack', 'check', 'save'], `${n}: what it gives advantage on`), stays: !!p.stays,
+        weapon: !p.weapon ? null : p.weapon === 'halfProf' ? 'halfProf' : int(p.weapon, 1, 5, `${n}: the weapon bonus`),
         group: p.group ? nameOf(p.group, `${n}: its group`) : '', freeSwitch: p.group && p.freeSwitch ? int(p.freeSwitch, lo, 20, `${n}: the level changing is free from`) : null,
       });
     });
@@ -1114,6 +1120,7 @@
       powerAttack: s.powerAttack ? powerAttackOf(s.powerAttack, name) : null,
       spells, spellAbility: casts ? oneOf(s.spellAbility, ABILITIES, `${name}: the spellcasting ability`) : '', spellSlots: !!casts && !!s.spellSlots,
       spellCosts: spellCostsOf(s.spellCosts, name, spells, resources),
+      powers: powersOf(s.powers, name, 1).map(({ level, ...p }) => p),
       // Any class name: a pack class's list works once its pack is on (the Content packs page says when it isn't).
       spellClass: (pick.cantrips || pick.spells) && s.spellClass ? nameOf(s.spellClass, `${name}: the class list for the spells`) : '',
       cantripsAttack: !!pick.cantrips && !!s.cantripsAttack,

@@ -150,6 +150,9 @@
     return { adv: names((s) => s[kind] === 'adv'), dis: names((s) => s[kind] === 'dis'), fail: [] };
   }
 
+  /** "advantage on attack rolls and saving throws": what a pack's power gives (advantage). */
+  const advantageWords = (list) => (list.length ? `advantage on ${WASD.listNames([['attack', 'attack rolls'], ['check', 'ability checks'], ['save', 'saving throws']].filter(([k]) => list.includes(k)).map(([, w]) => w))}` : '');
+
   /** Dragonborn breath weapon dice by level (2d6, 3d6 at 6th, 4d6 at 11th, 5d6 at 16th). */
   const breathDice = (level) => `${level >= 16 ? 5 : level >= 11 ? 4 : level >= 6 ? 3 : 2}d6`;
 
@@ -344,16 +347,19 @@
     // so they are added here, once the modifiers are known.
     const armorWorn = equipped.find((i) => i.armor);
     const armorKind = !armorWorn ? 'none' : armorWorn.armor.addDex === false ? 'heavy' : armorWorn.armor.maxDex != null ? 'medium' : 'light';
-    const packPowers = classes.flatMap((c) => [c.sub, ...c.opts].filter((src) => src && src.powers).flatMap((src) => src.powers
-      .filter((q) => c.level >= (q.level || 1) && !isReplaced(q.name, c.replaced))
+    // A feat's powers count from the moment it is taken, and go by the character's level.
+    const powerSources = [...classes.flatMap((c) => [c.sub, ...c.opts].map((src) => ({ c, src }))), ...featOnce.map((src) => ({ c: { name: '', level, replaced: [] }, src, feat: true }))];
+    const packPowers = powerSources.filter(({ src }) => src && src.powers).flatMap(({ c, src, feat }) => src.powers
+      .filter((q) => feat || (c.level >= (q.level || 1) && !isReplaced(q.name, c.replaced)))
       .map((q) => {
-        const id = `pack-${WASD.slug(c.name)}-${WASD.slug(q.name)}`;
+        const id = feat ? `pack-feat-${WASD.slug(src.name)}-${WASD.slug(q.name)}` : `pack-${WASD.slug(c.name)}-${WASD.slug(q.name)}`;
         const blocked = [q.armor === 'none' && armorKind !== 'none' ? 'armor' : '', q.armor === 'light' && ['medium', 'heavy'].includes(armorKind) ? `${armorKind} armor` : '',
           q.noShield && equipped.some((i) => i.kind === 'shield') ? 'a shield' : ''].filter(Boolean);
         const parts = (q.modifiers || []).map((m) => ({ stat: m.stat, value: m.ability ? Math.max(1, mods[m.ability]) : num(m.value) }));
         return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts,
-          temp: (q.tempPerLevel || 0) * c.level, group: q.group || '', freeSwitch: !!q.freeSwitch && c.level >= q.freeSwitch };
-      })));
+          temp: (q.tempPerLevel || 0) * c.level, group: q.group || '', freeSwitch: !!q.freeSwitch && c.level >= q.freeSwitch, stays: !!q.stays, feat: !!feat,
+          advantage: q.advantage || [], weapon: q.weapon === 'halfProf' ? Math.floor(pb / 2) : num(q.weapon) };
+      }));
     // An attack or extra damage that a power gives shows only while that power is on.
     const powerOn = (c, name) => !name || packPowers.some((q) => q.on && !q.blocked.length && q.cls === c.name && WASD.slug(q.name) === WASD.slug(name));
     packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
@@ -623,10 +629,15 @@
     }
     packPowers.filter((q) => q.on).forEach((q) => active.push({ id: q.id, name: q.name, text: q.blocked.length
       ? `no benefits while you have ${WASD.listNames(q.blocked, 'or')}. ${q.text}`
-      : `${q.parts.length ? `${q.parts.map((m) => `${m.value >= 0 ? '+' : ''}${m.value} ${STAT_LABELS[m.stat]}`).join(', ')} (added for you). ` : ''}${q.text}` }));
+      : (() => {
+        const gives = [...q.parts.map((m) => `${m.value >= 0 ? '+' : ''}${m.value} ${STAT_LABELS[m.stat]}`), q.weapon ? `+${q.weapon} to hit and damage with weapons, natural weapons and unarmed strikes` : '', advantageWords(q.advantage)].filter(Boolean);
+        return `${gives.length ? `${gives.join(', ')} (added for you). ` : ''}${q.text}`;
+      })() }));
     if (reckless) active.push({ id: 'reckless', name: 'Reckless Attack', text: 'advantage on your Strength melee weapon attacks this turn; attacks against you have advantage until your next turn.' });
     const sources = rollSources(mindless ? conditions.filter((c) => c !== 'frightened') : conditions, exhaustion, loadMode === 'variant' && (loadState === 'heavy' || loadState === 'over'),
       lacks.length ? `Not proficient with ${lacks.join(' or ')}` : '');
+    packPowers.filter((q) => q.on && !q.blocked.length && q.advantage.length).forEach((q) => sources.push({ name: q.name, ...(q.advantage.includes('attack') ? { attack: 'adv' } : {}),
+      ...(q.advantage.includes('check') ? { check: 'adv' } : {}), saveAdv: q.advantage.includes('save') ? [...ABILITIES.map((a) => a.key), 'death'] : [], text: advantageWords(q.advantage) }));
     if (rageHelps) sources.push({ name: 'Rage', check: 'adv', saveAdv: ['str'], abilities: ['str'], text: 'advantage on Strength checks and Strength saves' });
     // The player's own conditions: their rolls, as the free rules' do.
     customConditions.filter((c) => !c.missing).forEach((c) => {
@@ -653,6 +664,15 @@
       return { hit: holy, damage: rage, part: melee && critExtra ? { critExtra } : {}, critFrom: melee ? critDice : [],
         notes: [rage && `Rage +${rage} damage`, holy && `Sacred Weapon +${holy} to hit`].filter(Boolean) };
     };
+    // A power that makes your weapons, natural weapons (a form's, a beast's) and unarmed strikes better (weapon): not on top of a magic weapon's own bonus, the
+    // higher of the two counts.
+    const imbue = packPowers.filter((q) => q.on && !q.blocked.length && q.weapon).sort((x, y) => y.weapon - x.weapon)[0];
+    const imbued = (own, notes) => {
+      if (!imbue || imbue.weapon <= Math.max(own.toHit, own.damage)) return own;
+      notes.push(`${imbue.name} +${imbue.weapon} to hit and damage`);
+      return { ...own, toHit: imbue.weapon, damage: imbue.weapon };
+    };
+    const NO_BONUS = { toHit: 0, damage: 0, extra: [] };
     abilities.forEach((a) => { a.checkEffects = rollEffects(sources, 'check', a.key); a.saveEffects = rollEffects(sources, 'save', a.key); });
     skills.forEach((s) => { s.effects = rollEffects(sources, 'check', s.ability); });
 
@@ -720,7 +740,7 @@
       const dueling = melee && !twoHanded && hasStyle('Dueling') && equippedWeapons.length <= 1;
       const gwf = melee && hasStyle('Great Weapon Fighting');
       const range = !melee ? `${w.range} ft` : w.props.includes('thrown') ? `reach 5 ft or thrown ${w.range} ft` : w.props.includes('reach') ? 'reach 10 ft' : undefined;
-      const own = ownBonus(a.itemId);
+      const own = imbued(ownBonus(a.itemId), boost.notes);
       const toHit = mod + (prof ? pb : 0) + b('toHit') + own.toHit + (archery ? 2 : 0) + boost.hit;
       const extraDamage = b('damage') + own.damage + boost.damage;
       const rest = [...a.damage.slice(1), ...own.extra].map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
@@ -784,9 +804,11 @@
           const mod = Math.max(mods.str, mods.dex);
           const monk = classLevel('Monk') || level;
           const die = monk >= 17 ? 'd10' : monk >= 11 ? 'd8' : monk >= 5 ? 'd6' : 'd4';
+          const notes = ['Martial Arts'];
+          const own = imbued(NO_BONUS, notes);
           return {
-            id: a.id, name: a.name, toHit: mod + pb + b('toHit'), effects: attackEffects('finesse', true), note: 'Martial Arts',
-            damage: [{ dice: `1${die}`, bonus: mod, type: 'bludgeoning' }],
+            id: a.id, name: a.name, toHit: mod + pb + b('toHit') + own.toHit, effects: attackEffects('finesse', true), note: notes.join('. '),
+            damage: [{ dice: `1${die}`, bonus: mod + own.damage, type: 'bludgeoning' }],
           };
         }
         if (a.special === 'sneakAttack') {
@@ -800,7 +822,7 @@
         // Not an SRD weapon: finesse uses the better of Str and Dex.
         const { mod, ability } = magicAbility(a.itemId, a.ability === 'finesse' ? Math.max(mods.str, mods.dex) : mods[a.ability], a.ability);
         const boost = boosts(a.id, usedAbility(ability) === 'str', !a.range);
-        const own = ownBonus(a.itemId);
+        const own = a.itemId ? imbued(ownBonus(a.itemId), boost.notes) : NO_BONUS;
         return {
           id: a.id,
           name: a.name,
@@ -821,9 +843,10 @@
       const boost = boosts('unarmed', true, true);
       // A feat can let you use Dexterity too, in light or no armor (unarmedDex).
       const key = unarmedFeat && unarmedFeat.unarmedDex && mods.dex > mods.str && ['none', 'light'].includes(armorKind) ? 'dex' : 'str';
-      const bonus = mods[key] + b('damage') + boost.damage;
+      const own = imbued(NO_BONUS, boost.notes);
+      const bonus = mods[key] + b('damage') + boost.damage + own.damage;
       attacks.push({
-        id: 'unarmed', name: 'Unarmed strike', toHit: mods[key] + pb + b('toHit') + boost.hit, effects: attackEffects(key, true), critFrom: unarmedFeat ? boost.critFrom : [],
+        id: 'unarmed', name: 'Unarmed strike', toHit: mods[key] + pb + b('toHit') + boost.hit + own.toHit, effects: attackEffects(key, true), critFrom: unarmedFeat ? boost.critFrom : [],
         damage: [unarmedFeat ? { dice: `1${unarmedFeat.unarmedDie}`, bonus, type: 'bludgeoning', ...boost.part } : { dice: '', bonus: 1 + bonus, type: 'bludgeoning' }],
         note: [unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].join('. '),
       });
@@ -842,11 +865,14 @@
         const face = !a.die ? '' : col ? String(col[c.level - 1] || '') : /^martial arts$/i.test(a.die) ? martialDie(c.level) : '';
         const dice = a.dice || (face ? (/^\d/.test(face) ? face : `${a.count || 1}${face.startsWith('d') ? face : `d${face}`}`) : '');
         if (!dice) return;
+        // An attack row that says it is an unarmed strike counts as one.
+        const notes = [];
+        const own = !a.spell && /\bunarmed strike/i.test(`${a.name} ${a.note || ''}`) ? imbued(NO_BONUS, notes) : NO_BONUS;
         attacks.push({
-          id: `pack-${WASD.slug(c.name)}-${WASD.slug(a.name)}`, name: a.name, toHit: pb + mod + (a.spell ? b('spellAttack') : b('toHit')),
+          id: `pack-${WASD.slug(c.name)}-${WASD.slug(a.name)}`, name: a.name, toHit: pb + mod + (a.spell ? b('spellAttack') : b('toHit')) + own.toHit,
           effects: attackEffects(key, !a.range), range: a.range,
-          damage: [{ dice, bonus: a.noMod ? 0 : mod + (a.spell ? 0 : b('damage')), type: a.type }, ...(a.extra ? [{ dice: a.extra.dice, bonus: 0, type: a.extra.type }] : [])],
-          note: [a.spell ? 'A spell attack' : '', a.note, src.name].filter(Boolean).join('. '),
+          damage: [{ dice, bonus: a.noMod ? 0 : mod + (a.spell ? 0 : b('damage')) + own.damage, type: a.type }, ...(a.extra ? [{ dice: a.extra.dice, bonus: 0, type: a.extra.type }] : [])],
+          note: [a.spell ? 'A spell attack' : '', ...notes, a.note, src.name].filter(Boolean).join('. '),
         });
       })));
     // Extra damage from a pack subclass or optional feature, added to a hit (a row like Divine Strike's).
@@ -895,16 +921,18 @@
         const ability = a.toHit === beastMod('str') + form.pb ? 'str' : a.toHit === beastMod('dex') + form.pb ? 'dex' : a.melee ? 'str' : 'dex';
         const more = mods[ability] - beastMod(ability);
         const boost = boosts(a.id, ability === 'str', a.melee);
-        return { ...a, toHit: a.toHit + more, effects: attackEffects(ability, a.melee), critFrom: a.damage.length ? boost.critFrom : [],
-          damage: a.damage.map((p, i) => (i ? p : { ...p, bonus: p.bonus + more + boost.damage, ...boost.part })), note: [...boost.notes, a.note].filter(Boolean).join('. ') };
+        const own = imbued(NO_BONUS, boost.notes);
+        return { ...a, toHit: a.toHit + more + own.toHit, effects: attackEffects(ability, a.melee), critFrom: a.damage.length ? boost.critFrom : [],
+          damage: a.damage.map((p, i) => (i ? p : { ...p, bonus: p.bonus + more + boost.damage + own.damage, ...boost.part })), note: [...boost.notes, a.note].filter(Boolean).join('. ') };
       }));
     }
     // The natural weapons of a pack feat's form: proficient, with the better of their abilities.
     ((shift && shift.attacks) || []).slice().reverse().forEach((a) => {
       const key = a.ability.reduce((best, k) => (mods[k] > mods[best] ? k : best));
       const boost = boosts(`form-${WASD.slug(a.name)}`, key === 'str', !a.ranged);
-      attacks.unshift({ id: `form-${WASD.slug(a.name)}`, name: a.name, toHit: mods[key] + pb + b('toHit') + boost.hit, effects: attackEffects(key, !a.ranged), critFrom: boost.critFrom, range: a.range || '',
-        damage: [{ dice: a.dice, bonus: mods[key] + b('damage') + boost.damage, type: a.type, ...boost.part }], note: [...boost.notes, a.note, shift.name].filter(Boolean).join('. ') });
+      const own = imbued(NO_BONUS, boost.notes);
+      attacks.unshift({ id: `form-${WASD.slug(a.name)}`, name: a.name, toHit: mods[key] + pb + b('toHit') + boost.hit + own.toHit, effects: attackEffects(key, !a.ranged), critFrom: boost.critFrom, range: a.range || '',
+        damage: [{ dice: a.dice, bonus: mods[key] + b('damage') + boost.damage + own.damage, type: a.type, ...boost.part }], note: [...boost.notes, a.note, shift.name].filter(Boolean).join('. ') });
     });
 
     // Spellcasting. Slot totals, cantrips known, spells known and the prepared count come from the
@@ -1350,6 +1378,7 @@
     proficiencyBonus,
     abilityName,
     formatModifier,
+    advantageWords,
     formatPart,
     formatDamage,
     againWords,

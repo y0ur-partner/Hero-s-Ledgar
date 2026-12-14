@@ -156,6 +156,11 @@ has bonuses, extra damage, attunement, charges or a description) and `spells`. T
 - **Wild Shape in a druid subclass** (`wildShape`, `js/wild-shape.js`): `cr` (the highest challenge by druid level; the
   limits on flying and swimming stay), `bonusAction`, `heal` (dice for each level of a spell slot spent in a form) and
   `elementals` (the four SRD elementals in `js/data/elementals.js`, from that level, for two uses).
+- **A feat's powers** (`powers` on a feat) work like a subclass's, without a level; "for each level" is the character's.
+  Any power can also give `advantage` (attack rolls, ability checks, saving throws) and a `weapon` bonus (half the
+  proficiency bonus, or a number) to hit and damage with weapon items, unarmed strikes (also a pack's attack row that
+  says it is one), a form's natural weapons and a beast's attacks. It doesn't add to a magic weapon's own bonus: the higher one counts.
+  `stays`: rests don't end it.
 - **Powers that share a counter** (`spends`) each have their own button, also when the counter has one already (Wild Shape).
   `group`: only one of a group is on; `freeSwitch`: from that level changing within the group is free; `tempPerLevel`:
   temporary hit points when it starts. An attack or extra damage with `power` shows only while that power is on.

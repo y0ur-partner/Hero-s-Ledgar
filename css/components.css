@@ -88,15 +88,21 @@
 .roll-result__note { margin: var(--space-1) 0 0; font-weight: 700; color: var(--color-muted); }
 .roll-result .plain-list { margin-bottom: var(--space-2); }
 /* Earlier rolls: up to nine before the last roll, in a box that scrolls (it takes focus, so arrow keys scroll it). The height is in rem, so it grows with large text. */
-.roll-history {
+.roll-history,
+.roll-log {
   max-height: 16rem;
   overflow-y: auto;
   padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius);
 }
-.roll-history:focus-visible { outline-offset: 0.125rem; }
+.roll-history:focus-visible,
+.roll-log:focus-visible { outline-offset: 0.125rem; }
+.roll-log .plain-list,
 .roll-history__list { margin: 0; }
+.roll-log { margin-bottom: var(--space-3); overflow-wrap: anywhere; text-align: left; }
+.roll-log__time { white-space: nowrap; }
+.roll-log li + li,
 .roll-history__list li + li { margin-top: var(--space-2); }
 
 /* ===================== Tabs ===================== */

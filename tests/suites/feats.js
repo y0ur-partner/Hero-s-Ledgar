@@ -76,7 +76,7 @@ async function featForm() {
   await click('#bonus-add'); await put('#bonus1-stat', 'initiative'); await put('#bonus1-value', '5'); await click('#bonus-add'); await put('#bonus2-stat', 'hpPerLevel'); await put('#bonus2-value', '2'); await next();
   ok(/Proficiencies/.test(heading()), heading());
   await click('#prof-skill-arcana'); await put('#toolNames', 'Test kit'); await put('#languageNames', 'Testish'); await put('#pick-skills', '1'); await next();
-  ok(/Uses and spells/.test(heading()), heading());
+  ok(/Uses, powers and spells/.test(heading()), heading());
   await click('#uses-add'); await put('#uses1-name', 'Retest'); await put('#uses1-count', '3');
   await put('#featSpells', 'misty step, Nowhere'); await next(); ok(/“Nowhere” isn’t a spell/.test(error()) && focusId() === 'featSpells', 'spells have to exist');
   await put('#featSpells', 'misty step'); await put('#pick-cantrips', '1'); await next(); ok(/Choose the ability/.test(error()) && focusId() === 'spellAbility', 'and need an ability');
@@ -705,6 +705,53 @@ async function spellCosts() {
   ok(/Cure Wounds costs 1 from Lamp oil/.test(WASD.featUI.applied(WASD.featData('Lamp Keeper')).join('; ')), 'the Feats tab says them too');
 }
 
+async function featPowers() {
+  // Two made-up feats: a counter that gives advantage on everything, and a switch that makes weapons better.
+  const SEE = { name: 'Long Look', summary: 'You look ahead.', resources: [{ name: 'Look', prof: 1, recharge: 'short' }], powers: [{ name: 'Look Ahead', text: 'Bonus action, until your next turn.', spends: 'Look', advantage: ['attack', 'check', 'save'] }] };
+  const EDGE = { name: 'Keen Grip', summary: 'A better grip.', powers: [{ name: 'Grip', text: 'Objects take a critical hit.', weapon: 'halfProf', stays: true }] };
+  setPacks([{ ...K.check(fileOf({ feats: [SEE, EDGE] })).pack, id: 'fp' }]); await tick(100);
+  ok(K.list()[0].feats[0].powers[0].level === undefined && /Grip \(a power to switch on, on the Combat card: \+ half your proficiency bonus to hit and damage/.test(WASD.featUI.applied(WASD.featData('Keen Grip')).join()) && /advantage on attack rolls, ability checks and saving throws/.test(WASD.featUI.applied(WASD.featData('Long Look')).join()), 'the Feats tab says what the powers do: ' + WASD.featUI.applied(WASD.featData('Long Look')).join('; '));
+  ok(/should be one of/.test(K.check(fileOf({ feats: [{ ...SEE, powers: [{ name: 'X', text: 'x', advantage: ['luck'] }] }] })).error || 'kept') || !JSON.stringify(K.check(fileOf({ feats: [{ ...SEE, powers: [{ name: 'X', text: 'x', advantage: ['luck'] }] }] }))).includes('"luck"'), 'an unknown kind of roll isn’t taken');
+  // Fighter 9: proficiency +4, so +2. A plain longsword, a +1 longsword and a +3 one.
+  const raw = mk('Fighter', 9); WASD.addFeat(raw, 'Long Look', 'Feat'); WASD.addFeat(raw, 'Keen Grip', 'Feat');
+  [['plain', 0], ['one', 1], ['three', 3]].forEach(([id, n]) => {
+    raw.equipment.items.push({ id, name: `Sword ${id}`, kind: 'weapon', equipped: true, srd: 'longsword', modifiers: n ? [{ stat: 'toHit', value: n }, { stat: 'damage', value: n }] : [] });
+    raw.combat.attacks.push({ id: `at-${id}`, itemId: id, name: `Sword ${id}`, srd: 'longsword', ability: 'str', damage: [{ dice: '1d8', type: 'slashing' }] });
+  });
+  WASD.addCharacter(raw); await go('#/card/combat');
+  const at = (id) => { const a = C().attacks.find((x) => x.id === id); return [a.toHit, a.damage[0].bonus]; };
+  const ids = ['at-plain', 'at-one', 'at-three', 'unarmed']; const before = ids.map(at);
+  const gained = () => ids.map((id, i) => at(id).map((v, k) => v - before[i][k]).join('/')).join(' ');
+  ok(/Class and feat powers/.test(page()) && $('#power-pack-feat-keen-grip-grip').getAttribute('aria-pressed') === 'false', 'a feat’s power is a button on the Combat card');
+  await click('#power-pack-feat-keen-grip-grip');
+  ok(gained() === '2/2 1/1 0/0 2/2' && /^Grip on: \+2 to hit and damage with weapons, natural weapons and unarmed strikes \(added for you\)/.test(status()) && focusId() === 'power-pack-feat-keen-grip-grip', `the higher of the two bonuses counts: ${gained()} | ${status()}`);
+  ok(/Grip \+2 to hit and damage/.test(C().attacks.find((x) => x.id === 'at-plain').note) && !/Grip/.test(C().attacks.find((x) => x.id === 'at-three').note), 'the attack says where it comes from');
+  const use = document.querySelector('[data-action="res-use"][data-res]') && [...document.querySelectorAll('[data-action="res-use"]')].find((x) => /Look Ahead/.test(x.textContent + x.getAttribute('aria-label')));
+  use.click(); await tick(120);
+  const fx = () => [C().attacks.find((x) => x.id === 'at-plain').effects.adv, score('wis').checkEffects.adv, score('dex').saveEffects.adv].map((x) => x.join()).join('|');
+  ok(fx() === 'Look Ahead|Look Ahead|Look Ahead' && res('Look').left === 3, `advantage on all d20 rolls, one use spent: ${fx()} | ${status()}`);
+  await click('#roll-hit-at-plain'); ok(/advantage: \d+ and \d+\).*from Look Ahead/.test(WASD.lastRoll.lines[0]), 'the roll uses it: ' + WASD.lastRoll.lines[0]);
+  [...document.querySelectorAll('[data-action="res-use"]')].find((x) => /Look Ahead/.test(x.textContent + x.getAttribute('aria-label'))).click(); await tick(120);
+  ok(fx() === '||' && res('Look').left === 3 && /Look Ahead ended/.test(status()), 'ending it is free');
+  await click('#short-rest'); if ($('#confirm-dialog').open) await click('#confirm-yes'); for (let i = 0; i < 4 && $('#wizard-dialog').open; i++) await next(); await tick(120);
+  ok(res('Look').left === 4 && gained() === '2/2 1/1 0/0 2/2', 'a short rest gives the uses back, and the grip stays on');
+  // Natural weapons too: a form's claws, and a beast's bite in Wild Shape. Proficiency +4 gives +2.
+  const row = (r, id) => { const a = WASD.rules.derive(r).combat.attacks.find((x) => x.id === id); return a && [a.toHit, a.damage[0].bonus]; };
+  const diff = (r, id) => { const on = row(r, id); r.combat.active = {}; const off = row(r, id); return on && off ? on.map((v, i) => v - off[i]).join('/') : `no ${id}`; };
+  K.change((p) => { p[0].feats.push(K.check(fileOf({ feats: [{ name: 'Clawed', summary: 'Claws.', forms: [{ name: 'Half Beast', attacks: [{ name: 'Claws', ability: ['str', 'dex'], dice: '1d8', type: 'slashing' }] }, { name: 'Whole Beast', beast: 'Tiger' }] }] })).pack.feats[0]); }); await tick(100);
+  const shaped = (name) => { const r = JSON.parse(JSON.stringify(WASD.raw)); WASD.addFeat(r, 'Clawed', 'Feat'); r.combat.form = { feat: 'Clawed', name }; return r; };
+  const tiger = shaped('Whole Beast'); const bite = (WASD.rules.derive(tiger).combat.attacks.find((x) => /Bite/.test(x.name)) || {}).id;
+  ok(diff(shaped('Half Beast'), 'form-claws') === '2/2' && diff(tiger, bite) === '2/2', `claws and a beast’s bite get it too: ${diff(shaped('Half Beast'), 'form-claws')}, ${bite}`);
+  K.change((p) => { p[0].feats.pop(); }); await tick(100);
+  await click('#power-pack-feat-keen-grip-grip'); ok(gained() === '0/0 0/0 0/0 0/0', 'switched off: the usual numbers');
+  K.change((p) => { p[0].on = false; }); await tick(100); ok(!(WASD.character.packPowers || []).length, 'a pack that is off: no powers');
+  // Made and edited in the form.
+  K.change((p) => { p[0].on = true; }); await go('#/content');
+  const was = JSON.stringify(K.list()[0].feats);
+  for (const n of [0, 1]) { document.querySelectorAll('[data-action="pack-edit"][data-kind="feats"]')[n].click(); await tick(); for (let i = 0; i < 8 && $('#wizard-dialog').open; i++) await next(); }
+  ok(JSON.stringify(K.list()[0].feats) === was, 'editing without changes keeps them: ' + JSON.stringify(K.list()[0].feats).slice(0, 600));
+}
+
 async function namesAndFiles() {
   setPacks([{ id: 'a', name: 'A', feats: [FEAT, { ...FEAT, name: 'Lost', spells: ['Nowhere Spell'], spellAbility: 'wis' }], backgrounds: [BG], items: [ITEM] }, { id: 'b', name: 'B', feats: [{ ...FEAT, name: 'TESTED' }, { ...FEAT, name: 'grappler' }], backgrounds: [BG], items: [ITEM] }]);
   await go('#/content'); await click('#packs-open-all');
@@ -736,7 +783,7 @@ async function namesAndFiles() {
 (async () => {
   try {
     WASD.resetCharacter(); WASD.hub.resetOrder(); await tick();
-    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, backgroundSkills, pairs, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, spellCosts, namesAndFiles]) {
+    for (const part of [checkingFiles, featForm, levelUp, featSpells, featsTab, packOffAndEdit, backgrounds, packItems, backgroundSkills, pairs, featRules, raceFeatAndMore, aimAndArmor, weaponsAndFists, powerRows, featPowers, spellCosts, namesAndFiles]) {
       try { await part(); } catch (e) { log('EXCEPTION', part.name, e && e.stack); if ($('#wizard-dialog').open) await click('#wizard-cancel'); }
     }
   } catch (e) { log('EXCEPTION', e && e.stack); }

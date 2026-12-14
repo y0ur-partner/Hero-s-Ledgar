@@ -130,7 +130,8 @@
       said.push(`The frenzy leaves you with exhaustion level ${raw.combat.exhaustion}.`);
     }
     if (a.sacred) said.push('Sacred Weapon ended.');
-    raw.combat.active = {};
+    // A pack's power can stay on through rests (stays): it ends only when the player ends it.
+    raw.combat.active = Object.fromEntries(((WASD.character || {}).packPowers || []).filter((q) => q.stays && a[q.id]).map((q) => [q.id, true]));
     return said.join(' ');
   }
   function startRage(x, p, frenzy) {
@@ -524,7 +525,7 @@
    * Powers from content packs (js/rules.js: ch.packPowers), switched on and off like Rage. One that spends a counter is
    * that counter's Use button; one that spends nothing is listed under Class powers as a toggle. When something else has
    * the counter's button (Wild Shape, or another power with the same counter), it is listed there with its cost.
-   * Of a group only one is on at a time.
+   * Of a group only one is on at a time. A feat's powers work the same, without a class (cls is '').
    */
   function packPowers(x) {
     const all = x.ch.packPowers || [];
@@ -534,7 +535,7 @@
       const shared = !!r && (POWERS.some((p) => p.own && p.res === r.id) || all.some((y) => y !== q && counter(y) === r));
       const free = q.freeSwitch && all.some((y) => y !== q && y.on && y.group && y.group === q.group);
       return {
-        id: q.id, name: q.name, cls: q.cls, from: q.level, ...(r ? { res: r.id, own: !shared, free, costLabel: free ? 'No cost now' : `1 use of ${r.name}` } : { toggle: true }),
+        id: q.id, name: q.name, cls: q.cls, feat: q.feat, from: q.level, ...(r ? { res: r.id, own: !shared, free, costLabel: free ? 'No cost now' : `1 use of ${r.name}` } : { toggle: true }),
         isOn: (y) => !!y.active[q.id], onLabel: `End ${q.name}`, offLabel: `Start ${q.name}`,
         text: () => [q.text, q.blocked.length ? `No benefits while you have ${WASD.listNames(q.blocked, 'or')}.` : ''].filter(Boolean).join(' '),
         run: (y, p) => togglePack(y, p, q),
@@ -570,6 +571,7 @@
   function changeCheck(p, change, note) {
     const c = WASD.lastCheck;
     WASD.lastCheck = { ...c, ...change, note: [c.note, note].filter(Boolean).join(' '), changed: [...(c.changed || []), p.id] };
+    WASD.rollLog.add({ title: `${c.what}, changed`, total: WASD.lastCheck.total, detail: note });
     WASD.showCheck();
   }
   const addDie = (sides) => (x, p) => {
@@ -669,7 +671,7 @@
           </li>`;
       };
       return `
-        <${h}>Class powers</${h}>
+        <${h}>${list.some((p) => p.feat) ? 'Class and feat powers' : 'Class powers'}</${h}>
         <ul class="resource-list">${list.map(row).join('')}</ul>`;
     },
     /** Buttons under "Last roll" that change it. key keeps ids unique per card. */

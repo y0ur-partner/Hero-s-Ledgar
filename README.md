@@ -100,6 +100,7 @@ js/
   dialog.js                  WASD.modal() for <dialog>s and WASD.confirm() (yes/no)
   tabs.js                    WASD.tabs.render(): one accessible tab component (Equipment, Features)
   dice.js                    Dice rolling, advantage and disadvantage (no DOM)
+  roll-log.js                Roll history: every roll in play, saved for the open character (no DOM)
   wizard.js                  WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
   data/classes.js            Class and race data, 2014 rules (paraphrased, checked against SRD 5.1)
   data/classes-high.js       Levels 11 to 20 for every class, spell slots to 9th level
@@ -144,7 +145,7 @@ js/
   router.js                  #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation
   quick-page.js              Quick Page overlay: open/close, keys 1–8, focus in/out, Escape
   settings.js                Settings dialog: theme, Large text, Compact mode, header stats
-  actions/roll.js            Roll button: dice roller dialog
+  actions/roll.js            Roll button: dice roller and roll history dialog
   actions/level-up.js        Level Up wizard
   actions/new-character.js   New character wizard
   app.js                     Bootstrap: loads the characters, fills the header, starts the router

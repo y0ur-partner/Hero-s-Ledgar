@@ -32,7 +32,13 @@
   Object.defineProperty(WASD, 'lastRoll', {
     configurable: true,
     get: () => rolls[0] || null,
-    set: (roll) => { if (roll) { rolls.unshift(roll); rolls.length = Math.min(rolls.length, ROLL_HISTORY); } else rolls.length = 0; },
+    set: (roll) => {
+      if (!roll) { rolls.length = 0; return; }
+      rolls.unshift(roll);
+      rolls.length = Math.min(rolls.length, ROLL_HISTORY);
+      // The long history behind the Roll button has every roll (js/roll-log.js).
+      WASD.rollLog.add({ title: roll.title, total: roll.total, detail: [...roll.lines.map((l) => String(l).replace(/\.$/, '')), roll.note].filter(Boolean).join('; ') });
+    },
   });
   WASD.rollHistory = () => rolls.slice(); // newest first
 
@@ -360,6 +366,7 @@
     // A death save is a saving throw: exhaustion 3 gives disadvantage on it.
     const d = WASD.d20(WASD.character.combat.deathSaveEffects);
     const r = d.roll;
+    WASD.rollLog.add({ title: 'Death save', total: r === 20 ? `${r}, back up with 1 hit point` : r === 1 ? `${r}, two failures` : r >= 10 ? `${r}, success` : `${r}, failure`, detail: `d20 rolled ${d.text}` });
     if (r === 20) {
       // A natural 20 on a death save: regain 1 hit point (and the saves reset).
       remember('death save roll 20');
@@ -396,6 +403,7 @@
     const con = ch.abilities.find((a) => a.key === 'con').mod;
     const r = WASD.dice.roll(1, die)[0];
     const gain = Math.max(0, r + con); // a negative total heals nothing
+    WASD.rollLog.add({ title: 'Hit die', total: `${gain} hit points`, detail: `d${die} rolled ${r}, ${signed(con)} Constitution` });
     remember('spending a hit die');
     WASD.updateCharacter((raw) => {
       setHitDice(raw, die, pool.used + 1);
@@ -820,7 +828,7 @@
       <span class="muted">${esc(r.lines.map((l) => String(l).replace(/\.$/, '')).join('; '))}</span></li>`).join('');
     return `
         <${h} id="earlier-rolls-title">Earlier rolls</${h}>
-        <p class="hint" id="earlier-rolls-hint">Newest first, up to ${ROLL_HISTORY - 1} before the last roll. Kept until you reload the page or change character.</p>
+        <p class="hint" id="earlier-rolls-hint">Newest first, up to ${ROLL_HISTORY - 1} before the last roll. The Roll button has every roll, checks and saves too.</p>
         <div class="roll-history" role="region" aria-labelledby="earlier-rolls-title" aria-describedby="earlier-rolls-hint" tabindex="0">
           <ol class="plain-list roll-history__list">${items}</ol>
         </div>`;
