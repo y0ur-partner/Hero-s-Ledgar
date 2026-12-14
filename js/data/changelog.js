@@ -5,8 +5,9 @@
 WASD.changelog = [
   {
     date: '2026-12-13',
-    title: 'Fixed: damage of the Monk’s unarmed strike',
+    title: 'Fixed: the Monk’s unarmed strike',
     items: [
+      'Martial Arts now stops in armor or with a shield, as the rules say. The unarmed strike then uses Strength and deals 1 + Strength, and the row on the Combat card says why. Take the armor or shield off and Martial Arts is back.',
       'A Monk’s unarmed strike now gets damage bonuses from items, as weapons already did. For a Barbarian and Monk it also gets Rage damage when it uses Strength, and the extra critical hit dice of Brutal Critical. A Half-Orc Monk gets the extra die of Savage Attacks.',
     ],
   },

@@ -109,7 +109,8 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
 
     // ---------- Each class's own level ----------
     ok(atk(sheet([['Fighter', 4], ['Rogue', 3]]), 'sneak').damage[0].dice === '2d6', 'fighter 4 / rogue 3: Sneak Attack 2d6');
-    ch = sheet([['Fighter', 6], ['Monk', 2]]);
+    ok(atk(sheet([['Fighter', 6], ['Monk', 2]]), 'unarmed').damage[0].dice === '', 'fighter 6 / monk 2 in chain mail: no Martial Arts');
+    ch = WASD.rules.derive(unarmored(mk([['Fighter', 6], ['Monk', 2]])));
     ok(atk(ch, 'unarmed').damage[0].dice === '1d4' && res(ch, 'ki').max === 2, 'fighter 6 / monk 2: Martial Arts d4, 2 ki points');
 
     // The Monk's unarmed strike gets every damage bonus a melee weapon attack gets.
@@ -128,6 +129,21 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
     hit = fist([['Monk', 1], ['Barbarian', 9]], strong);
     ok(hit.damage[0].critExtra === 1 && hit.critFrom[0].name === 'Brutal Critical' && !fist([['Monk', 1], ['Barbarian', 8]], strong).damage[0].critExtra, 'Brutal Critical from barbarian 9: one extra Martial Arts die on a critical hit');
     ok(fist([['Monk', 1]], strong, (r) => { r.identity.race = 'Half-Orc'; }).damage[0].critExtra === 1, 'Savage Attacks: one extra die on a critical hit');
+    // Martial Arts needs no armor and no shield: otherwise the unarmed strike everyone has.
+    const wear = (kind) => (r) => r.equipment.items.push(kind === 'shield' ? { id: 'sh', name: 'Shield', kind, qty: 1, equipped: true, modifiers: [{ stat: 'ac', value: 2 }] }
+      : { id: 'ar', name: 'Leather', kind: 'armor', qty: 1, equipped: true, armor: { base: 11, addDex: true }, modifiers: [] });
+    hit = fist([['Monk', 5]], agile, wear('armor'));
+    ok(hit.toHit === 3 && hit.damage[0].dice === '' && hit.damage[0].bonus === 1 && /^No Martial Arts in armor\. A punch/.test(hit.note), 'monk in armor: 1 + Strength, Strength to hit: ' + hit.text + ' / ' + hit.note);
+    hit = fist([['Monk', 5]], agile, wear('shield'));
+    ok(hit.toHit === 3 && hit.damage[0].bonus === 1 && /^No Martial Arts with a shield\. /.test(hit.note), 'monk with a shield: the same: ' + hit.note);
+    ok(/^No Martial Arts in armor or with a shield\. /.test(fist([['Monk', 5]], agile, (r) => { wear('armor')(r); wear('shield')(r); }).note), 'both: the note names both');
+    const off = (r) => { wear('armor')(r); r.equipment.items.find((i) => i.id === 'ar').equipped = false; };
+    ok(fist([['Monk', 5]], agile, off).text === '6 1d6+3 bludgeoning', 'armor that is carried, not worn: Martial Arts works');
+    hit = fist([['Monk', 1], ['Barbarian', 1]], strong, (r) => { wear('shield')(r); rage(r); ring(r); });
+    ok(hit.text.startsWith('6 ') && hit.damage[0].bonus === 8 && /Rage \+2 damage/.test(hit.note), 'Rage and the item still count: 1 + 3 + 2 + 2 = ' + hit.damage[0].bonus);
+    const rows = (raw1) => WASD.rules.derive(raw1).combat.attacks.map((x) => x.id).join();
+    const order = mk([['Monk', 5]], agile); const bare = rows(order); wear('armor')(order);
+    ok(rows(order) === bare && bare.split(',').filter((x) => x === 'unarmed').length === 1, 'one unarmed strike row, in the same place: ' + bare);
     ch = sheet([['Barbarian', 2], ['Paladin', 3]]);
     const lay = ch.combat.resources.find((x) => x.name === 'Lay on Hands');
     ok(res(ch, 'rage').max === 2 && lay.max === 15, 'barbarian 2 / paladin 3: 2 rages, Lay on Hands 15');

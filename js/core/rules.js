@@ -790,6 +790,25 @@
     /** The Monk's Martial Arts die, by monk level. */
     const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
 
+    // Unarmed strike (SRD 5.1, Combat): everyone is proficient with it; 1 + Strength bludgeoning, a melee weapon attack
+    // (Rage adds to it). A pack feat can give a die instead of the 1. A Monk has the Martial Arts row in its place, and
+    // gets this one in armor or with a shield (why: what is in the way).
+    const unarmedFeat = featOnce.filter((d) => d.unarmedDie).sort((x, y) => Number(y.unarmedDie.slice(1)) - Number(x.unarmedDie.slice(1)))[0];
+    const plainUnarmed = (id, name, why) => {
+      const boost = boosts(id, true, true);
+      // A feat can let you use Dexterity too, in light or no armor (unarmedDex).
+      const key = unarmedFeat && unarmedFeat.unarmedDex && mods.dex > mods.str && ['none', 'light'].includes(armorKind) ? 'dex' : 'str';
+      const own = imbued(NO_BONUS, boost.notes);
+      const bonus = mods[key] + b('damage') + boost.damage + own.damage;
+      return {
+        id, name, toHit: mods[key] + pb + b('toHit') + boost.hit + own.toHit, effects: attackEffects(key, true), critFrom: unarmedFeat ? boost.critFrom : [],
+        damage: [unarmedFeat ? { dice: `1${unarmedFeat.unarmedDie}`, bonus, type: 'bludgeoning', ...boost.part } : { dice: '', bonus: 1 + bonus, type: 'bludgeoning' }],
+        note: [why && `No Martial Arts ${why}`, unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].filter(Boolean).join('. '),
+      };
+    };
+    // Martial Arts only works without armor and without a shield.
+    const noMartialArts = [armorKind !== 'none' && 'in armor', shieldOn && 'with a shield'].filter(Boolean).join(' or ');
+
     // An attack tied to a weapon item only shows while that item is equipped.
     const attacks = raw.combat.attacks
       .filter((a) => !a.itemId || equipped.some((i) => i.id === a.itemId))
@@ -803,6 +822,7 @@
           };
         }
         if (a.special === 'martialArts') {
+          if (noMartialArts) return plainUnarmed(a.id, a.name, noMartialArts);
           // Monk unarmed strike: Martial Arts die by monk level, better of Str or Dex. A melee weapon attack like any
           // other unarmed strike: damage bonuses count, and Rage's when it uses Strength.
           const key = usedAbility('finesse');
@@ -839,21 +859,7 @@
           note: [...boost.notes, ability !== a.ability ? `Magic weapon: ${abilityWord(ability)} for attacks and damage` : '', a.note].filter(Boolean).join('. '),
         };
       });
-    // Unarmed strike (SRD 5.1, Combat): everyone is proficient with it; 1 + Strength bludgeoning, a melee weapon attack
-    // (Rage adds to it). A pack feat can give a die instead of the 1. A Monk's Martial Arts row stays the one shown.
-    const unarmedFeat = featOnce.filter((d) => d.unarmedDie).sort((x, y) => Number(y.unarmedDie.slice(1)) - Number(x.unarmedDie.slice(1)))[0];
-    if (!raw.combat.attacks.some((a) => a.special === 'martialArts')) {
-      const boost = boosts('unarmed', true, true);
-      // A feat can let you use Dexterity too, in light or no armor (unarmedDex).
-      const key = unarmedFeat && unarmedFeat.unarmedDex && mods.dex > mods.str && ['none', 'light'].includes(armorKind) ? 'dex' : 'str';
-      const own = imbued(NO_BONUS, boost.notes);
-      const bonus = mods[key] + b('damage') + boost.damage + own.damage;
-      attacks.push({
-        id: 'unarmed', name: 'Unarmed strike', toHit: mods[key] + pb + b('toHit') + boost.hit + own.toHit, effects: attackEffects(key, true), critFrom: unarmedFeat ? boost.critFrom : [],
-        damage: [unarmedFeat ? { dice: `1${unarmedFeat.unarmedDie}`, bonus, type: 'bludgeoning', ...boost.part } : { dice: '', bonus: 1 + bonus, type: 'bludgeoning' }],
-        note: [unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].join('. '),
-      });
-    }
+    if (!raw.combat.attacks.some((a) => a.special === 'martialArts')) attacks.push(plainUnarmed('unarmed', 'Unarmed strike'));
     // Attack rows from a pack subclass or optional class feature (an energy bolt, a blade of the mind), from their level:
     // proficient, the better of its abilities, to hit like a weapon or a spell. Its die can come from a column of its
     // table or the class's, or be the Monk's Martial Arts die.
