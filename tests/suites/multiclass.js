@@ -144,6 +144,27 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
     const rows = (raw1) => WASD.rules.derive(raw1).combat.attacks.map((x) => x.id).join();
     const order = mk([['Monk', 5]], agile); const bare = rows(order); wear('armor')(order);
     ok(rows(order) === bare && bare.split(',').filter((x) => x === 'unarmed').length === 1, 'one unarmed strike row, in the same place: ' + bare);
+    // Monk weapons: Dexterity, and the Martial Arts die when it is higher than the weapon's.
+    const armed = (id, spec, scores, change = () => {}) => {
+      const r = unarmored(mk(spec, scores)); const w = WASD.weaponData(id); change(r);
+      r.equipment.items.push({ id: 'w1', name: w.name, kind: 'weapon', srd: id, qty: 1, equipped: true, modifiers: [] });
+      r.combat.attacks.push({ id: 'w1', itemId: 'w1', name: w.name, ability: 'str', damage: [{ dice: w.dice, type: w.type }] });
+      return WASD.rules.derive(r).combat.attacks.filter((x) => x.id.startsWith('w1'));
+    };
+    const says = (list) => list.map((x) => `${x.toHit} ${WASD.rules.formatDamage(x.damage)}`).join(' | ');
+    const nimble = { str: 10, dex: 18 };
+    let rowsOf = armed('quarterstaff', [['Monk', 11]], nimble);
+    ok(says(rowsOf) === '8 1d8+4 bludgeoning | 8 1d8+4 bludgeoning', 'monk 11, quarterstaff: Dexterity and 1d8: ' + says(rowsOf));
+    ok(/^Martial Arts: Dexterity, 1d8 instead of 1d6\. /.test(rowsOf[0].note) && /^Martial Arts: Dexterity\. Versatile/.test(rowsOf[1].note), 'the notes say what it changes: ' + rowsOf.map((x) => x.note).join(' / '));
+    ok(says(armed('quarterstaff', [['Monk', 1]], nimble)) === '6 1d6+4 bludgeoning | 6 1d8+4 bludgeoning', 'monk 1: the staff’s own dice are higher, so they stay');
+    ok(says(armed('shortsword', [['Monk', 11]], nimble)) === '8 1d8+4 piercing' && says(armed('dagger', [['Monk', 17]], nimble)) === '10 1d10+4 piercing', 'shortsword d8 at 11, dagger d10 at 17');
+    ok(says(armed('mace', [['Monk', 11]], { str: 18, dex: 10 })) === '8 1d8+4 bludgeoning', 'Strength when that is better');
+    ok(says(armed('greatclub', [['Monk', 11]], nimble)) === '4 1d8 bludgeoning' && says(armed('rapier', [['Rogue', 1], ['Monk', 11]], nimble)) === '8 1d8+4 piercing'
+      && says(armed('scimitar', [['Rogue', 1], ['Monk', 17]], nimble)).endsWith(' 1d6+4 slashing') && says(armed('dart', [['Monk', 11]], nimble)) === '8 1d4+4 piercing', 'not for two-handed, martial or ranged weapons');
+    ok(says(armed('quarterstaff', [['Monk', 11]], nimble, wear('armor'))) === '4 1d6 bludgeoning | 4 1d8 bludgeoning' && says(armed('quarterstaff', [['Monk', 11]], nimble, wear('shield'))) === '4 1d6 bludgeoning', 'not in armor or with a shield');
+    ok(says(armed('quarterstaff', [['Fighter', 11]], nimble)) === '4 1d6 bludgeoning | 4 1d8 bludgeoning', 'not for other classes');
+    ok(says(armed('quarterstaff', [['Fighter', 9], ['Monk', 2]], nimble)) === '8 1d6+4 bludgeoning | 8 1d8+4 bludgeoning', 'fighter 9 / monk 2: the die goes by monk level');
+    ok(/ 1d6\+5 /.test(says(armed('mace', [['Monk', 1], ['Barbarian', 1]], strong, rage))) && / 1d6\+3 /.test(says(armed('mace', [['Monk', 1], ['Barbarian', 1]], agile, rage))), 'Rage damage with Strength, not with Dexterity');
     ch = sheet([['Barbarian', 2], ['Paladin', 3]]);
     const lay = ch.combat.resources.find((x) => x.name === 'Lay on Hands');
     ok(res(ch, 'rage').max === 2 && lay.max === 15, 'barbarian 2 / paladin 3: 2 rages, Lay on Hands 15');

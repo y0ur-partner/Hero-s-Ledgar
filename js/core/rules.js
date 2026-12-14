@@ -718,8 +718,21 @@
     /** { mod, ability } with a magic weapon's ability rule, when it beats the usual one. */
     const magicAbility = (itemId, mod, ability) => (magicRule && isMagic(itemId) && mods[magicRule.ability] > mod ? { mod: mods[magicRule.ability], ability: magicRule.ability } : { mod, ability });
     const abilityWord = (k) => ABILITIES.find((x) => x.key === k).name;
+    /** The Monk's Martial Arts die, by monk level. */
+    const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
+
+    // Martial Arts only works without armor and without a shield.
+    const noMartialArts = [armorKind !== 'none' && 'in armor', shieldOn && 'with a shield'].filter(Boolean).join(' or ');
+
+    // Monk weapons: shortswords, and simple melee weapons without the two-handed or heavy property.
+    const monkWeapon = (w) => w.kind === 'melee' && (w.id === 'shortsword' || (w.cat === 'simple' && !w.props.includes('two-handed') && !w.props.includes('heavy')));
+    const average = (dice) => { const [, n, faces] = /^(\d+)d(\d+)$/.exec(dice) || []; return n ? (n * (Number(faces) + 1)) / 2 : Infinity; };
     function weaponRows(a, w) {
-      const finesse = w.props.includes('finesse');
+      // Martial Arts with a monk weapon: Dexterity if it is better (like finesse), and the Martial Arts die when it is
+      // higher than the weapon's own.
+      const monk = !noMartialArts && monkWeapon(w) ? classLevel('Monk') : 0;
+      const monkDice = (dice) => (monk && average(`1${martialDie(monk)}`) > average(dice) ? `1${martialDie(monk)}` : dice);
+      const finesse = w.props.includes('finesse') || monk > 0;
       const usual = finesse ? 'finesse' : w.kind === 'ranged' ? 'dex' : 'str';
       const { mod, ability } = magicAbility(a.itemId, finesse ? Math.max(mods.str, mods.dex) : w.kind === 'ranged' ? mods.dex : mods.str, usual);
       const effects = attackEffects(ability, w.kind === 'melee');
@@ -744,12 +757,18 @@
       const toHit = mod + (prof ? pb : 0) + b('toHit') + own.toHit + (archery ? 2 : 0) + boost.hit;
       const extraDamage = b('damage') + own.damage + boost.damage;
       const rest = [...a.damage.slice(1), ...own.extra].map((p) => ({ dice: p.dice, bonus: 0, type: p.type }));
-      const first = a.damage[0] || { dice: w.dice, type: w.type };
+      const normal = a.damage[0] || { dice: w.dice, type: w.type };
+      const first = { ...normal, dice: monkDice(normal.dice) };
+      /** What Martial Arts changes in a row with these weapon dice, for its note. */
+      const monkNote = (dice) => {
+        const says = [ability === 'finesse' && !w.props.includes('finesse') && mods.dex > mods.str && 'Dexterity', monkDice(dice) !== dice && `${monkDice(dice)} instead of ${dice}`].filter(Boolean);
+        return says.length ? `Martial Arts: ${says.join(', ')}` : '';
+      };
       // Paladin 11, Improved Divine Smite: every melee weapon hit deals an extra 1d8 radiant.
       const smite = melee ? improvedSmite : null;
       if (smite) rest.push({ dice: smite.dice, bonus: 0, type: smite.type });
       if (smite) notes.push(`${smite.name}: +${smite.dice} ${smite.type}`);
-      const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes].filter(Boolean);
+      const style = [archery && 'Archery +2 to hit', dueling && 'Dueling +2 damage', gwf && twoHanded && 'Great Weapon Fighting: rerolls 1s and 2s', monkNote(normal.dice), ...boost.notes].filter(Boolean);
       const rows = [{
         id: a.id, name: a.name, toHit, effects, disadvantage: always, ranged: !melee, range, critFrom: boost.critFrom,
         damage: [{ dice: first.dice, bonus: mod + (dueling ? 2 : 0) + extraDamage, type: first.type, ...boost.part, ...(gwf && twoHanded ? { rerollLow: true } : {}) }, ...rest],
@@ -770,8 +789,8 @@
       if (melee && w.versatile && !shieldOn) {
         rows.push({
           id: `${a.id}-2h`, name: `${a.name} (two hands)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
-          damage: [{ dice: w.versatile, bonus: mod + extraDamage, type: first.type, ...boost.part, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
-          note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', ...boost.notes, `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
+          damage: [{ dice: monkDice(w.versatile), bonus: mod + extraDamage, type: first.type, ...boost.part, ...(gwf ? { rerollLow: true } : {}) }, ...rest],
+          note: [gwf && 'Great Weapon Fighting: rerolls 1s and 2s', monkNote(w.versatile), ...boost.notes, `Versatile: ${w.versatile} with both hands`].filter(Boolean).join('. '),
         });
       }
       // Two-weapon fighting: the bonus-action attack adds no ability modifier to damage (unless it is
@@ -781,14 +800,11 @@
         rows.push({
           id: `${a.id}-off`, name: `${a.name} (off-hand, bonus action)`, toHit, effects, disadvantage: always, range, critFrom: boost.critFrom,
           damage: [{ dice: first.dice, bonus: (twf ? mod : Math.min(0, mod)) + extraDamage, type: first.type, ...boost.part }, ...rest],
-          note: (boost.notes.length ? `${boost.notes.join('. ')}. ` : '') + (twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative'),
+          note: [monkNote(normal.dice), ...boost.notes].filter(Boolean).map((x) => `${x}. `).join('') + (twf ? 'Two-Weapon Fighting: ability modifier added to damage' : 'After attacking with another light weapon. No ability modifier to damage unless it is negative'),
         });
       }
       return rows;
     }
-
-    /** The Monk's Martial Arts die, by monk level. */
-    const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
 
     // Unarmed strike (SRD 5.1, Combat): everyone is proficient with it; 1 + Strength bludgeoning, a melee weapon attack
     // (Rage adds to it). A pack feat can give a die instead of the 1. A Monk has the Martial Arts row in its place, and
@@ -806,9 +822,6 @@
         note: [why && `No Martial Arts ${why}`, unarmedFeat ? `${unarmedFeat.name}: 1${unarmedFeat.unarmedDie} instead of 1` : 'A punch, kick or head-butt: 1 + Strength, no dice', ...boost.notes].filter(Boolean).join('. '),
       };
     };
-    // Martial Arts only works without armor and without a shield.
-    const noMartialArts = [armorKind !== 'none' && 'in armor', shieldOn && 'with a shield'].filter(Boolean).join(' or ');
-
     // An attack tied to a weapon item only shows while that item is equipped.
     const attacks = raw.combat.attacks
       .filter((a) => !a.itemId || equipped.some((i) => i.id === a.itemId))
