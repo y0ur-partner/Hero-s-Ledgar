@@ -5,6 +5,13 @@
 WASD.changelog = [
   {
     date: '2026-12-13',
+    title: 'Fixed: damage of the Monk’s unarmed strike',
+    items: [
+      'A Monk’s unarmed strike now gets damage bonuses from items, as weapons already did. For a Barbarian and Monk it also gets Rage damage when it uses Strength, and the extra critical hit dice of Brutal Critical. A Half-Orc Monk gets the extra die of Savage Attacks.',
+    ],
+  },
+  {
+    date: '2026-12-13',
     title: 'A history of all your rolls, and feat powers in content packs',
     items: [
       'The Roll button now opens a roll history too: every roll on every card, newest first, with the time. Before, checks, saves, death saves and hit dice were not kept.',

@@ -787,6 +787,9 @@
       return rows;
     }
 
+    /** The Monk's Martial Arts die, by monk level. */
+    const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
+
     // An attack tied to a weapon item only shows while that item is equipped.
     const attacks = raw.combat.attacks
       .filter((a) => !a.itemId || equipped.some((i) => i.id === a.itemId))
@@ -800,15 +803,15 @@
           };
         }
         if (a.special === 'martialArts') {
-          // Monk unarmed strike: Martial Arts die by monk level, better of Str or Dex.
-          const mod = Math.max(mods.str, mods.dex);
-          const monk = classLevel('Monk') || level;
-          const die = monk >= 17 ? 'd10' : monk >= 11 ? 'd8' : monk >= 5 ? 'd6' : 'd4';
-          const notes = ['Martial Arts'];
-          const own = imbued(NO_BONUS, notes);
+          // Monk unarmed strike: Martial Arts die by monk level, better of Str or Dex. A melee weapon attack like any
+          // other unarmed strike: damage bonuses count, and Rage's when it uses Strength.
+          const key = usedAbility('finesse');
+          const boost = boosts(a.id, key === 'str', true);
+          const own = imbued(NO_BONUS, boost.notes);
           return {
-            id: a.id, name: a.name, toHit: mod + pb + b('toHit') + own.toHit, effects: attackEffects('finesse', true), note: notes.join('. '),
-            damage: [{ dice: `1${die}`, bonus: mod + own.damage, type: 'bludgeoning' }],
+            id: a.id, name: a.name, toHit: mods[key] + pb + b('toHit') + own.toHit + boost.hit, effects: attackEffects(key, true), critFrom: boost.critFrom,
+            damage: [{ dice: `1${martialDie(classLevel('Monk') || level)}`, bonus: mods[key] + b('damage') + boost.damage + own.damage, type: 'bludgeoning', ...boost.part }],
+            note: ['Martial Arts', ...boost.notes].join('. '),
           };
         }
         if (a.special === 'sneakAttack') {
@@ -854,7 +857,6 @@
     // Attack rows from a pack subclass or optional class feature (an energy bolt, a blade of the mind), from their level:
     // proficient, the better of its abilities, to hit like a weapon or a spell. Its die can come from a column of its
     // table or the class's, or be the Monk's Martial Arts die.
-    const martialDie = (lv) => (lv >= 17 ? 'd10' : lv >= 11 ? 'd8' : lv >= 5 ? 'd6' : 'd4');
     classes.forEach((c) => [c.cd && c.cd.pack ? c.cd : null, c.sub, ...c.opts].filter((src) => src && src.attacks).forEach((src) => src.attacks
       .filter((a) => c.level >= (a.level || 1) && !isReplaced(a.name, c.replaced) && powerOn(c, a.power)).forEach((a) => {
         const keys = [].concat(a.ability || []).filter((k) => k in mods);

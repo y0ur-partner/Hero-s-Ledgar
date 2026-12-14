@@ -111,6 +111,23 @@ const classesNow = () => (WASD.raw.identity.classes || []).map((c) => `${c.name}
     ok(atk(sheet([['Fighter', 4], ['Rogue', 3]]), 'sneak').damage[0].dice === '2d6', 'fighter 4 / rogue 3: Sneak Attack 2d6');
     ch = sheet([['Fighter', 6], ['Monk', 2]]);
     ok(atk(ch, 'unarmed').damage[0].dice === '1d4' && res(ch, 'ki').max === 2, 'fighter 6 / monk 2: Martial Arts d4, 2 ki points');
+
+    // The Monk's unarmed strike gets every damage bonus a melee weapon attack gets.
+    const fist = (spec, scores, change = () => {}) => {
+      const r = mk(spec, scores); r.identity.race = 'Human'; change(r);
+      const x = atk(WASD.rules.derive(r), 'unarmed'); return { ...x, text: `${x.toHit} ${WASD.rules.formatDamage(x.damage)}` };
+    };
+    const ring = (r) => r.equipment.items.push({ id: 'ring', name: 'Test ring', kind: 'accessory', qty: 1, equipped: true, modifiers: [{ stat: 'toHit', value: 1 }, { stat: 'damage', value: 2 }] });
+    const rage = (r) => { r.combat.active = { rage: true }; };
+    const agile = { str: 10, dex: 16 }; const strong = { str: 16, dex: 14 };
+    ok(fist([['Monk', 2]], agile).text === '5 1d4+3 bludgeoning' && fist([['Monk', 2]], agile, ring).text === '6 1d4+5 bludgeoning', 'monk: an item’s +1 to hit and +2 damage count on the unarmed strike');
+    let hit = fist([['Monk', 1], ['Barbarian', 1]], strong, rage);
+    ok(hit.text === '5 1d4+5 bludgeoning' && hit.note === 'Martial Arts. Rage +2 damage', 'raging with Strength: +2 damage, and the note says why: ' + hit.text);
+    hit = fist([['Monk', 1], ['Barbarian', 1]], agile, rage);
+    ok(hit.text === '5 1d4+3 bludgeoning' && hit.note === 'Martial Arts', 'raging with Dexterity: no Rage damage');
+    hit = fist([['Monk', 1], ['Barbarian', 9]], strong);
+    ok(hit.damage[0].critExtra === 1 && hit.critFrom[0].name === 'Brutal Critical' && !fist([['Monk', 1], ['Barbarian', 8]], strong).damage[0].critExtra, 'Brutal Critical from barbarian 9: one extra Martial Arts die on a critical hit');
+    ok(fist([['Monk', 1]], strong, (r) => { r.identity.race = 'Half-Orc'; }).damage[0].critExtra === 1, 'Savage Attacks: one extra die on a critical hit');
     ch = sheet([['Barbarian', 2], ['Paladin', 3]]);
     const lay = ch.combat.resources.find((x) => x.name === 'Lay on Hands');
     ok(res(ch, 'rage').max === 2 && lay.max === 15, 'barbarian 2 / paladin 3: 2 rages, Lay on Hands 15');
