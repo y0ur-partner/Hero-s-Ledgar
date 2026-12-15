@@ -1,6 +1,7 @@
 /*
  * shared.js: what the files in js/core/rules/ and js/core/rules.js share (WASD.rulesParts): the abilities, the skills and
- * a few questions about class rules, the conditions and exhaustion, and whether an item's magic counts.
+ * a few questions about class rules, the conditions and exhaustion, whether an item's magic counts, spell data by name, and
+ * what changes one d20 roll.
  * Only these files use WASD.rulesParts; the rest of the app uses WASD.rules.
  */
 (function (WASD) {
@@ -66,6 +67,27 @@
   /** Do an item's magic bonuses count now? Without its attunement it is an ordinary item. */
   const isActive = (item) => !!item.equipped && (!item.attunement || isAttuned(item));
 
+  const abilityName = (key) => (ABILITIES.find((a) => a.key === key) || {}).name || key;
+
+  /** The list without empty values and repeats, in its order. */
+  const uniq = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
+
+  /** Spell data by name (js/data/spells.js and content packs), built once; resetSpells() when the packs change. */
+  let spellIndex = null;
+  const resetSpells = () => { spellIndex = null; };
+  const spellData = (name) => {
+    if (!spellIndex) spellIndex = new Map((WASD.spells || []).map((x) => [x.name, x]));
+    return spellIndex.get(name) || null;
+  };
+
+  /** The sources that touch one roll. kind: 'attack' | 'check' | 'save' -> { adv: [names], dis: [names], fail: [names] }. */
+  function rollEffects(sources, kind, ability, melee) {
+    const on = sources.filter((s) => (!s.abilities || s.abilities.includes(ability)) && (!s.melee || melee));
+    const names = (test) => on.filter(test).map((s) => s.name);
+    if (kind === 'save') return { adv: names((s) => (s.saveAdv || []).includes(ability)), dis: names((s) => (s.saveDis || []).includes(ability)), fail: names((s) => (s.saveFail || []).includes(ability)) };
+    return { adv: names((s) => s[kind] === 'adv'), dis: names((s) => s[kind] === 'dis'), fail: [] };
+  }
+
   // Has a class rule started? A rule is a class level (rageFrom: 1) or { level, ... } in the class data.
   const started = (c, rule) => !!rule && c.level >= (typeof rule === 'number' ? rule : rule.level);
 
@@ -77,5 +99,6 @@
     .every((part) => replaced.some((r) => WASD.slug(r) === WASD.slug(part)));
   WASD.isReplaced = isReplaced;
 
-  WASD.rulesParts = { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, num, isAttuned, isActive, started, isReplaced };
+  WASD.rulesParts = { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, num, uniq, isAttuned, isActive, started, isReplaced, spellData, resetSpells,
+    rollEffects };
 })(window.WASD);
