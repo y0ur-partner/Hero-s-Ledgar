@@ -263,8 +263,9 @@ const skill = (ch, n) => ch.skills.find((s) => s.name === n).bonus;
     URL.createObjectURL = (b) => { blob = b; return 'blob:test'; };
     HTMLAnchorElement.prototype.click = function () { fileName = this.download; };
     try { await click('#export-character'); } finally { URL.createObjectURL = realCreate; HTMLAnchorElement.prototype.click = realClick; }
+    const saidExport = status(); // read before the file: reading it can be slow here, and the status line clears after 6 seconds
     const exported = JSON.parse(await blob.text());
-    ok(fileName === 'Kira.json' && exported.character.identity.name === 'Kira' && /Exported Kira as Kira\.json/.test(status()), 'export: ' + fileName);
+    ok(fileName === 'Kira.json' && exported.character.identity.name === 'Kira' && /Exported Kira as Kira\.json/.test(saidExport), 'export: ' + fileName + ': ' + saidExport);
     ok(Array.isArray(exported.history) && exported.format === 2, 'export includes the level history');
     // Imports happen on the Characters page and ADD characters (nothing is replaced).
     location.hash = '#/characters'; await tick(150);
