@@ -4,6 +4,13 @@
  */
 WASD.changelog = [
   {
+    date: '2026-12-15',
+    title: 'Fixed: errors in the dice roller are read out',
+    items: [
+      'If the number of dice or the modifier isn’t allowed, screen readers now say what is wrong, and only the field with the problem is marked. Before, the message was shown but not read out.',
+    ],
+  },
+  {
     date: '2026-12-13',
     title: 'Fixed: the Monk’s unarmed strike and monk weapons',
     items: [

@@ -29,11 +29,18 @@
   document.getElementById('roll-dice').innerHTML = DICE.map((s) =>
     `<button type="button" class="btn die-btn" data-sides="${s}" aria-label="Roll d${s}">d${s}</button>`).join('');
 
-  function showError(msg) {
+  /** Show the error, tied to the field it is about (read out with it), and go to that field. No message: clear it. */
+  function showError(msg, field) {
     errorEl.textContent = msg;
     errorEl.hidden = !msg;
-    countEl.toggleAttribute('aria-invalid', !!msg);
-    modEl.toggleAttribute('aria-invalid', !!msg);
+    [countEl, modEl].forEach((el) => {
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-describedby');
+    });
+    if (!msg) return;
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'roll-error');
+    field.focus();
   }
 
   function say(message) {
@@ -47,13 +54,11 @@
     const countText = countEl.value.trim();
     const modText = modEl.value.trim() === '' ? '0' : modEl.value.trim();
     if (!/^\d+$/.test(countText) || Number(countText) < 1 || Number(countText) > 20) {
-      showError('Number of dice must be a whole number from 1 to 20.');
-      countEl.focus();
+      showError('Number of dice must be a whole number from 1 to 20.', countEl);
       return;
     }
     if (!/^-?\d+$/.test(modText) || Math.abs(Number(modText)) > 99) {
-      showError('Modifier must be a whole number from -99 to 99.');
-      modEl.focus();
+      showError('Modifier must be a whole number from -99 to 99.', modEl);
       return;
     }
     showError('');

@@ -182,6 +182,14 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     $('#roll-count').value = '0';
     $('[data-sides="100"]').click(); await tick(100);
     ok(!$('#roll-error').hidden, 'bad count shows error');
+    const tied = (sel) => $(sel).getAttribute('aria-invalid') === 'true' && $(sel).getAttribute('aria-describedby') === 'roll-error';
+    const free = (sel) => !$(sel).hasAttribute('aria-invalid') && !$(sel).hasAttribute('aria-describedby');
+    ok($('#roll-error').getAttribute('role') === 'alert' && /from 1 to 20/.test($('#roll-error').textContent), 'the error is announced: ' + $('#roll-error').textContent);
+    ok(tied('#roll-count') && free('#roll-mod') && document.activeElement.id === 'roll-count', 'it is tied to Number of dice only, with the focus there');
+    $('#roll-count').value = '1'; $('#roll-mod').value = '100'; await click('[data-sides="6"]');
+    ok(tied('#roll-mod') && free('#roll-count') && document.activeElement.id === 'roll-mod' && /from -99 to 99/.test($('#roll-error').textContent), 'a bad modifier: tied to Modifier only');
+    $('#roll-mod').value = '0'; await click('[data-sides="6"]');
+    ok($('#roll-error').hidden && free('#roll-count') && free('#roll-mod'), 'a good roll clears the error from both fields');
     $('#roll-dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await tick(100);
     ok(!$('#roll-dialog').open && document.activeElement.id === 'roll-btn', 'Escape closes, focus returns to Roll');
     location.hash = '#/card/abilities'; await tick(100); click('#save-dex'); await tick(100);
