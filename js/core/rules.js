@@ -18,7 +18,8 @@
 (function (WASD) {
   'use strict';
 
-  const { ABILITIES, SKILLS, isReplaced, started, classTrackOf, critRollOf, featuresOf, companionsOf } = WASD.rulesParts;
+  const { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, num, isAttuned, isActive, isReplaced, started, classTrackOf, critRollOf, featuresOf, companionsOf,
+    resourcesOf, speedsOf, hitDiceOf } = WASD.rulesParts;
 
   /** Proficiency multiplier per level of skill training. */
   const PROF_MULT = { none: 0, proficient: 1, expertise: 2 };
@@ -44,11 +45,8 @@
   /** "+1 to hit", "+5 Speed", "+3 Strength", "Strength 19" */
   const formatModifier = (m) => (m.set ? `${STAT_LABELS[m.stat] || m.stat} ${m.set}` : `${WASD.signed(m.value)} ${STAT_LABELS[m.stat] || m.stat}`);
 
-  /** A creature can be attuned to three magic items at most. Items saved before this was tracked count as attuned. */
+  /** A creature can be attuned to three magic items at most (isAttuned: js/core/rules/shared.js). */
   const MAX_ATTUNED = 3;
-  const isAttuned = (item) => !!item.attunement && item.attuned !== false;
-  /** Do an item's magic bonuses count now? Without its attunement it is an ordinary item. */
-  const isActive = (item) => !!item.equipped && (!item.attunement || isAttuned(item));
   const SHIELD_AC = [{ stat: 'ac', value: 2 }];
   /** Which consumable a weapon with the ammunition property fires, by name (SRD 5.1 Adventuring Gear: arrows, blowgun
    *  needles, crossbow bolts, sling bullets). Crossbow before bow. */
@@ -60,42 +58,6 @@
   /** All parts: "1d6+3 piercing + 1d6 fire". Damage types stay separate on purpose. */
   const formatDamage = (parts) => parts.map(formatPart).join(' + ');
 
-  /*
-   * Conditions (SRD 5.1 appendix PH-A), with short reminders of what they do.
-   * Applied for you: speed (see speedRule below) and `rolls`, what the condition does to your own
-   * d20 rolls: attack / check: 'adv' | 'dis', saveDis: saves with disadvantage, saveFail: saves that
-   * fail automatically. The rest is a reminder, because it depends on the situation.
-   */
-  const NO_STR_DEX = { saveFail: ['str', 'dex'], text: 'Strength and Dexterity saves fail automatically' };
-  const CONDITIONS = [
-    { id: 'blinded', name: 'Blinded', summary: 'Can’t see; fails checks that need sight. Attacks against you have advantage; your attacks have disadvantage.', rolls: { attack: 'dis', text: 'disadvantage on attack rolls' } },
-    { id: 'charmed', name: 'Charmed', summary: 'Can’t attack or harm the charmer. The charmer has advantage on social checks with you.' },
-    { id: 'deafened', name: 'Deafened', summary: 'Can’t hear; fails checks that need hearing.' },
-    { id: 'frightened', name: 'Frightened', summary: 'Disadvantage on checks and attacks while the source is in sight. Can’t willingly move closer to it.', rolls: { attack: 'dis', check: 'dis', text: 'disadvantage on attack rolls and ability checks while you can see the source' } },
-    { id: 'grappled', name: 'Grappled', summary: 'Speed 0. Ends if the grappler is incapacitated or you are moved out of reach.' },
-    { id: 'incapacitated', name: 'Incapacitated', summary: 'Can’t take actions or reactions.' },
-    { id: 'invisible', name: 'Invisible', summary: 'Can’t be seen without magic. Attacks against you have disadvantage; your attacks have advantage.', rolls: { attack: 'adv', text: 'advantage on attack rolls' } },
-    { id: 'paralyzed', name: 'Paralyzed', summary: 'Incapacitated; can’t move or speak. Fails Str and Dex saves. Attacks against you have advantage; hits from within 5 feet are critical.', rolls: NO_STR_DEX },
-    { id: 'petrified', name: 'Petrified', summary: 'Turned to stone: incapacitated, can’t move or speak. Fails Str and Dex saves; resistance to all damage.', rolls: NO_STR_DEX },
-    { id: 'poisoned', name: 'Poisoned', summary: 'Disadvantage on attack rolls and ability checks.', rolls: { attack: 'dis', check: 'dis', text: 'disadvantage on attack rolls and ability checks' } },
-    { id: 'prone', name: 'Prone', summary: 'Crawl or stand up. Disadvantage on your attacks. Attacks from within 5 feet have advantage, from farther away disadvantage.', rolls: { attack: 'dis', text: 'disadvantage on attack rolls' } },
-    { id: 'restrained', name: 'Restrained', summary: 'Speed 0. Attacks against you have advantage; your attacks have disadvantage. Disadvantage on Dex saves.', rolls: { attack: 'dis', saveDis: ['dex'], text: 'disadvantage on attack rolls and Dexterity saves' } },
-    { id: 'stunned', name: 'Stunned', summary: 'Incapacitated; can’t move; speaks only falteringly. Fails Str and Dex saves. Attacks against you have advantage.', rolls: NO_STR_DEX },
-    { id: 'unconscious', name: 'Unconscious', summary: 'Incapacitated, can’t move or speak, drops what it holds and falls prone. Fails Str and Dex saves. Attacks have advantage; hits from within 5 feet are critical.', rolls: NO_STR_DEX },
-  ];
-  /** Exhaustion levels 1 to 6; each level also has the effects of the levels below it. */
-  const EXHAUSTION = [
-    '',
-    'Disadvantage on ability checks',
-    'Speed halved',
-    'Disadvantage on attack rolls and saving throws',
-    'Hit point maximum halved',
-    'Speed reduced to 0',
-    'Death',
-  ];
-
-  /** Speed after conditions and exhaustion: { speed, note }. */
-  const SPEED_KINDS = ['climb', 'swim', 'fly'];
   /** "Strength and Dexterity" */
   const listAbilities = (keys) => { const n = keys.map((k) => (ABILITIES.find((a) => a.key === k) || { name: k }).name); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
   /** What a custom condition does, in words: "disadvantage on attack rolls; speed halved; -2 Armor Class (added for you)". */
@@ -105,13 +67,6 @@
       fx.saveFail.length ? `${listAbilities(fx.saveFail)} saves fail automatically` : '',
       ...fx.speeds.map((v) => (v === 'zero' ? 'speed 0' : v === 'half' ? 'speed halved' : `${v} feet less speed`)),
       fx.modifiers.length ? `${fx.modifiers.map((m) => `${m.value > 0 ? '+' : ''}${m.value} ${STAT_LABELS[m.stat] || m.stat}`).join(', ')} (added for you)` : ''].filter(Boolean).join('; ');
-  }
-  function speedRule(base, conditions, exhaustion) {
-    const zero = conditions.find((c) => c === 'grappled' || c === 'restrained');
-    if (zero) return { speed: 0, note: `${CONDITIONS.find((c) => c.id === zero).name}: speed 0` };
-    if (exhaustion >= 5) return { speed: 0, note: 'Exhaustion 5: speed 0' };
-    if (exhaustion >= 2) return { speed: Math.floor(base / 2), note: `Exhaustion ${exhaustion}: speed halved` };
-    return { speed: base, note: '' };
   }
 
   const ALL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -256,7 +211,6 @@
 
     // Add up the modifiers of feats and of the items in use (equipped, and attuned if they need it), by stat.
     // A magic weapon's own to hit and damage stay with that weapon (ownBonus).
-    const num = (v) => (Number.isFinite(v) ? v : 0);
     const bonus = {};      // from items
     const featBonus = {};
     const setTo = {};      // { str: 19 }: the score becomes 19 unless it is already higher
@@ -1072,114 +1026,10 @@
       };
     }
 
-    // Limited-use features (Rage, Ki points, Second Wind, Breath Weapon...): from the class,
-    // subclass and race data, with the maximum at this level and the uses left.
-    // A class's features count its own level; racial ones the character level.
-    const resDefs = [
-      ...classes.flatMap((c) => [...((c.cd && c.cd.resources) || []), ...((c.sub && c.sub.resources) || [])].filter((d) => !isReplaced(d.name, c.replaced)).map((d) => ({ d, lv: c.level, cd: c.cd }))),
-      ...classes.flatMap((c) => c.opts.flatMap((o) => o.resources || []).map((d) => ({ d, lv: c.level, cd: c.cd }))),
-      ...fromRace('resources').map((d) => ({ d, lv: level, cd: null })),
-      ...featOnce.flatMap((x) => x.resources || []).map((d) => ({ d, lv: level, cd: null })),
-      // A pack option you chose (an invocation that works once per rest).
-      ...(choices.resources || []).map((d) => ({ d, lv: level, cd: null })),
-      // An item's charges, while you can use it.
-      ...items.filter((i) => i.charges && (i.kind === 'gear' ? !i.attunement || isAttuned(i) : isActive(i)))
-        .map((i) => ({ d: { id: `item-${i.id}`, name: i.name, uses: num(i.charges.max), pool: i.charges.max > 1, unit: i.charges.max > 1 ? 'charges' : '', recharge: i.charges.recharge, item: true }, lv: level, cd: null })),
-    ];
-    // A feat's uses with addsTo join that counter from another source when there is one (a die from a feat joins a
-    // subclass's Superiority Dice); otherwise they are a counter of their own.
-    const joinCounters = (list) => list.filter((x) => {
-      const to = x.addsTo && list.find((y) => y !== x && !y.addsTo && !y.unlimited && y.name.toLowerCase() === x.addsTo.toLowerCase());
-      if (!to) return true;
-      to.max += x.max;
-      to.used = Math.min(to.max, to.savedUsed);
-      to.left = to.max - to.used;
-      // A die of another size is named (a d6 from a fighting style joining a Battle Master's d8s).
-      to.note = `${to.note ? `${to.note} ` : ''}Includes ${x.max} from ${x.name}${x.die && x.die !== to.die ? ` (${x.max === 1 ? `a ${x.die}` : `${x.die}s`})` : ''}.`;
-      return false;
-    }).map(({ addsTo, savedUsed, die, ...x }) => x);
-    const resources = joinCounters(resDefs.filter((x) => x.lv >= (x.d.from || 1)).map(({ d, lv, cd }) => {
-      let max;
-      // A null in a table means unlimited (Rage at Barbarian 20, Wild Shape at Druid 20).
-      if (d.table && d.table[Math.min(lv, d.table.length) - 1] === null) {
-        return { id: d.id, name: d.name, max: 0, used: 0, left: 0, unlimited: true, pool: false, unit: '', recharge: 'long', note: d.note || '' };
-      }
-      if (d.table) max = d.table[Math.min(lv, d.table.length) - 1] || 0;
-      else if (d.perLevel) max = d.perLevel * lv;
-      else if (d.levelPool) max = lv;
-      else if (d.ability) max = (d.times || 1) * Math.max(d.min || 1, mods[d.ability] + (d.plus || 0)); // times: 2 is twice it (at least 2)
-      else if (d.prof) max = d.prof === 2 ? pb * 2 : pb;
-      else max = d.uses || 1;
-      const used = Math.max(0, Math.min(max, usedMap[d.id] || 0));
-      // Its die: from a table column (pack), the class table (SRD), or a fixed one (a pack feat's or option's d6).
-      const die = d.dieTable ? d.dieTable[lv - 1] || '' : d.dieFrom && cd && cd.track[d.dieFrom] ? cd.track[d.dieFrom][lv - 1] : typeof d.die === 'string' && /^d\d+$/.test(d.die) ? d.die : '';
-      // 'none' (some items): it doesn't come back with a rest.
-      const recharge = d.recharge === 'none' ? 'none' : d.recharge === 'short' || (d.shortFrom && lv >= d.shortFrom) ? 'short' : 'long';
-      return { id: d.id, name: d.name, max, used, left: max - used, pool: !!d.pool, unit: d.unit || '', recharge, item: !!d.item, addsTo: d.addsTo || '', savedUsed: usedMap[d.id] || 0,
-        // A short rest gives back this many (a pack's shortRegain is a number, from the counter's own level).
-        shortRegain: typeof d.shortRegain === 'number' ? d.shortRegain : d.shortRegain && lv >= d.shortRegain.level ? d.shortRegain.amount : 0,
-        ...(d.shortIfEmpty ? { shortIfEmpty: true } : {}), ...(typeof d.longRestTo === 'number' ? { longRestTo: d.longRestTo } : {}),
-        // Once spent, used again by spending a spell slot ({ slot: lowest level }) or a use of another counter ({ counter: name }).
-        ...(d.again ? { again: d.again } : {}),
-        die,
-        note: [die ? `Your die: ${die}.` : d.note || '', typeof d.longRestTo === 'number' ? `A long rest sets it to ${d.longRestTo}${d.shortIfEmpty ? `; a short rest with none left gives ${d.shortRegain}` : ''}.` : ''].filter(Boolean).join(' ') };
-    }).filter((x) => x.max > 0 || x.unlimited)
-      // Channel Divinity from two classes (Cleric and Paladin) is one pool: the uses don't add up, the higher count is yours.
-      .filter((x, i, all) => !all.some((y, k) => y.id === x.id && (y.max > x.max || (y.max === x.max && k < i)))))
-      .concat(((spellcasting || {}).spells || []).filter((x) => x.limit).map((x) => ({
-        id: x.limit.id, name: `${x.name} (${x.source})`, max: 1, used: x.limit.used ? 1 : 0, left: x.limit.used ? 0 : 1,
-        pool: false, unit: '', recharge: x.limit.recharge, spell: true,
-        note: x.once ? 'Cast it from the Spellcasting card (uses a spell slot).' : 'Cast it from the Spellcasting card (no spell slot).',
-      })));
-    // Spells that spend a feat's counter: which counter that is now (it can have joined another one) and what is left in it.
-    ((spellcasting || {}).spells || []).filter((x) => x.charges).forEach((x) => {
-      const { joins, ...c } = x.charges;
-      const r = resources.find((y) => y.id === c.id) || resources.find((y) => joins && y.name.toLowerCase() === joins.toLowerCase());
-      x.charges = { ...c, ...(r ? { id: r.id, name: r.name, used: r.used, left: r.left } : { used: 0, left: 0 }) };
-    });
-    // Class speed bonuses: Barbarian Fast Movement (no heavy armor), Monk Unarmored Movement (no armor, no shield).
-    const classSpeed = classes.reduce((sum, c) => {
-      const sb = c.cd && c.cd.speedBonus;
-      const applies = sb && ((sb.needs === 'noArmor' && !armorItem && !shieldOn) || (sb.needs === 'noHeavyArmor' && !heavyArmor));
-      return sum + (applies ? sb.values[Math.min(c.level, sb.values.length) - 1] || 0 : 0);
-    }, 0);
-    // The player's own conditions: feet less, halved or zero, after the free rules' (each says so in the note).
-    const customSpeed = (sp) => customConditions.filter((c) => !c.missing).reduce((out, c) => c.fx.speeds.reduce((o, v) => {
-      if (v === 'zero') return { speed: 0, note: [o.note, `${c.name}: speed 0`].filter(Boolean).join('; ') };
-      if (v === 'half') return { speed: Math.floor(o.speed / 2), note: [o.note, `${c.name}: speed halved`].filter(Boolean).join('; ') };
-      return { speed: Math.max(0, o.speed - v), note: [o.note, `${c.name}: ${v} feet less`].filter(Boolean).join('; ') };
-    }, out), sp);
-    const walk = !form ? raw.combat.speed + b('speed') + classSpeed + armorSpeed + load.speed : form.speeds.walk ? form.speeds.walk + b('speed') + classSpeed : 0;
-    const speed = customSpeed(speedRule(walk, conditions, exhaustion));
-    // Other speeds (climb, swim, fly) from a pack race, feat, subclass, kind or optional feature: the highest of each kind.
-    // 'walk': equal to your walking speed (as it is now). Conditions and exhaustion change them like walking.
-    const shiftSpeeds = shift && shift.speeds ? [{ list: shift.speeds, lv: 20, from: shift.name }] : [];
-    const speedSources = form ? [{ list: form.speeds.other, lv: 20, from: '' }, ...shiftSpeeds] : [
-      ...shiftSpeeds,
-      ...raceParts.map((p) => ({ list: p.speeds, lv: level, from: p === raceSub ? split.subrace : split.race })),
-      ...featDefs.map((d) => ({ list: d.speeds, lv: 20, from: d.name })),
-      ...classes.flatMap((c) => [c.sub, ...c.opts].filter(Boolean).map((src) => ({ list: src.pack ? src.speeds : null, lv: c.level, from: src.name }))),
-    ];
-    const otherSpeeds = [...SPEED_KINDS, ...(form ? ['burrow'] : [])].map((kind) => {
-      const all = speedSources.flatMap((x) => (x.list || []).filter((y) => y.kind === kind && x.lv >= (y.level || 1)).map((y) => ({ ...y, from: x.from })));
-      if (!all.length) return null;
-      const feetOf = (y) => (y.feet === 'walk' ? speed.speed : customSpeed(speedRule(y.feet, conditions, exhaustion)).speed);
-      const best = all.reduce((a, y) => (feetOf(y) > feetOf(a) ? y : a));
-      return { kind, name: kind[0].toUpperCase() + kind.slice(1), feet: feetOf(best), note: [best.note, best.from].filter(Boolean).join('. ') };
-    }).filter(Boolean);
-    // Hit Dice, one pool per die size: paladin 5 / fighter 5 is 10d10, paladin 5 / cleric 5 is 5d10 + 5d8.
-    const hitDicePools = [];
-    classes.forEach((c) => {
-      // A later class from a pack that is off: the die it was saved with (js/data/multiclass.js).
-      const die = c.first ? raw.combat.hitDie : (c.cd && c.cd.hitDie) || c.hitDie || raw.combat.hitDie;
-      const pool = hitDicePools.find((p) => p.die === die);
-      if (pool) pool.max += c.level; else hitDicePools.push({ die, max: c.level });
-    });
-    hitDicePools.forEach((p) => {
-      const spent = p.die === raw.combat.hitDie ? raw.combat.hitDiceUsed : (raw.combat.hitDiceOther || {})[p.die];
-      p.used = Math.max(0, Math.min(p.max, Number(spent) || 0));
-      p.left = p.max - p.used;
-    });
+    const resources = resourcesOf({ classes, raceParts, featOnce, choices, items, level, mods, pb, usedMap, spellcasting });
+    const { speed, otherSpeeds } = speedsOf({ raw, classes, form, shift, b, armorItem, shieldOn, heavyArmor, armorSpeed, load, customConditions, conditions, exhaustion,
+      raceParts, raceSub, split, level, featDefs });
+    const hitDicePools = hitDiceOf(raw, classes);
     const ds = raw.combat.deathSaves || {};
 
     const classTrack = classTrackOf(classes);

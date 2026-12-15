@@ -107,9 +107,12 @@ js/
     dice.js                  Dice rolling, advantage and disadvantage (no DOM)
     rules.js                 5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
     rules/                   Parts of the sheet that rules.js puts together (each a file of its own)
-      shared.js              Abilities, skills, and has a class rule started or been replaced
+      shared.js              Abilities, skills, conditions, exhaustion, and small questions several parts ask
       features.js            Class table numbers, the critical range, and the features shown
       companions.js          Companions from content packs
+      resources.js           Limited uses: Rage, Ki points, an item's charges...
+      speeds.js              Walking speed and the other speeds
+      hit-dice.js            Hit Dice, spent and left
     character-store.js       Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
     roll-log.js              Roll history: every roll in play, saved for the open character (no DOM)
     router.js                #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation
