@@ -99,7 +99,7 @@ that several kinds share. How packs work, and why: `design-multiclass-and-conten
           (a number + your proficiency bonus), dice: '1d8', bonus: 2, damageProf: true, type, range, note }] (2 at most) }
     classOptions: [{ class: 'Ranger', name, level: 1, summary,        OPTION: an optional class feature, which a player turns on
       replaces: ['Favored Enemy'],                                   features it replaces: hidden, with their picks (WASD.FEATURE_GROUPS),
-                                                                       counters, extra damage and companions (js/core/rules.js isReplaced)
+                                                                       counters, extra damage and companions (isReplaced in js/core/rules/shared.js)
       subclass: 'Hunter',                                            only for characters with that subclass
       attacks: [ATTACK], powers: [POWER], companions: [COMPANION], extraDamage: [EXTRA],
       features: { 6: [{ name, summary }] },                          later parts, by class level

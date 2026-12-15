@@ -18,12 +18,10 @@
 (function (WASD) {
   'use strict';
 
-  const { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, num, uniq, isAttuned, isActive, started, spellData, resetSpells, rollEffects,
-    abilityMod, bonusesOf, addLaterBonuses, powersOf, customConditionsOf, classTrackOf, critRollOf, featuresOf, companionsOf, armorClassOf, armorNotesOf, loadOf,
+  const { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, uniq, isAttuned, isActive, started, spellData, resetSpells, rollEffects,
+    abilityMod, proficienciesOf, scoresOf, hitPointsOf, takeBeastScores, saveProfsOf, abilitiesOf, choicesOf, skillsOf,
+    bonusesOf, addLaterBonuses, powersOf, customConditionsOf, classTrackOf, critRollOf, featuresOf, companionsOf, armorClassOf, armorNotesOf, loadOf,
     attacksOf, spellcastingOf, resourcesOf, speedsOf, hitDiceOf } = WASD.rulesParts;
-
-  /** Proficiency multiplier per level of skill training. */
-  const PROF_MULT = { none: 0, proficient: 1, expertise: 2 };
 
   /** Display names for item modifier stats. */
   // What an item or a feat can change: modifiers: [{ stat, value }], or { stat: 'str', set: 19 } for a score.
@@ -189,42 +187,11 @@
     // The bonuses of items, feats, the race, a form and optional features, by stat (js/core/rules/bonuses.js).
     const { bonus, featBonus, setTo, addTo, shiftMods, isScore, b, ownBonus } = bonusesOf({ classes, equipped, featDefs, raceParts, form, shift });
 
-    // Weapon and armor proficiencies (SRD 5.1): class, subclass (Life Domain: heavy armor), race and subrace.
-    // A class taken later gives only some of its proficiencies (js/data/multiclass.js).
-    const profsOf = (c, key) => ((c.first ? c.cd : WASD.MULTICLASS[c.name]) || {})[key] || [];
-    const weaponProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'weaponProf'), ...((c.sub && c.sub.weaponProf) || [])]), ...fromRace('weaponProf'), ...featDefs.flatMap((d) => d.weaponProf || [])]);
-    const armorProfs = uniq([...classes.flatMap((c) => [...profsOf(c, 'armorProf'), ...((c.sub && c.sub.armorProf) || [])]), ...fromRace('armorProf'), ...featDefs.flatMap((d) => d.armorProf || [])]);
-    // A campaign setting can give a class more weapons by name: a free-rules weapon's id, or a pack weapon's name ('name:<slug>').
-    const setting = WASD.packs && WASD.packs.setting ? WASD.packs.setting() : null;
-    if (setting && setting.weaponProfs) {
-      classes.forEach((c) => Object.keys(setting.weaponProfs).filter((k) => WASD.slug(k) === WASD.slug(c.name)).forEach((k) => setting.weaponProfs[k].forEach((n) => {
-        const w = WASD.WEAPONS.find((x) => WASD.slug(x.name) === WASD.slug(n) || x.id === WASD.slug(n));
-        const id = w ? w.id : `name:${WASD.slug(n)}`;
-        if (!weaponProfs.includes(id)) weaponProfs.push(id);
-      })));
-    }
-    const knowsWeapon = (w, name) => !main.cd || weaponProfs.includes(w.cat) || weaponProfs.includes(w.id) || (!!name && weaponProfs.includes(`name:${WASD.slug(name)}`));
-    const knowsArmor = (cat) => !main.cd || armorProfs.includes(cat);
-    // Half proficiency on checks you aren't proficient in: Jack of All Trades (Bard 2, rounded down)
-    // and Remarkable Athlete (Champion 7, rounded up, Strength/Dexterity/Constitution only).
-    const halfRules = classes.flatMap((c) => [c.cd && c.cd.halfProf, c.sub && c.sub.halfProf].filter((h) => started(c, h)));
-    const half = (ability) => Math.max(0, ...halfRules.filter((h) => !h.abilities || h.abilities.includes(ability))
-      .map((h) => (h.roundUp ? Math.ceil(pb / 2) : Math.floor(pb / 2))));
+    // Weapon and armor proficiencies, and half proficiency on checks (js/core/rules/proficiencies.js).
+    const { profsOf, weaponProfs, armorProfs, knowsWeapon, knowsArmor, half } = proficienciesOf({ classes, main, fromRace, featDefs, pb });
 
-    const scores = {};
-    const mods = {};
-    const bases = {}; // the scores without items: what an Ability Score Improvement works with
-    // Barbarian 20, Primal Champion: Strength and Constitution +4, maximum 24.
-    const capstone = (classWith('scoreBonus') || { cd: {} }).cd.scoreBonus;
-    const withCapstone = (k, n) => (capstone && capstone.scores[k] ? Math.min(capstone.max, n + capstone.scores[k]) : n);
-    ABILITIES.forEach((a) => {
-      const saved = raw.abilityScores[a.key];
-      // A feat that raises a score stops at 20, like an Ability Score Improvement.
-      const up = feats.reduce((n, x) => n + (x.raises === a.key ? x.def.raise.by : 0), 0);
-      bases[a.key] = withCapstone(a.key, up ? Math.max(saved, Math.min(20, saved + up)) : saved);
-      scores[a.key] = Math.max(bases[a.key] + b(a.key), setTo[a.key] || 0);
-      mods[a.key] = abilityMod(scores[a.key]);
-    });
+    // Ability scores and modifiers (js/core/rules/abilities.js).
+    const { scores, mods, bases, withCapstone } = scoresOf({ raw, feats, classWith, b, setTo });
     // What powers, conditions and subclasses give, once the modifiers are known (js/core/rules/powers.js, conditions.js, bonuses.js).
     const armorWorn = equipped.find((i) => i.armor);
     const armorKind = !armorWorn ? 'none' : armorWorn.armor.addDex === false ? 'heavy' : armorWorn.armor.maxDex != null ? 'medium' : 'light';
@@ -232,140 +199,18 @@
     const customConditions = customConditionsOf(raw);
     addLaterBonuses({ classes, mods, armorKind, packPowers, customConditions, featBonus, addTo });
 
-    // Hit points: the saved maximum is what the levels gave. Feats and items come on top while they count:
-    // flat, for each level, and 1 for each level when they raise the Constitution modifier.
-    const hpExtra = (mods.con - abilityMod(withCapstone('con', raw.abilityScores.con))) * level + b('hp') + b('hpPerLevel') * level;
-    const hpMax = Math.max(1, raw.combat.hp.max + hpExtra);
-    // Wild Shape: the beast's Strength, Dexterity and Constitution, from here on. The hit points above are the character's own.
-    if (form) ['str', 'dex', 'con'].forEach((k) => { scores[k] = form.beast.scores[k]; mods[k] = abilityMod(scores[k]); });
-    if (form) shiftMods.filter(isScore).forEach((m) => { scores[m.stat] = m.set ? Math.max(scores[m.stat], num(m.set)) : scores[m.stat] + num(m.value); mods[m.stat] = abilityMod(scores[m.stat]); });
+    // Hit points with the character's own Constitution; then a beast's scores, if there is a form; then the saves (abilities.js).
+    const { hpExtra, hpMax } = hitPointsOf({ raw, level, mods, b, withCapstone });
+    takeBeastScores({ form, shiftMods, isScore, scores, mods });
+    const { saveProfs, savesBefore } = saveProfsOf({ raw, classes, feats });
+    const abilities = abilitiesOf({ classes, classWith, items, scores, bases, mods, pb, half, b, saveProfs });
 
-    // Save proficiencies: the starting class's two, plus Diamond Soul (Monk 14: all) or Slippery Mind (Rogue 15: Wisdom).
-    const saveProfs = (raw.proficiencies.saves || []).slice();
-    classes.flatMap((c) => ((c.cd && c.cd.saveProfAt) || []).filter((x) => started(c, x))).forEach((x) => {
-      (x.all ? ABILITIES.map((a) => a.key) : [x.ability]).forEach((k) => { if (!saveProfs.includes(k)) saveProfs.push(k); });
-    });
-    feats.filter((x) => x.def).forEach((x) => saveProfs.push(...(x.def.saves || []), ...(x.def.raise && x.def.raise.save && x.raises ? [x.raises] : [])));
-    // A pack subclass's saving throw (save: from its level). A character that already has it chooses one of `instead`
-    // (the choice group <subclass key>-save, read here before the choices are worked out, like the optional features).
-    const savesBefore = saveProfs.slice();
-    classes.forEach((c) => {
-      const sv = c.sub && c.sub.save;
-      if (!sv || c.level < (sv.level || c.sub.level || 1)) return;
-      if (!savesBefore.includes(sv.ability)) { if (!saveProfs.includes(sv.ability)) saveProfs.push(sv.ability); return; }
-      const pick = (((raw.choices || {})[`${WASD.packs.subGroupKey(c.name, c.sub.name)}-save`]) || [])[0];
-      if ((sv.instead || []).includes(pick) && !saveProfs.includes(pick)) saveProfs.push(pick);
-    });
-    // Paladin Aura of Protection (6th level): add Charisma modifier (at least +1) to your saving throws.
-    const auraRule = (classWith('saveAura') || { cd: {} }).cd.saveAura;
-    const aura = auraRule ? Math.max(auraRule.min, mods[auraRule.ability]) : 0;
-    // A pack class or subclass rule (attunedSaves: from that level): +1 to every saving throw for each magic item you are attuned to.
-    const attunedSaves = classes.some((c) => started(c, c.cd && c.cd.attunedSaves) || started(c, c.sub && c.sub.attunedSaves)) ? items.filter(isAttuned).length : 0;
-    const abilities = ABILITIES.map((a) => {
-      const saveProficient = saveProfs.includes(a.key);
-      return {
-        key: a.key,
-        name: a.name,
-        score: scores[a.key],
-        base: bases[a.key], // without items
-        mod: mods[a.key],
-        check: mods[a.key] + half(a.key) + b('check'), // ability check bonus (modifier + any half proficiency)
-        // 'save' item bonuses (e.g. Ring of Protection) apply to every saving throw.
-        save: mods[a.key] + (saveProficient ? pb : 0) + b('save') + aura + attunedSaves,
-        saveProficient,
-      };
-    });
-
-    // Class, subclass and race choices (js/data/choices.js): Expertise, Lore skills, invocations,
-    // Pact Boon, Metamagic, favored enemy and terrain, land, bonus cantrips, Magical Secrets...
-    const casters = classes.filter((c) => c.casting && c.level >= c.casting.from);
-    /** The highest spell level a class gives on its own table: what it can learn, whatever the shared slots are. */
-    const maxSpellOf = (c) => (casters.includes(c) ? WASD.slotsAt(c.casting, c.level).reduce((m, t) => (t.total > 0 ? Math.max(m, t.level) : m), 0) : 0);
-    // Background (the SRD has one, Acolyte): skills, a feature and language choices. Any other
-    // background is free text and adds nothing by itself.
-    const bgDef = WASD.backgroundData ? WASD.backgroundData(raw.identity.background) : null;
-    const given = [...(bgDef ? [bgDef] : []), ...featDefs]; // both can give skills, languages and tools
-    // Languages and tools that need no choice: race, subrace, class, background.
-    // (Druidic and Thieves' Cant are class features, so a class taken later gives them too.)
-    // A pack subclass can give skills, tools and languages too (a class taken later gets them all: they aren't the class's own).
-    const fromSub = (key) => classes.flatMap((c) => (c.sub && Array.isArray(c.sub[key]) ? c.sub[key] : []));
-    const fixedLanguages = uniq([...fromRace('languages'), ...classes.flatMap((c) => (c.cd && c.cd.languages) || []), ...fromSub('languages'), ...given.flatMap((d) => d.languages || [])]);
-    const fixedTools = uniq([...fromRace('tools'), ...classes.flatMap((c) => profsOf(c, 'tools')), ...fromSub('tools'), ...given.flatMap((d) => d.tools || [])]);
-    // Spells from feats: the ability they use, and whether a spell slot can cast them too.
-    const featCaster = featDefs.find((d) => d.spellAbility) || {};
-    const givenSkills = [...given.flatMap((d) => d.skills || []), ...fromSub('skills')];
-    // Fighting Style (Fighter 1, Paladin 2, Ranger 2; Champion 10 gets a second). Only names the
-    // class can choose count, so a hand-edited file can't add anything else.
-    // Each class has its own picks, but no style counts twice.
-    const fsChosen = [];
-    const fsSlots = classes.flatMap((c) => {
-      const def = c.cd && c.cd.fightingStyle;
-      if (!def || c.level < def.from) return [];
-      const saved = raw.choices || {};
-      const allowed = 1 + (c.sub && c.sub.extraFightingStyle && c.level >= c.sub.extraFightingStyle ? 1 : 0);
-      const mine = [];
-      ((c.first ? saved.fightingStyles : (saved.fightingStylesOf || {})[c.name]) || []).forEach((n) => {
-        if (mine.length < allowed && def.options.includes(n) && !fsChosen.includes(n)) { mine.push(n); fsChosen.push(n); }
-      });
-      return Array.from({ length: allowed }, (_, index) => ({ cls: c.name, first: c.first, index, options: def.options, chosen: mine[index] || '' }));
-    });
-    // Racial spells use the race's ability (High Elf: Intelligence; a pack race says which).
-    // A pack race's ability can be the player's choice (raceAbility-<race key> in the choices; the first until then).
-    const abilityOfPart = (p, key) => (Array.isArray(p.spellAbility) ? ([].concat((raw.choices || {})[`raceAbility-${key}`] || []).find((k) => p.spellAbility.includes(k)) || p.spellAbility[0]) : p.spellAbility);
-    const raceAbility = (raceSub && raceSub.spellAbility && abilityOfPart(raceSub, `${WASD.slug(split.race)}-${WASD.slug(raceSub.name)}`)) || (raceDef && raceDef.spellAbility && abilityOfPart(raceDef, WASD.slug(split.race))) || '';
-    const cantripClass = (raceSub && raceSub.cantripClass) || (raceDef && raceDef.cantripClass) || '';
-    // Cantrips a pack race or subrace lets you pick: from one class's list, or any.
-    const cantripsFrom = raceSub && (raceSub.pick || {}).cantrips ? split.subrace : split.race;
-    const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
-    const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, fightingStyles: fsChosen.slice(),
-        styleOwners: fsSlots.filter((x) => x.chosen).map((x) => ({ name: x.chosen, owner: classes.find((c) => c.name === x.cls) })), savesBefore })
-      : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], resources: [] };
-    // Weapons picked for a feat (ids) count like the others, from here on (attacks are worked out below).
-    (choices.weapons || []).forEach((id) => { if (!weaponProfs.includes(id)) weaponProfs.push(id); });
-    // Spells a feat always gives: cantrips at will, others once per long rest without a slot. A spell with a cost
-    // (spellCosts) spends the feat's counter instead, as often as it lasts; cost 0 is at will.
-    featOnce.forEach((d) => (d.spells || []).forEach((name) => {
-      const leveled = (spellData(name) || { level: 1 }).level > 0;
-      const costs = (d.spellCosts || []).find((x) => x.spell === name);
-      const counter = costs && costs.cost ? (d.resources || []).find((r) => r.name === costs.counter) : null;
-      choices.spells.push({ name, source: d.name, cls: '', ability: d.spellAbility, innate: leveled, withSlots: !!d.spellSlots, atWill: !!costs && !costs.cost && leveled,
-        charges: counter ? { id: counter.id, joins: counter.addsTo || '', name: counter.name, cost: costs.cost, perLevel: costs.perLevel || 0, to: costs.to || 0 } : null });
-    }));
-    // Spells a pack race gives at a character level: once per long rest without a slot (cantrips at will).
-    raceParts.forEach((p) => Object.keys(p.spellsAt || {}).filter((l) => level >= Number(l)).forEach((l) => p.spellsAt[l].forEach((name) => {
-      choices.spells.push({ name, source: p.spellSource || split.race, cls: '', ability: raceAbility, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: false });
-    })));
-    // Spells an optional class feature gives at a class level: known, once per long rest without a slot, and with the class's slots.
-    classes.forEach((c) => c.opts.forEach((o) => Object.keys(o.spellsAt || {}).filter((l) => c.level >= Number(l)).forEach((l) => o.spellsAt[l].forEach((name) => {
-      choices.spells.push({ name, source: o.name, cls: c.name, innate: (spellData(name) || { level: 1 }).level > 0, withSlots: !!c.casting });
-    }))));
-    // Saved skills, then what choices add (a choice never lowers expertise to proficient).
-    const skillProfs = { ...(raw.proficiencies.skills || {}) };
-    givenSkills.forEach((n) => { if (!skillProfs[n]) skillProfs[n] = 'proficient'; });
-    Object.keys(choices.skills).forEach((n) => {
-      if (choices.skills[n] === 'expertise' || !skillProfs[n]) skillProfs[n] = choices.skills[n];
-    });
-    const skills = SKILLS.map((s) => {
-      // Wild Shape: you gain the beast's skill proficiencies, and use its bonus when that is higher.
-      const beastSkill = form ? form.beast.skills[s.name] : undefined;
-      const proficiency = skillProfs[s.name] || (beastSkill !== undefined ? 'proficient' : 'none');
-      const ownSkill = mods[s.ability] + pb * PROF_MULT[proficiency] + (proficiency === 'none' ? half(s.ability) : 0);
-      return { name: s.name, ability: s.ability, proficiency, bonus: Math.max(ownSkill, beastSkill === undefined ? -99 : beastSkill) + b('check'),
-        // Reliable Talent (Rogue 11): a d20 roll of 9 or lower counts as 10 on proficient checks.
-        minRoll: classWith('reliableTalent') && proficiency !== 'none' ? 10 : 0,
-        // Heavy and some medium armor: disadvantage on Stealth (filled in below, once armor is known).
-        disadvantage: '' };
-    });
+    // What the player picked, and what needs no pick: spells, languages, tools, fighting styles (js/core/rules/choices.js).
+    const { casters, maxSpellOf, bgDef, fixedLanguages, fixedTools, givenSkills, fsSlots, fsChosen, hasStyle, raceAbility, choices } = choicesOf({ raw, classes, main, level,
+      raceParts, raceDef, raceSub, split, fromRace, featDefs, featOnce, profsOf, weaponProfs, savesBefore });
+    const skills = skillsOf({ raw, givenSkills, choices, form, mods, pb, half, b, classWith }); // js/core/rules/skills.js
     const perception = skills.find((s) => s.name === 'Perception');
     const stealthSkill = skills.find((s) => s.name === 'Stealth');
-
-    // A fighting style chosen from the Fighting Style list (a feat, race or pack subclass) works like a class's.
-    ((choices.picked || {}).extraFightingStyle || []).forEach((id) => {
-      const n = Object.keys(WASD.FIGHTING_STYLES).find((k) => WASD.slug(k) === id);
-      if (n && !fsChosen.includes(n)) fsChosen.push(n);
-    });
-    const hasStyle = (n) => fsChosen.includes(n);
 
     // Armor Class, and the armor's rules as notes (js/core/rules/armor.js); the optional weight rule (js/core/rules/load.js).
     const { armorItem, shieldOn, armorInfo, inMedium, mediumRule, armorClass, shiftAc } = armorClassOf({ raw, classes, raceParts, featOnce, equipped,
