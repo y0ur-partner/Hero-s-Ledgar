@@ -67,6 +67,9 @@
   /** Do an item's magic bonuses count now? Without its attunement it is an ordinary item. */
   const isActive = (item) => !!item.equipped && (!item.attunement || isAttuned(item));
 
+  /** An ability score's modifier. */
+  const abilityMod = (score) => Math.floor((score - 10) / 2);
+
   const abilityName = (key) => (ABILITIES.find((a) => a.key === key) || {}).name || key;
 
   /** The list without empty values and repeats, in its order. */
@@ -99,6 +102,6 @@
     .every((part) => replaced.some((r) => WASD.slug(r) === WASD.slug(part)));
   WASD.isReplaced = isReplaced;
 
-  WASD.rulesParts = { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, num, uniq, isAttuned, isActive, started, isReplaced, spellData, resetSpells,
+  WASD.rulesParts = { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityMod, abilityName, num, uniq, isAttuned, isActive, started, isReplaced, spellData, resetSpells,
     rollEffects };
 })(window.WASD);

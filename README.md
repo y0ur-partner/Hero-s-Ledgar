@@ -110,6 +110,7 @@ js/
       shared.js              Abilities, skills, conditions, exhaustion, spell details, and small questions several parts ask
       features.js            Class table numbers, the critical range, and the features shown
       companions.js          Companions from content packs
+      attacks.js             The attacks: weapons, unarmed strikes, extra damage, Wild Shape and forms
       spellcasting.js        Spell slots, spells and their numbers
       resources.js           Limited uses: Rage, Ki points, an item's charges...
       speeds.js              Walking speed and the other speeds
