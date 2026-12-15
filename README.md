@@ -108,6 +108,9 @@ js/
     rules.js                 5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
     rules/                   Parts of the sheet that rules.js puts together (each a file of its own)
       shared.js              Abilities, skills, conditions, exhaustion, spell details, and small questions several parts ask
+      bonuses.js             What items, feats, the race and class features add, by stat
+      powers.js              Pack powers: which are on, and what they give
+      conditions.js          The player's own conditions from content packs
       features.js            Class table numbers, the critical range, and the features shown
       companions.js          Companions from content packs
       armor.js               Armor Class, and the armor's rules shown as notes

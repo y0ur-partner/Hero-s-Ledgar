@@ -18,8 +18,9 @@
 (function (WASD) {
   'use strict';
 
-  const { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, num, uniq, isAttuned, isActive, isReplaced, started, spellData, resetSpells, rollEffects,
-    abilityMod, classTrackOf, critRollOf, featuresOf, companionsOf, armorClassOf, armorNotesOf, loadOf, attacksOf, spellcastingOf, resourcesOf, speedsOf, hitDiceOf } = WASD.rulesParts;
+  const { ABILITIES, SKILLS, CONDITIONS, EXHAUSTION, abilityName, num, uniq, isAttuned, isActive, started, spellData, resetSpells, rollEffects,
+    abilityMod, bonusesOf, addLaterBonuses, powersOf, customConditionsOf, classTrackOf, critRollOf, featuresOf, companionsOf, armorClassOf, armorNotesOf, loadOf,
+    attacksOf, spellcastingOf, resourcesOf, speedsOf, hitDiceOf } = WASD.rulesParts;
 
   /** Proficiency multiplier per level of skill training. */
   const PROF_MULT = { none: 0, proficient: 1, expertise: 2 };
@@ -45,8 +46,6 @@
 
   /** A creature can be attuned to three magic items at most (isAttuned: js/core/rules/shared.js). */
   const MAX_ATTUNED = 3;
-  const SHIELD_AC = [{ stat: 'ac', value: 2 }];
-  const activeMods =(item) => (isActive(item) ? item.modifiers || [] : item.equipped && item.kind === 'shield' ? SHIELD_AC : []);
 
   /** One damage part { dice:'1d6', bonus:3, type:'piercing' } -> "1d6+3 piercing" */
   const formatPart = (p) => `${p.dice ? withMod(p.dice, p.bonus) : Math.max(0, p.bonus || 0)} ${p.type}`; // no dice: a flat number
@@ -187,31 +186,8 @@
     const raceParts = [raceDef, raceSub].filter(Boolean);
     const fromRace = (key) => raceParts.flatMap((p) => p[key] || []);
 
-    // Add up the modifiers of feats and of the items in use (equipped, and attuned if they need it), by stat.
-    // A magic weapon's own to hit and damage stay with that weapon (ownBonus).
-    const bonus = {};      // from items
-    const featBonus = {};
-    const setTo = {};      // { str: 19 }: the score becomes 19 unless it is already higher
-    const ofWeapon = (i, m) => i.kind === 'weapon' && (m.stat === 'toHit' || m.stat === 'damage');
-    const addTo = (totals, m) => {
-      if (m.set) setTo[m.stat] = Math.max(setTo[m.stat] || 0, num(m.set));
-      else totals[m.stat] = (totals[m.stat] || 0) + num(m.value);
-    };
-    equipped.forEach((i) => activeMods(i).filter((m) => !ofWeapon(i, m)).forEach((m) => addTo(bonus, m)));
-    [...featDefs, ...raceParts].forEach((d) => (d.modifiers || []).forEach((m) => addTo(featBonus, m))); // a pack race's bonuses work like a feat's
-    // A form's bonuses too. With a beast's statistics its ability scores come later, on top of the beast's.
-    const shiftMods = (shift && shift.modifiers) || [];
-    const isScore = (m) => ABILITIES.some((a) => a.key === m.stat);
-    shiftMods.filter((m) => !(form && isScore(m))).forEach((m) => addTo(featBonus, m));
-    // An optional class feature's bonuses, from their class level (Roving: +5 speed at 6th).
-    classes.forEach((c) => c.opts.forEach((o) => (o.modifiers || []).filter((m) => c.level >= (m.level || 1)).forEach((m) => addTo(featBonus, m))));
-    const b = (stat) => (bonus[stat] || 0) + (featBonus[stat] || 0);
-    /** A weapon's own magic: { toHit, damage, extra: [{ dice, type }] }. */
-    const ownBonus = (itemId) => {
-      const i = equipped.find((x) => x.id === itemId);
-      const sum = (stat) => (i ? activeMods(i).filter((m) => ofWeapon(i, m) && m.stat === stat).reduce((n, m) => n + num(m.value), 0) : 0);
-      return { toHit: sum('toHit'), damage: sum('damage'), extra: (i && isActive(i) && i.extra) || [] };
-    };
+    // The bonuses of items, feats, the race, a form and optional features, by stat (js/core/rules/bonuses.js).
+    const { bonus, featBonus, setTo, addTo, shiftMods, isScore, b, ownBonus } = bonusesOf({ classes, equipped, featDefs, raceParts, form, shift });
 
     // Weapon and armor proficiencies (SRD 5.1): class, subclass (Life Domain: heavy armor), race and subrace.
     // A class taken later gives only some of its proficiencies (js/data/multiclass.js).
@@ -249,49 +225,12 @@
       scores[a.key] = Math.max(bases[a.key] + b(a.key), setTo[a.key] || 0);
       mods[a.key] = abilityMod(scores[a.key]);
     });
-    // Powers from packs that are switched on (raw.combat.active[id], js/play/powers.js): while what they need is worn (no armor,
-    // or light armor; no shield), their bonuses count, a number or an ability modifier (at least 1). Not ability scores,
-    // so they are added here, once the modifiers are known.
+    // What powers, conditions and subclasses give, once the modifiers are known (js/core/rules/powers.js, conditions.js, bonuses.js).
     const armorWorn = equipped.find((i) => i.armor);
     const armorKind = !armorWorn ? 'none' : armorWorn.armor.addDex === false ? 'heavy' : armorWorn.armor.maxDex != null ? 'medium' : 'light';
-    // A feat's powers count from the moment it is taken, and go by the character's level.
-    const powerSources = [...classes.flatMap((c) => [c.sub, ...c.opts].map((src) => ({ c, src }))), ...featOnce.map((src) => ({ c: { name: '', level, replaced: [] }, src, feat: true }))];
-    const packPowers = powerSources.filter(({ src }) => src && src.powers).flatMap(({ c, src, feat }) => src.powers
-      .filter((q) => feat || (c.level >= (q.level || 1) && !isReplaced(q.name, c.replaced)))
-      .map((q) => {
-        const id = feat ? `pack-feat-${WASD.slug(src.name)}-${WASD.slug(q.name)}` : `pack-${WASD.slug(c.name)}-${WASD.slug(q.name)}`;
-        const blocked = [q.armor === 'none' && armorKind !== 'none' ? 'armor' : '', q.armor === 'light' && ['medium', 'heavy'].includes(armorKind) ? `${armorKind} armor` : '',
-          q.noShield && equipped.some((i) => i.kind === 'shield') ? 'a shield' : ''].filter(Boolean);
-        const parts = (q.modifiers || []).map((m) => ({ stat: m.stat, value: m.ability ? Math.max(1, mods[m.ability]) : num(m.value) }));
-        return { id, name: q.name, cls: c.name, level: q.level || 1, spends: q.spends || '', text: q.text || '', source: src.name, on: !!(raw.combat.active || {})[id], blocked, parts,
-          temp: (q.tempPerLevel || 0) * c.level, group: q.group || '', freeSwitch: !!q.freeSwitch && c.level >= q.freeSwitch, stays: !!q.stays, feat: !!feat,
-          advantage: q.advantage || [], weapon: q.weapon === 'halfProf' ? Math.floor(pb / 2) : num(q.weapon) };
-      }));
-    // An attack or extra damage that a power gives shows only while that power is on.
-    const powerOn = (c, name) => !name || packPowers.some((q) => q.on && !q.blocked.length && q.cls === c.name && WASD.slug(q.name) === WASD.slug(name));
-    packPowers.filter((q) => q.on && !q.blocked.length).forEach((q) => q.parts.forEach((m) => addTo(featBonus, m)));
-    // The player's own conditions (content packs), with their level and time left: raw.combat.customConditions
-    // [{ name, level, left }]. Their bonuses count here; their rolls and speed below. One whose pack is off does nothing.
-    const customConditions = (raw.combat.customConditions || []).filter((x) => x && typeof x.name === 'string').map((x) => {
-      const def = WASD.packs && WASD.packs.conditionData ? WASD.packs.conditionData(x.name) : null;
-      const maxLevel = def ? 1 + (def.levels || []).length : 1;
-      const lv = Math.max(1, Math.min(maxLevel, Math.floor(Number(x.level) || 1)));
-      const parts = def ? [def, ...(def.levels || []).slice(0, lv - 1)] : [];
-      const join = (k) => [...new Set(parts.flatMap((y) => y[k] || []))];
-      const last = (k) => parts.reduce((v, y) => y[k] || v, '');
-      const fx = { attack: last('attack'), check: last('check'), saveAdv: join('saveAdv'), saveDis: join('saveDis'), saveFail: join('saveFail'),
-        speeds: parts.map((y) => y.speed).filter((v) => v !== undefined && v !== ''), modifiers: parts.flatMap((y) => y.modifiers || []) };
-      const left = def && def.duration && Number.isFinite(Number(x.left)) ? Math.max(0, Math.floor(Number(x.left))) : null;
-      return { name: def ? def.name : x.name, missing: !def, summary: def ? def.summary : '', levelText: lv > 1 ? (def.levels[lv - 2].summary || '') : '',
-        level: lv, maxLevel, left, unit: def && def.duration ? def.duration.unit : '', ends: (def && def.ends) || '', pack: def ? def.pack : '', fx };
-    });
-    customConditions.filter((c) => !c.missing).forEach((c) => c.fx.modifiers.forEach((m) => addTo(featBonus, m)));
-    // A pack subclass's bonuses, from their class level: a number or an ability modifier, some only in some armor
-    // (none; light or none; heavy). Like the powers, added once the modifiers are known.
-    const armorFits = (need) => !need || (need === 'none' ? armorKind === 'none' : need === 'light' ? ['none', 'light'].includes(armorKind) : armorKind === need);
-    classes.filter((c) => c.sub && c.sub.pack && c.sub.modifiers).forEach((c) => c.sub.modifiers
-      .filter((m) => c.level >= (m.level || 1) && armorFits(m.armor))
-      .forEach((m) => addTo(featBonus, { stat: m.stat, value: m.ability ? mods[m.ability] : num(m.value) })));
+    const { packPowers, powerOn } = powersOf({ raw, classes, featOnce, equipped, level, pb, mods, armorKind });
+    const customConditions = customConditionsOf(raw);
+    addLaterBonuses({ classes, mods, armorKind, packPowers, customConditions, featBonus, addTo });
 
     // Hit points: the saved maximum is what the levels gave. Feats and items come on top while they count:
     // flat, for each level, and 1 for each level when they raise the Constitution modifier.
