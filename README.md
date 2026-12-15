@@ -110,6 +110,8 @@ js/
       shared.js              Abilities, skills, conditions, exhaustion, spell details, and small questions several parts ask
       features.js            Class table numbers, the critical range, and the features shown
       companions.js          Companions from content packs
+      armor.js               Armor Class, and the armor's rules shown as notes
+      load.js                The optional weight rule: what the character carries
       attacks.js             The attacks: weapons, unarmed strikes, extra damage, Wild Shape and forms
       spellcasting.js        Spell slots, spells and their numbers
       resources.js           Limited uses: Rage, Ki points, an item's charges...
