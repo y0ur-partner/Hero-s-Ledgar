@@ -106,6 +106,10 @@ js/
     wizard.js                WASD.wizard.open(): step-by-step dialog (Level Up, New character, pickers)
     dice.js                  Dice rolling, advantage and disadvantage (no DOM)
     rules.js                 5e math: WASD.rules.derive(raw) -> the sheet the cards read (mods, saves, AC…)
+    rules/                   Parts of the sheet that rules.js puts together (each a file of its own)
+      shared.js              Abilities, skills, and has a class rule started or been replaced
+      features.js            Class table numbers, the critical range, and the features shown
+      companions.js          Companions from content packs
     character-store.js       Load/save (localStorage), WASD.updateCharacter(), several characters, practice mode
     roll-log.js              Roll history: every roll in play, saved for the open character (no DOM)
     router.js                #/ = Hub, #/card/<id> = Card view, #/characters, #/content, #/library, #/notes, #/print, #/help; moves focus on navigation

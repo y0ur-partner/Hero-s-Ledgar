@@ -12,27 +12,13 @@
  * A character can have several classes (js/data/multiclass.js). Below, `level` is the CHARACTER level
  * (proficiency bonus, cantrip dice, racial traits) and `c.level` is the level in one class
  * (features, uses per rest, spells known). With one class the two are the same.
+ *
+ * Parts of the sheet have files of their own in js/core/rules/ (WASD.rulesParts, only for these files).
  */
 (function (WASD) {
   'use strict';
 
-  const ABILITIES = [
-    { key: 'str', name: 'Strength' },
-    { key: 'dex', name: 'Dexterity' },
-    { key: 'con', name: 'Constitution' },
-    { key: 'int', name: 'Intelligence' },
-    { key: 'wis', name: 'Wisdom' },
-    { key: 'cha', name: 'Charisma' },
-  ];
-
-  const SKILLS = [
-    ['Acrobatics', 'dex'], ['Animal Handling', 'wis'], ['Arcana', 'int'],
-    ['Athletics', 'str'], ['Deception', 'cha'], ['History', 'int'],
-    ['Insight', 'wis'], ['Intimidation', 'cha'], ['Investigation', 'int'],
-    ['Medicine', 'wis'], ['Nature', 'int'], ['Perception', 'wis'],
-    ['Performance', 'cha'], ['Persuasion', 'cha'], ['Religion', 'int'],
-    ['Sleight of Hand', 'dex'], ['Stealth', 'dex'], ['Survival', 'wis'],
-  ].map(([name, ability]) => ({ name, ability }));
+  const { ABILITIES, SKILLS, isReplaced, started, classTrackOf, critRollOf, featuresOf, companionsOf } = WASD.rulesParts;
 
   /** Proficiency multiplier per level of skill training. */
   const PROF_MULT = { none: 0, proficient: 1, expertise: 2 };
@@ -166,14 +152,6 @@
   /** The optional class features in use for a class (js/packs/packs.js). */
   const optionsFor = (name) => (WASD.packs && WASD.packs.classOptionsFor ? WASD.packs.classOptionsFor(name) : []);
   /**
-   * Has an optional class feature replaced this feature? replaced: the names it replaces. A row that names several
-   * ("Favored Enemy and Natural Explorer improvements") is replaced when all of them are; "X improvement" goes with X.
-   */
-  const isReplaced = (name, replaced) => !!replaced && replaced.length > 0 && String(name).replace(/ improvements?$/i, '').split(/ and /i)
-    .every((part) => replaced.some((r) => WASD.slug(r) === WASD.slug(part)));
-  WASD.isReplaced = isReplaced;
-
-  /**
    * A pack subclass with kinds (one the player picks, saved in the choice group <subclass key>-kind): the subclass with
    * that kind's features, always prepared spells and spells added, from the kind's level.
    */
@@ -247,8 +225,6 @@
     const multi = classes.length > 1;
     const level = classes.reduce((n, c) => n + c.level, 0);
     const classLevel = (name) => (classes.find((c) => c.name === name) || { level: 0 }).level;
-    // Has a class rule started? A rule is a class level (rageFrom: 1) or { level, ... } in the class data.
-    const started = (c, rule) => !!rule && c.level >= (typeof rule === 'number' ? rule : rule.level);
     const classWith = (key) => classes.find((c) => c.cd && started(c, c.cd[key]));
     const subWith = (key) => classes.find((c) => c.sub && started(c, c.sub[key]));
     const pb = proficiencyBonus(level);
@@ -1206,90 +1182,10 @@
     });
     const ds = raw.combat.deathSaves || {};
 
-    // Class table numbers at this level (e.g. Rages 3, Ki points 5), and the subclass's critical range.
-    // A pack subclass can have a table of its own (superiority dice): its rows carry the subclass name (sub).
-    const classTrack = classes.flatMap((c) => [[(c.cd && c.cd.track) || {}, ''], [(c.sub && c.sub.track) || {}, c.sub ? c.subclass : ''], ...c.opts.map((o) => [o.track || {}, o.name])]
-      .flatMap(([t, sub]) => Object.keys(t).map((label) => ({ label, value: t[label][c.level - 1], cls: c.name, ...(sub ? { sub } : {}) })))).filter((t) => t.value !== undefined);
-    // Champion: 19-20 from 3rd level (Improved Critical), 18-20 from 15th (Superior Critical).
-    const critOn = classes.flatMap((c) => [].concat((c.sub && c.sub.critOn) || []).filter((x) => started(c, x))).reduce((m, x) => Math.min(m, x.roll), 20);
-
-    // Features are saved with the character. A pack subclass's are read from the pack instead, so a correction
-    // there shows up here; the saved copy is what is left when the pack is off or not on this device.
-    let features = raw.features;
-    // A class from a pack: its features were saved as "Lanternwarden 3"; the pack's are shown while it is on.
-    classes.filter((c) => c.cd && c.cd.pack).forEach(({ cd, name, level: lv }) => {
-      const live = Object.keys(cd.features).map(Number).filter((l) => l <= lv).sort((x, y) => x - y)
-        .flatMap((l) => cd.features[l].map((x) => ({ ...x, source: `${name} ${l}`, pack: cd.pack })));
-      const at = features.findIndex((x) => WASD.fromSubclass(x, name));
-      const rest = features.filter((x) => !WASD.fromSubclass(x, name));
-      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
-    });
-    classes.filter((c) => c.sub && c.sub.pack).forEach(({ sub, level: lv }) => {
-      const live = Object.keys(sub.features).map(Number).filter((l) => l <= lv).sort((x, y) => x - y)
-        .flatMap((l) => sub.features[l].map((x) => ({ ...x, source: `${sub.name} ${l}`, pack: sub.pack })));
-      const at = features.findIndex((x) => WASD.fromSubclass(x, sub.name));
-      const rest = features.filter((x) => !WASD.fromSubclass(x, sub.name));
-      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
-    });
-    // Optional class features: the features they replace are hidden, and theirs are shown (from the pack, while it is on).
-    classes.filter((c) => c.opts.length).forEach((c) => {
-      const mine = (x) => typeof x.source === 'string' && (WASD.fromSubclass(x, c.name) || WASD.fromSubclass(x, c.subclass));
-      features = features.filter((x) => !(mine(x) && isReplaced(x.name, c.replaced)));
-      c.opts.forEach((o) => {
-        const parts = { [o.level]: [{ name: o.name, summary: o.summary }], ...Object.fromEntries(Object.keys(o.features || {}).map((l) => [l, o.features[l]])) };
-        if (o.features && o.features[o.level]) parts[o.level] = [{ name: o.name, summary: o.summary }, ...o.features[o.level]];
-        Object.keys(parts).map(Number).filter((l) => l <= c.level).sort((x, y) => x - y)
-          .forEach((l) => parts[l].forEach((x) => features.push({ ...x, source: `${c.name} ${l}`, optional: true, pack: o.pack })));
-      });
-    });
-    // The same for a race or subrace from a pack: its traits were saved with its name as their source.
-    raceParts.filter((p) => p.pack).forEach((p) => {
-      const name = p === raceSub ? split.subrace : split.race;
-      const live = p.features.map((x) => ({ ...x, source: name, pack: p.pack }));
-      const at = features.findIndex((x) => x.source === name);
-      const rest = features.filter((x) => x.source !== name);
-      features = at < 0 ? rest.concat(live) : [...rest.slice(0, at), ...live, ...rest.slice(at)];
-    });
-
-    // Companions from a pack subclass or optional feature: a small stat block whose numbers grow with you (your
-    // proficiency bonus, your level in that class, an ability modifier, your spell attack). Of two or more, the chosen
-    // one. raw.combat.companions keeps the damage each has taken: { id: { lost } }.
-    const companions = [];
-    const compState = raw.combat.companions || {};
-    classes.forEach((c) => [c.sub, ...c.opts].filter((src) => src && (src.companions || []).length).forEach((src) => {
-      // A subclass's companion goes with its feature when an optional feature replaces it (not an option's own).
-      let list = src.companions.filter((m) => c.level >= (m.level || 1) && !(src === c.sub && isReplaced(m.feature || m.name, c.replaced)));
-      if (src.companions.length > 1) {
-        const key = src === c.sub ? `${WASD.packs.subGroupKey(c.name, src.name)}-companion` : `${WASD.packs.optionGroupKey(c.name, src.name)}-companion`;
-        const pick = [].concat((raw.choices || {})[key] || [])[0];
-        list = list.filter((m) => WASD.slug(m.name) === pick);
-      }
-      list.forEach((m) => {
-        const id = `comp-${WASD.slug(c.name)}-${WASD.slug(m.name)}`;
-        const own = (k) => Math.floor((((m.scores || {})[k] || 10) - 10) / 2);
-        const hpRule = m.hp || {};
-        const grows = (hpRule.perLevel || 0) * c.level + (hpRule.ability ? mods[hpRule.ability] : 0);
-        const max = Math.max(1, hpRule.higher ? Math.max(hpRule.base || 0, grows) : (hpRule.base || 0) + grows);
-        const lost = Math.max(0, Math.min(max, Math.floor(Number((compState[id] || {}).lost) || 0)));
-        const spellKey = c.casting && c.casting.ability;
-        companions.push({
-          id, name: m.name, kind: m.kind || '', source: `${src.name} (${c.name} ${c.level})`, cls: c.name,
-          ac: (m.ac || 10) + (m.acProf ? pb : 0) + Object.keys(m.acAt || {}).filter((l) => c.level >= Number(l)).reduce((n, l) => Math.max(n, m.acAt[l]), 0),
-          hp: { current: max - lost, max }, speed: m.speed || '',
-          scores: ABILITIES.map((a) => a.key).filter((k) => m.scores && k in m.scores).map((k) => ({ key: k, score: m.scores[k], mod: own(k) })),
-          saves: (m.saves || []).map((k) => ({ key: k, mod: own(k) + pb })),
-          skills: [...(m.skills || []).map((n) => [n, 1]), ...(m.expertSkills || []).map((n) => [n, 2])]
-            .map(([n, times]) => { const sk = SKILLS.find((x) => x.name === n); return { name: n, mod: (sk ? own(sk.ability) : 0) + pb * times }; }),
-          traits: m.traits || [],
-          attacks: (m.attacks || []).map((a) => ({
-            id: `${id}-${WASD.slug(a.name)}`, name: `${a.name} (${m.name})`, companion: true, effects: null, range: a.range || '',
-            toHit: a.hit === 'spell' ? (spellKey ? pb + mods[spellKey] + b('spellAttack') : null) : typeof a.hit === 'number' ? a.hit + (a.hitProf ? pb : 0) : own(a.hit) + pb,
-            damage: [{ dice: a.dice, bonus: (a.bonus || 0) + (a.damageProf ? pb : 0), type: a.type }],
-            note: [a.hit === 'spell' ? (spellKey ? 'Uses your spell attack' : `Uses your spell attack: you need ${c.name} spellcasting`) : '', a.note].filter(Boolean).join('. '),
-          })),
-        });
-      });
-    }));
+    const classTrack = classTrackOf(classes);
+    const critOn = critRollOf(classes);
+    const features = featuresOf({ raw, classes, split, raceParts, raceSub });
+    const companions = companionsOf({ raw, classes, mods, pb, b });
 
     return {
       identity: {
