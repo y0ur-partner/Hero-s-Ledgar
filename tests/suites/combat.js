@@ -152,6 +152,33 @@ const setVal = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('i
     ok(WASD.raw.equipment.coins.gp === 16, 'gold +1');
     for (let i = 0; i < 3; i++) click('#coin-minus-cp');
     ok(WASD.raw.equipment.coins.cp === 0, 'copper cannot go negative');
+    // Any amount at once, for coins and for items you have several of.
+    const put = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const coinsNow = () => WASD.raw.equipment.coins;
+    ok($('#coin-pick').value === 'gp' && $('label[for="coin-pick"]') && $('label[for="coin-amount"]') && $('label[for="item-amount"]'), 'amount forms are labelled, gold comes first');
+    put('#coin-amount', '250'); $('#coin-bulk-add').focus(); click('#coin-bulk-add'); await tick(100);
+    ok(coinsNow().gp === 266 && /^Gold: added 250\. 266 now\.$/.test(status()) && $('#coin-amount').value === '' && document.activeElement.id === 'coin-bulk-add', 'add 250 gold: ' + status());
+    put('#coin-amount', '66'); click('#coin-bulk-less'); await tick(100);
+    ok(coinsNow().gp === 200 && /^Gold: spent 66\. 200 left\.$/.test(status()), 'spend 66: ' + status());
+    put('#coin-amount', '201'); click('#coin-bulk-less'); await tick(100);
+    ok(coinsNow().gp === 200 && /you only have 200/.test(status()) && document.activeElement.id === 'coin-amount' && $('#coin-amount').getAttribute('aria-describedby') === 'coin-amount-error' && $('#coin-amount').value === '201', 'more than you have: nothing spent, ' + status());
+    for (const bad of ['', '0', '-5', '1.5', '1000000']) { put('#coin-amount', bad); click('#coin-bulk-add'); await tick(60); ok(coinsNow().gp === 200 && /whole number from 1 to 999,999/.test(status()), `"${bad}" is refused`); }
+    put('#coin-amount', '999999'); click('#coin-bulk-add'); await tick(60);
+    ok(coinsNow().gp === 200 && /the most you can have is 999,999/.test(status()), 'over the limit: ' + status());
+    put('#coin-pick', 'sp'); const sp = coinsNow().sp; put('#coin-amount', '30'); click('#coin-bulk-add'); await tick(100);
+    ok(coinsNow().sp === sp + 30 && coinsNow().gp === 200 && $('#coin-pick').value === 'sp' && !$('#coin-amount-error'), 'another coin: silver, which stays chosen, and the error is gone');
+    put('#item-pick', 'arrows'); put('#item-amount', '40'); click('#item-bulk-add'); await tick(100);
+    ok(arrows() === 59 && shown() === '×59' && /^Arrows: added 40\. 59 now\.$/.test(status()), 'add 40 arrows: ' + status());
+    put('#item-amount', '59'); click('#item-bulk-less'); await tick(100);
+    ok(arrows() === 0 && /^Arrows: used 59\. 0 left\.$/.test(status()), 'a consumable can go to 0: ' + status());
+    WASD.updateCharacter((r) => { r.equipment.items.find((i) => i.id === 'arrows').qty = 19; r.equipment.items.find((i) => i.name === 'Crowbar').qty = 3; }); await tick(80);
+    const crowbar = () => WASD.raw.equipment.items.find((i) => i.name === 'Crowbar');
+    put('#item-pick', crowbar().id); put('#item-amount', '3'); click('#item-bulk-less'); await tick(100);
+    ok(crowbar().qty === 3 && /press Remove on the Items tab/.test(status()), 'gear you have several of is in the list, but is not used up: ' + status());
+    put('#item-amount', '2'); click('#item-bulk-less'); await tick(100);
+    ok(crowbar().qty === 1 && /1 left/.test(status()) && $('#item-pick').value === 'arrows', 'down to 1: ' + status());
+    ok($('#coin-bulk-less').getAttribute('aria-label') === 'Spend coins' && $('#item-bulk-less').getAttribute('aria-label') === 'Use items', 'the buttons say what they change');
+    WASD.updateCharacter((r) => { r.equipment.coins.gp = 16; r.equipment.coins.sp = sp; }); await tick(80);
 
     location.hash = '#/card/features'; await tick(150);
     const ft = [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent);

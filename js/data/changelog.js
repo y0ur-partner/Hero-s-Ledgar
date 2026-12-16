@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-15',
+    title: 'Add or spend any amount of gold and items',
+    items: [
+      'On the Equipment card, under Currency, choose a coin, type how many, and press Add or Spend. No more pressing + once for every gold piece.',
+      'Under Consumables you can do the same with anything you have several of, like arrows or potions: press Add or Use.',
+      'You can’t spend more than you have: the app says how many you have and changes nothing.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Fixed: errors in the dice roller are read out',
     items: [
       'If the number of dice or the modifier isn’t allowed, screen readers now say what is wrong, and only the field with the problem is marked. Before, the message was shown but not read out.',

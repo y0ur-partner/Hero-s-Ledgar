@@ -149,6 +149,7 @@ const THEMES = ['parchment', 'volcanic', 'dark', 'contrast', 'forest', 'arcane']
       }); await tick();
       location.hash = '#/card/combat'; await tick(150); await audit(S('combat-ammunition'));
       location.hash = '#/card/equipment'; await tick(150); await click('#equip-tab-money'); await audit(S('equipment-ammo-recover'));
+      await click('#coin-bulk-add'); await click('#item-bulk-add'); await audit(S('equipment-amount-errors'));
       WASD.updateCharacter((r) => { WASD.items.take(r, 'audit-bow'); WASD.items.take(r, 'audit-arrows'); }); await tick();
       document.querySelectorAll('[role=tab]')[0].click(); await tick();
       // Class choices: the Level Up step, the Features card section and its dialog (a Warlock)

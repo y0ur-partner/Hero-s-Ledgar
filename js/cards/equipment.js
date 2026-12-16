@@ -4,7 +4,8 @@
  *                          accessories, Attuned on magic items that need it, Edit and Remove on every
  *                          item, and "Add an item" (the dialogs are in js/play/item-dialogs.js)
  *   Modifiers              what equipped items add (+1 AC, +5 Speed, +3 Strength ...)
- *   Currency & consumables coins, and things you use up (arrows, potions)
+ *   Currency & consumables coins, and things you use up (arrows, potions): one at a time with the buttons
+ *                          in each row, or any amount at once with the form under each list
  * OWNER: Person C
  *
  * Equipping changes the character through WASD.updateCharacter(), and rules.js
@@ -95,6 +96,69 @@
     const item = findItem(WASD.raw, id);
     WASD.announce(`${item.name}: added one. ${item.qty} now.`);
   };
+
+  // ---------- Any amount at once: coins, and items you have several of ----------
+  const MOST = { coin: 999999, item: 999 }; // the most you can have (an item's is the limit of its Edit dialog)
+  const bulk = { coin: { pick: 'gp', amount: '', error: '' }, item: { pick: '', amount: '', error: '' } };
+  document.addEventListener('wasd:character-replaced', () => {
+    Object.assign(bulk.coin, { pick: 'gp', amount: '', error: '' });
+    Object.assign(bulk.item, { pick: '', amount: '', error: '' });
+  });
+  const counted = (items) => items.filter((i) => i.consumable || i.qty > 1);
+  WASD.inputs['bulk-pick'] = (el) => { bulk[el.dataset.kind].pick = el.value; };
+  WASD.inputs['bulk-amount'] = (el) => { bulk[el.dataset.kind].amount = el.value; };
+  WASD.actions['bulk-add'] = (el) => changeBy(el.dataset.kind, 1);
+  WASD.actions['bulk-less'] = (el) => changeBy(el.dataset.kind, -1);
+  function changeBy(kind, sign) {
+    const ui = bulk[kind];
+    const isCoin = kind === 'coin';
+    const pick = document.getElementById(`${kind}-pick`).value;
+    const item = isCoin ? null : findItem(WASD.raw, pick);
+    const name = isCoin ? COINS.find((c) => c.key === pick).name : item.name;
+    const has = Number(isCoin ? WASD.raw.equipment.coins[pick] : item.qty) || 0;
+    const least = isCoin || item.consumable ? 0 : 1; // gear you don't use up leaves with Remove, not at 0
+    const text = ui.amount.trim();
+    const n = /^\d+$/.test(text) ? Number(text) : 0;
+    const most = MOST[kind];
+    if (n < 1 || n > most) ui.error = `Enter a whole number from 1 to ${most.toLocaleString('en-US')}.`;
+    else if (has + sign * n > most) ui.error = `${name}: you have ${has}, and the most you can have is ${most.toLocaleString('en-US')}.`;
+    else if (has - n < 0 && sign < 0) ui.error = `${name}: you only have ${has}.`;
+    else if (has - n < least && sign < 0) ui.error = `${name}: you have ${has}. To take all of them off, press Remove on the Items tab.`;
+    else ui.error = '';
+    if (ui.error) {
+      WASD.refresh();
+      document.getElementById(`${kind}-amount`).focus();
+      WASD.announce(ui.error);
+      return;
+    }
+    ui.amount = ''; // so a second press doesn't count it twice
+    ui.pick = pick;
+    WASD.updateCharacter((raw) => {
+      if (isCoin) raw.equipment.coins[pick] = has + sign * n;
+      else findItem(raw, pick).qty = has + sign * n;
+    });
+    WASD.announce(`${name}: ${sign > 0 ? 'added' : isCoin ? 'spent' : 'used'} ${n}. ${has + sign * n} ${sign > 0 ? 'now' : 'left'}.`);
+  }
+  /** Choose what, type how many, then Add or Spend/Use. options: [value, label]. */
+  function bulkForm(kind, title, pickLabel, options, lessLabel) {
+    const ui = bulk[kind];
+    const { esc } = WASD;
+    const what = kind === 'coin' ? 'coins' : 'items';
+    const pick = options.some(([v]) => v === ui.pick) ? ui.pick : options[0][0];
+    return `
+        <div class="bulk-form" role="group" aria-label="${title}">
+          <div class="field"><label for="${kind}-pick">${pickLabel}</label>
+            <select class="input" id="${kind}-pick" data-input="bulk-pick" data-kind="${kind}">${options.map(([v, label]) => `<option value="${esc(v)}"${v === pick ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+          <div class="field"><label for="${kind}-amount">How many</label>
+            <input class="input bulk-form__amount" type="number" inputmode="numeric" min="1" max="${MOST[kind]}" step="1" id="${kind}-amount" data-input="bulk-amount" data-kind="${kind}"
+                   value="${esc(ui.amount)}"${ui.error ? ` aria-invalid="true" aria-describedby="${kind}-amount-error"` : ''}></div>
+          <div class="bulk-form__buttons">
+            <button type="button" class="btn" id="${kind}-bulk-add" data-action="bulk-add" data-kind="${kind}" aria-label="Add ${what}">Add</button>
+            <button type="button" class="btn" id="${kind}-bulk-less" data-action="bulk-less" data-kind="${kind}" aria-label="${lessLabel} ${what}">${lessLabel}</button>
+          </div>
+        </div>
+        ${ui.error ? `<p class="field-error" id="${kind}-amount-error">${WASD.icon('warning')} ${esc(ui.error)}</p>` : ''}`;
+  }
 
   // Remove an item (and a weapon's attack). Asks first.
   WASD.actions['item-remove'] = async (btn) => {
@@ -264,11 +328,14 @@
             ${editBtn(i)}${removeBtn(i)}
           </span>${about(i)}
         </li>`).join('');
+      const several = counted(e.items);
       const money = `
         <${h}>Currency</${h}>
         <ul class="coin-list">${coins}</ul>
+        ${bulkForm('coin', 'Add or spend several coins', 'Coins', COINS.map((c) => [c.key, c.name]), 'Spend')}
         <${h}>Consumables</${h}>
-        ${consumables ? `<ul class="item-list">${consumables}</ul>` : '<p>No consumables.</p>'}`;
+        ${consumables ? `<ul class="item-list">${consumables}</ul>` : '<p>No consumables.</p>'}
+        ${several.length ? bulkForm('item', 'Add or use several of an item', 'Item', several.map((i) => [i.id, i.name]), 'Use') : ''}`;
 
       return WASD.tabs.render('equip', 'Equipment sections', [
         { id: 'items', label: 'Items', html: items },
