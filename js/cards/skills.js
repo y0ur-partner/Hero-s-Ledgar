@@ -45,11 +45,14 @@
           }).join('')}</div>`,
       }],
       onFinish({ fields: f }) {
+        const before = WASD.raw.proficiencies.skills || {};
         WASD.updateCharacter((raw) => {
           const skills = {};
+          // What the background, a feat or a choice gives isn't saved here too, or it would look like you had it twice.
+          const given = WASD.character.skills.filter((s) => s.proficiency === 'proficient' && !before[s.name]).map((s) => s.name);
           WASD.character.skills.forEach((s) => {
             const v = f[`skill-${slug(s.name)}`];
-            if (v === 'proficient' || v === 'expertise') skills[s.name] = v;
+            if ((v === 'proficient' && !given.includes(s.name)) || v === 'expertise') skills[s.name] = v;
           });
           raw.proficiencies.skills = skills;
         });

@@ -77,6 +77,7 @@
   }
   function ruleHint(g) {
     const d = g.def;
+    if (d.replacement) return `${d.summary} ${g.type === 'skill' ? 'Any skill' : 'Any tool'} you aren’t already proficient in.`;
     if (g.type === 'skill' && d.expertise) return `${d.list ? `Choose from ${orList(d.list)}. ` : ''}You become proficient in them, and your proficiency bonus is doubled for them. Skills you already have expertise in can’t be chosen.`;
     if (g.type === 'skill' && d.list) return `Choose from ${orList(d.list)}. Skills you are already proficient in can’t be chosen.`;
     if (g.type === 'skill') return 'Skills you are already proficient in are left out.';
@@ -215,7 +216,7 @@
     const groups = ch.choices || [];
     if (!groups.length) return '';
     const items = groups.map((g) => {
-      const status = g.optional ? `${g.picks.length} of ${g.allowed} turned on` : g.left ? `${g.left} left to choose` : `${g.picks.length} of ${g.allowed} chosen`;
+      const status = g.optional ? `${g.picks.length} of ${g.allowed} turned on` : g.left ? `${g.left} left to choose` : `${g.picks.length} of ${g.allowed} chosen${g.skippable && g.picks.length < g.allowed ? ', optional' : ''}`;
       const picks = g.picks.length
         ? `<ul class="plain-list plain-list--spaced">${g.picks.map((p) => `<li><strong>${esc(p.name)}</strong>${p.summary ? `<br>${esc(p.summary)}` : ''}</li>`).join('')}</ul>`
         : '<p class="muted">None chosen yet.</p>';

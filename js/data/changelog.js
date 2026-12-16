@@ -5,6 +5,15 @@
 WASD.changelog = [
   {
     date: '2026-12-15',
+    title: 'Fixed: the same proficiency from two sources',
+    items: [
+      'When your race, starting class and background give you the same tool, or your race and background the same skill, you now choose another one, as the rules say. Before, the second one was lost.',
+      'New character asks for it on the Skills step. For a character you already have, look for Replacement tool or Replacement skill under Choices on the Features card.',
+      'If you set your background later and already had one of its skills, the Features card offers another skill. You can leave that open if you already replaced it yourself.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Add or spend any amount of gold and items',
     items: [
       'On the Equipment card, under Currency, choose a coin, type how many, and press Add or Spend. No more pressing + once for every gold piece.',

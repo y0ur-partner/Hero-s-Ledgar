@@ -10,6 +10,38 @@
 
   const { uniq, spellData } = WASD.rulesParts;
 
+  /**
+   * The same skill or tool from two sources: the player chooses another of the same kind (SRD 5.1, Backgrounds). Looks at
+   * what the race, the starting class and the background give without a pick. -> { counts, defs } for resolveChoices.
+   * A background skill that is only in the saved skills (a race's pick, or a background set later) may already have been
+   * replaced by hand, so that one is offered but can be left open (skippable). Saved expertise doesn't count: New
+   * character saves a background's skill that way.
+   */
+  function overlapsOf({ raw, first, raceDef, raceSub, raceName, fromRace, profsOf, bgDef }) {
+    const bgName = `your ${raw.identity.background} background`;
+    const raceSkills = Object.keys({ ...((raceDef && raceDef.skills) || {}), ...((raceSub && raceSub.skills) || {}) });
+    const bgSkills = (bgDef && bgDef.skills) || [];
+    const both = bgSkills.filter((n) => raceSkills.includes(n));
+    const saved = raw.proficiencies.skills || {};
+    const maybe = bgSkills.filter((n) => !both.includes(n) && saved[n] === 'proficient');
+    const toolsBy = [[raceName, fromRace('tools')], [first ? first.name : '', first ? profsOf(first, 'tools') : []], [bgName, (bgDef && bgDef.tools) || []]];
+    const tools = uniq(toolsBy.flatMap(([, list]) => list)).map((n) => ({ n, from: toolsBy.filter(([, list]) => list.includes(n)).map(([who]) => who) })).filter((x) => x.from.length > 1);
+    const toolCount = tools.reduce((t, x) => t + x.from.length - 1, 0);
+    const say = (from, names) => `${WASD.words.cap(WASD.listNames(from))} ${from.length > 2 ? 'all' : 'both'} give ${WASD.listNames(names)}`;
+    const skillCount = both.length + maybe.length;
+    const skillText = [
+      both.length ? `${say([raceName, bgName], both)}, so you choose ${both.length > 1 ? 'other skills' : 'another skill'} instead.` : '',
+      maybe.length ? `You already had ${WASD.listNames(maybe)} when ${bgName} gave ${maybe.length > 1 ? 'them' : 'it'}, so you can choose ${maybe.length > 1 ? 'other skills' : 'another skill'}. Leave this open if you already have.` : '',
+    ].filter(Boolean).join(' ');
+    return {
+      counts: { replaceTools: toolCount, replaceSkills: skillCount },
+      defs: {
+        replaceTools: { name: toolCount > 1 ? 'Replacement tools' : 'Replacement tool', summary: tools.length ? `${tools.map((x) => say(x.from, [x.n])).join('. ')}, so you choose ${toolCount > 1 ? 'other tools' : 'another tool'} instead.` : '' },
+        replaceSkills: { name: skillCount > 1 ? 'Replacement skills' : 'Replacement skill', summary: skillText, skippable: maybe.length },
+      },
+    };
+  }
+
   function choicesOf({ raw, classes, main, level, raceParts, raceDef, raceSub, split, fromRace, featDefs, featOnce, profsOf, weaponProfs, savesBefore }) {
     // Class, subclass and race choices (js/data/choices.js): Expertise, Lore skills, invocations,
     // Pact Boon, Metamagic, favored enemy and terrain, land, bonus cantrips, Magical Secrets...
@@ -52,8 +84,10 @@
     // Cantrips a pack race or subrace lets you pick: from one class's list, or any.
     const cantripsFrom = raceSub && (raceSub.pick || {}).cantrips ? split.subrace : split.race;
     const groupDefs = { raceCantrips: { className: cantripClass, anyClass: !cantripClass, ability: raceAbility, source: cantripsFrom, name: `Cantrips (${cantripsFrom})` } };
+    const overlaps = overlapsOf({ raw, first: classes.find((c) => c.first), raceDef, raceSub, raceName: split.subrace || split.race, fromRace, profsOf, bgDef });
+    Object.assign(groupDefs, overlaps.defs);
     const choices = WASD.resolveChoices
-      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, fightingStyles: fsChosen.slice(),
+      ? WASD.resolveChoices(raw, { level, classes, raceDef, raceSub, given, givenSkills, featCaster, maxSpellOf, languages: fixedLanguages, tools: fixedTools, weaponProfs: main.cd ? weaponProfs : null, groupDefs, replace: overlaps.counts, fightingStyles: fsChosen.slice(),
         styleOwners: fsSlots.filter((x) => x.chosen).map((x) => ({ name: x.chosen, owner: classes.find((c) => c.name === x.cls) })), savesBefore })
       : { groups: [], skills: {}, spells: [], marks: {}, languages: [], tools: [], weapons: [], agonizing: false, landSpells: [], resources: [] };
     // Weapons picked for a feat (ids) count like the others, from here on (attacks: js/core/rules/attacks.js).

@@ -148,6 +148,10 @@
     bardInstruments: { name: 'Musical instruments (Bard)', type: 'tool', pool: () => WASD.TOOLS.instruments, summary: 'Proficiency with musical instruments of your choice.' },
     monkTool: { name: 'Artisan’s tools or instrument (Monk)', type: 'tool', pool: () => WASD.TOOLS.artisan.concat(WASD.TOOLS.instruments), summary: 'Proficiency with one type of artisan’s tools or one musical instrument.' },
     raceTools: { name: 'Tools (race)', type: 'tool', pool: () => Object.values(WASD.TOOLS).flat(), summary: 'Tools of your choice, from your race.' },
+    // The same tool or skill from two sources (your race, starting class or background): choose another (SRD 5.1, Backgrounds).
+    // choicesOf (js/core/rules/choices.js) grants them when there is an overlap, and says in the summary what overlaps.
+    replaceTools: { name: 'Replacement tool', type: 'tool', pool: () => Object.values(WASD.TOOLS).flat(), replacement: true },
+    replaceSkills: { name: 'Replacement skill', type: 'skill', replacement: true },
     dwarfTools: { name: 'Artisan’s tools (Dwarf)', type: 'tool', pool: () => ['Smith’s tools', 'Brewer’s supplies', 'Mason’s tools'], summary: 'Tool Proficiency: smith’s tools, brewer’s supplies or mason’s tools.' },
     huntersMultiattack: {
       name: 'Multiattack (Hunter)', type: 'option',
@@ -181,7 +185,7 @@
   // Order matters: a Pact Boon unlocks invocations and Tome cantrips; Lore skills and Beguiling
   // Influence come before Expertise so they can be picked for it.
   WASD.CHOICE_ORDER = ['extraLanguage', 'backgroundLanguages', 'featLanguages', 'backgroundArtisan', 'backgroundInstruments', 'backgroundGaming', 'bardInstruments', 'monkTool', 'dwarfTools', 'raceTools', 'featTools', 'featWeapons',
-    'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'featSkillsOrTools', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
+    'pactBoon', 'invocations', 'tomeCantrips', 'loreSkills', 'bardSkill', 'rangerSkill', 'rogueSkill', 'featSkills', 'featSkillsOrTools', 'replaceTools', 'replaceSkills', 'expertise', 'featExpertise', 'metamagic', 'favoredEnemy', 'favoredTerrain',
     'extraFightingStyle', 'huntersPrey', 'defensiveTactics', 'huntersMultiattack', 'superiorDefense', 'landCircle', 'druidCantrip', 'highElfCantrip', 'raceCantrips',
     'featCantrips', 'featSpells', 'magicalSecrets', 'loreSecrets', 'arcanum6', 'arcanum7', 'arcanum8', 'arcanum9', 'spellMastery1', 'spellMastery2', 'signatureSpells'];
 
@@ -221,6 +225,7 @@
    *          given: [the background's and feats' data], givenSkills: [names], featCaster: { spellAbility, spellSlots } (for the
    *          shared featCantrips and featSpells groups; a pack feat's own group has its ability and withSlots),
    *          groupDefs: { group id: fields that replace the group's own },
+ *          replace: { replaceTools: n, replaceSkills: n } (proficiencies two sources give, to choose another for),
    *          styleOwners: [{ name, owner }] (each class's own fighting style: a pack style can give picks and a counter),
    *          savesBefore: [ability keys] (the saving throws before a pack subclass's own, for its whenProficient group) }
    * -> { groups: [{ id, name, type, allowed, picks: [{ id, name, summary }], left, options,
@@ -248,6 +253,7 @@
     const ownerOf = {}; // group -> the class that grants it (none for race and background)
     const grant = (g, owner) => { allowedOf[g.group] = (allowedOf[g.group] || 0) + g.count; if (owner && !ownerOf[g.group]) ownerOf[g.group] = owner; };
     classes.forEach((c) => ofClass(c).forEach((g) => grant(g, c)));
+    Object.keys(ctx.replace || {}).forEach((id) => { if (ctx.replace[id]) grant({ group: id, count: ctx.replace[id] }, null); });
     [...((raceDef && raceDef.choices) || []), ...((raceSub && raceSub.choices) || []), ...(ctx.given || []).flatMap((d) => d.choices || [])]
       .filter((g) => level >= g.level).forEach((g) => grant(g, null));
 
@@ -337,7 +343,7 @@
         // already proficient in can be chosen (Knowledge Domain style); one with expertise can't.
         const list = def.list || (def.from && WASD.classData[def.from].skillChoice.from) || SKILL_NAMES();
         // A background's pick that was given expertise when the character was made (Rogue) is still the background's.
-        const mine = def.ofBackground && Array.isArray(saved[id]) ? saved[id] : [];
+        const mine = (def.ofBackground || def.replacement) && Array.isArray(saved[id]) ? saved[id] : [];
         const why = def.expertise
           ? (n) => (baseSkills[n] === 'expertise' || out.skills[n] === 'expertise' ? 'Already has expertise' : '')
           : (n) => (out.skills[n] || (baseSkills[n] && !(baseSkills[n] === 'expertise' && mine.includes(n))) ? 'Already proficient' : '');
@@ -369,8 +375,8 @@
         if (options) { const o = options.find((x) => x.id === v); return { id: v, name: o.name, summary: o.summary }; }
         return { id: v, name: v, summary: '' };
       });
-      // An optional group (optional class features to turn on) is never left open.
-      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: def.optional ? 0 : allowed - picks.length, optional: !!def.optional, options, def, cls: owner ? owner.name : '', maxSpell });
+      // An optional group (optional class features to turn on) is never left open; def.skippable picks may stay open.
+      out.groups.push({ id, name: def.name, type: def.type, summary: def.summary || '', allowed, picks: named, left: def.optional ? 0 : Math.max(0, allowed - picks.length - (def.skippable || 0)), skippable: def.skippable || 0, optional: !!def.optional, options, def, cls: owner ? owner.name : '', maxSpell });
 
       // Effects
       if (def.type === 'skill') picks.forEach((n) => { out.skills[n] = def.expertise ? 'expertise' : 'proficient'; });

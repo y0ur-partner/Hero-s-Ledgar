@@ -246,6 +246,69 @@ async function levelUp(onChoices) {
     for (const n of ['Lute', 'Flute', 'Drum']) await click('#choice-bardInstruments-' + n);
     ok(/3 of 3 chosen/.test(body()) && $('#choice-bardInstruments-Lute').checked, 'Bard instruments: 3 of 3 chosen on the Skills step');
     await click('#wizard-cancel'); await tick(120);
+
+    // ---------- The same skill or tool from two sources: choose another (SRD 5.1, Backgrounds). Made-up backgrounds. ----------
+    const K = WASD.packs; const J = (x) => JSON.parse(JSON.stringify(x));
+    const bgOf = (name, skills, tools) => ({ name, skills, tools, feature: { name: 'Known face', summary: 'People help you.' } });
+    const checked = K.check(JSON.stringify({ format: 'heros-ledger-pack', version: 1, name: 'Overlaps', backgrounds: [bgOf('Burglar', ['Deception', 'Stealth'], ['Thieves’ tools']), bgOf('Lookout', ['Athletics', 'Perception'], ['Navigator’s tools']), bgOf('Quiet Life', ['History', 'Nature'], [])] }));
+    ok(!checked.error, 'the made-up backgrounds pass the checks: ' + checked.error);
+    K.change((p) => { p.length = 0; p.push({ on: true, ...J(checked.pack) }); }); await tick(100);
+    const NONE = { classSkills: [], expertise: [] };
+    let sh = WASD.rules.derive(make('Rogue', 'Human', { background: 'Burglar', ...NONE }));
+    let g = group(sh, 'replaceTools');
+    ok(g && g.allowed === 1 && g.left === 1 && /^Rogue and your Burglar background both give Thieves’ tools, so you choose another tool instead\.$/.test(g.def.summary) && !group(sh, 'replaceSkills'), 'Rogue + Burglar: one more tool to choose: ' + (g && g.def.summary));
+    ok(g.options.find((o) => o.id === 'Thieves’ tools').why && !g.options.find((o) => o.id === 'Lute').why, 'any tool but the one you have');
+    sh = WASD.rules.derive(make('Rogue', 'Human', { background: 'Burglar', ...NONE, 'one-replaceTools': 'Lute' }));
+    ok(sh.tools.join() === 'Thieves’ tools,Lute' && group(sh, 'replaceTools').left === 0, 'the tool chosen is on the sheet: ' + sh.tools.join());
+    sh = WASD.rules.derive(make('Fighter', 'Human', { background: 'Burglar', ...NONE }));
+    ok(!group(sh, 'replaceTools') && !group(sh, 'replaceSkills'), 'nothing twice: nothing to choose');
+    sh = WASD.rules.derive(make('Fighter', 'Elf', { background: 'Lookout', ...NONE }));
+    g = group(sh, 'replaceSkills');
+    ok(g && g.left === 1 && /both give Perception, so you choose another skill instead/.test(g.def.summary) && g.options.find((o) => o.id === 'Athletics').why && !g.options.find((o) => o.id === 'Arcana').why, 'Elf + Lookout: any other skill: ' + (g && g.def.summary));
+    sh = WASD.rules.derive(make('Fighter', 'Elf', { background: 'Lookout', ...NONE, 'one-replaceSkills': 'Arcana' }));
+    ok(skill(sh, 'Arcana').proficiency === 'proficient' && skill(sh, 'Perception').proficiency === 'proficient' && skill(sh, 'Athletics').proficiency === 'proficient' && group(sh, 'replaceSkills').left === 0, 'it counts, and nothing is lost');
+    sh = WASD.rules.derive(make('Rogue', 'Elf', { background: 'Lookout', classSkills: ['Stealth'], expertise: ['Stealth', 'Arcana'], 'one-replaceSkills': 'Arcana' }));
+    ok(skill(sh, 'Arcana').proficiency === 'expertise' && group(sh, 'replaceSkills').picks.length === 1, 'a Rogue can have Expertise in the replacement');
+    // A background set later, when its skill was there already: offered, but not asked for.
+    const later = make('Fighter', 'Human', { classSkills: ['Athletics', 'History'], expertise: [] });
+    WASD.setBackground(later, 'Quiet Life');
+    sh = WASD.rules.derive(later); g = group(sh, 'replaceSkills');
+    ok(g && g.allowed === 1 && g.left === 0 && /You already had History .*Leave this open if you already have/.test(g.def.summary), 'a background set later: optional: ' + (g && g.def.summary));
+    later.choices = { replaceSkills: ['Arcana'] };
+    ok(skill(WASD.rules.derive(later), 'Arcana').proficiency === 'proficient', 'and it can be chosen');
+    WASD.setBackground(later, 'Not chosen yet');
+    ok(skill(WASD.rules.derive(later), 'Arcana').proficiency === 'none' && later.choices.replaceSkills[0] === 'Arcana', 'without the overlap the pick stops counting, but is kept');
+    // Change skills doesn't save the background's skills as your own (that would look like an overlap).
+    WASD.addCharacter(make('Fighter', 'Human', { background: 'Quiet Life', classSkills: ['Athletics', 'Survival'], expertise: [] })); location.hash = '#/card/skills'; await tick(150);
+    await click('#change-skills'); await pickSel('#edit-skill-arcana', 'proficient'); await click('#wizard-next'); await tick(120);
+    ok(Object.keys(WASD.raw.proficiencies.skills).sort().join() === 'Arcana,Athletics,Survival' && skill(WASD.character, 'History').proficiency === 'proficient' && !group(WASD.character, 'replaceSkills'), 'Change skills adds no overlap: ' + Object.keys(WASD.raw.proficiencies.skills).join());
+    // The Features card asks for it, for characters made before this.
+    WASD.addCharacter(make('Rogue', 'Elf', { background: 'Burglar', classSkills: ['Acrobatics', 'Insight', 'Investigation', 'Athletics'], expertise: [] })); location.hash = '#/card/features'; await tick(150);
+    ok(/both give Thieves’ tools/.test($('#card-view-body').textContent) && $('#choose-replaceTools').textContent.trim() === 'Choose Replacement tool', 'an existing character: on the Features card');
+    await click('#choose-replaceTools'); await click('#one-replaceTools-Lute'); await click('#wizard-next'); await tick(120);
+    ok(/^Replacement tool: Lute\. 1 of 1 chosen\./.test(status()) && WASD.character.tools.includes('Lute') && document.activeElement.id === 'choose-replaceTools', 'chosen there: ' + status());
+    // New character: asked on the Skills step, as soon as the background is chosen.
+    location.hash = '#/'; await tick(120); await click('#new-character');
+    const nm4 = $('#char-name-input'); nm4.value = 'Swap'; nm4.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('#wizard-next'); await click('#className-Rogue'); await click('#wizard-next'); await click('#race-Elf'); await click('#wizard-next');
+    ok(!$('#one-replaceTools') && !$('#one-replaceSkills'), 'no background yet: nothing to replace');
+    await pickSel('#background', 'Burglar');
+    ok($('#one-replaceTools') && !$('#one-replaceSkills') && /both give Thieves’ tools/.test($('#one-replaceTools-hint').textContent), 'Burglar: a tool to replace');
+    await pickSel('#background', 'Lookout');
+    ok(!$('#one-replaceTools') && $('#one-replaceSkills') && $('label[for="one-replaceSkills"]').textContent === 'Replacement skill', 'Lookout: a skill to replace');
+    await pickSel('#one-replaceSkills', 'Insight');
+    ok(!$('#classSkills-Insight') && $('#expertise-Insight') && $('#one-replaceSkills').value === 'Insight', 'the replacement leaves the class list, and can get Expertise');
+    for (let i = 0; i < 12 && $('#wizard-dialog').open; i++) {
+      if (heading() === 'Skills') for (const n of ['Acrobatics', 'Investigation', 'Deception', 'Stealth', 'Persuasion']) { const b = $('#classSkills-' + n); if (b && !b.checked && document.querySelectorAll('[data-pick="classSkills"]:checked').length < 4) await click('#classSkills-' + n); }
+      if ($('#use-suggested')) await click('#use-suggested');
+      const sg = [...document.querySelectorAll('#wizard-body button')].find((b) => /^Use suggested scores/.test(b.textContent.trim())); if (sg) { sg.click(); await tick(); }
+      for (const n of ['Stealth', 'Acrobatics']) { const b = $('#expertise-' + n); if (b && !b.checked && document.querySelectorAll('[data-pick="expertise"]:checked').length < 2) await click('#expertise-' + n); }
+      await click('#wizard-next');
+    }
+    await tick(150);
+    ok(!$('#wizard-dialog').open && WASD.raw.identity.name === 'Swap' && WASD.character.skills.filter((s) => s.proficiency !== 'none').length === 7 && group(WASD.character, 'replaceSkills').left === 0, 'made: 1 race + 1 other background + 1 replacement + 4 class skills = 7: ' + WASD.character.skills.filter((s) => s.proficiency !== 'none').map((s) => s.name).join());
+    if ($('#wizard-dialog').open) { log('INFO ' + heading() + ' ' + $('#wizard-error').textContent); await click('#wizard-cancel'); }
+    K.change((p) => { p.length = 0; }); await tick(100);
     WASD.resetCharacter(); WASD.hub.resetOrder(); location.hash = '#/'; await tick(150);
   } catch (e) { log('EXCEPTION', e.stack); }
   const pre = document.createElement('pre'); pre.id = 'test-out'; pre.textContent = out.join('\n'); document.body.appendChild(pre);

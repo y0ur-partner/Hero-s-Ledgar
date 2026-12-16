@@ -95,9 +95,10 @@
   function startSkills(f, cls, race) {
     if (!Array.isArray(f.classSkills)) return { ...cls.start.skills, ...race.skills };
     const bg = backgroundSkills(f); // these count through the background itself: only Expertise in one is saved here
+    const swapped = replacementSkills(f, Object.keys(race.skills || {}));
     const out = { ...race.skills };
     f.classSkills.forEach((n) => { out[n] = 'proficient'; });
-    (f.expertise || []).forEach((n) => { if (out[n] || bg.includes(n)) out[n] = 'expertise'; });
+    (f.expertise || []).forEach((n) => { if (out[n] || bg.includes(n) || swapped.includes(n)) out[n] = 'expertise'; });
     return out;
   }
   /** The choice group for skills a background lets you pick (a content pack's can), or null; and the skills it gives, picks too. */
@@ -108,6 +109,12 @@
     const picked = g ? [].concat(f[`choice-${g.group}`] || f[`one-${g.group}`] || []).slice(0, g.count) : [];
     return def ? [...def.skills, ...picked.filter((n) => !def.skills.includes(n))] : [];
   }
+  /** Skills chosen in place of one that both the race and the background give (the Replacement skill choice). */
+  function replacementSkills(f, race) {
+    const def = WASD.backgroundData(f.background);
+    const n = def ? def.skills.filter((x) => race.includes(x)).length : 0;
+    return n ? [].concat(f['choice-replaceSkills'] || f['one-replaceSkills'] || []).slice(0, n) : [];
+  }
   /** What the Skills step offers: { count, options, race (skills the race gives), expertise }. */
   function skillRules(f) {
     const cls = WASD.classData[f.className];
@@ -116,8 +123,9 @@
     // A background's skills (Acolyte: Insight, Religion) are left out too: the rules say to pick another.
     const bg = backgroundSkills(f).filter((n) => !race.includes(n));
     const all = WASD.rules.SKILLS.map((x) => x.name);
-    const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n) && !bg.includes(n));
-    return { count: cls.skillChoice.count, any: !cls.skillChoice.from, options, race, bg, expertise: cls.skillChoice.expertise || 0 };
+    const swapped = replacementSkills(f, race);
+    const options = (cls.skillChoice.from || all).filter((n) => !race.includes(n) && !bg.includes(n) && !swapped.includes(n));
+    return { count: cls.skillChoice.count, any: !cls.skillChoice.from, options, race, bg, swapped, expertise: cls.skillChoice.expertise || 0 };
   }
   /** Start the picks from the class's suggestions; start again when the class or race skills change. */
   function skillPicks(f) {
@@ -131,7 +139,7 @@
       f.classSkillsFor = key;
     }
     // Expertise only for skills the character is proficient in.
-    f.expertise = (f.expertise || []).filter((n) => f.classSkills.includes(n) || r.race.includes(n) || r.bg.includes(n));
+    f.expertise = (f.expertise || []).filter((n) => f.classSkills.includes(n) || r.race.includes(n) || r.bg.includes(n) || r.swapped.includes(n));
     return r;
   }
   const abilityShort = (n) => { const sk = WASD.rules.SKILLS.find((x) => x.name === n); return sk ? sk.ability.toUpperCase() : ''; };
@@ -191,7 +199,7 @@
     const had = sheetOf(f, false).choices || [];
     return (sheetOf(f, true).choices || []).filter((g) => g.allowed > ((had.find((x) => x.id === g.id) || { allowed: 0 }).allowed));
   };
-  /** Level 1 choices from the class (where: 'class'), the race ('race') or the background's skills ('background'), as pickers. */
+  /** Level 1 choices from the class (where: 'class'), the race ('race') or the background's skills and any overlap with it ('background'), as pickers. */
   function levelOneChoices(f, where) {
     if (!f.className || !f.race || !WASD.classData[f.className] || !WASD.raceDef(f.race)) return '';
     let sheet;
@@ -199,7 +207,7 @@
     const cls = WASD.classData[f.className];
     const race = WASD.raceDef(f.race);
     // A subclass at 1st level (Cleric, Sorcerer, Warlock) can have choices too, like a pack subclass's choices from a list.
-    const ids = ((where === 'background' ? [backgroundGroup(f)].filter(Boolean) : where === 'class' ? [...(cls.choices || []), ...((firstSub(f) || {}).choices || [])] : [...(race.choices || []), ...((race.subraces.find((s) => s.name === f.subrace) || {}).choices || [])]) || [])
+    const ids = ((where === 'background' ? [backgroundGroup(f), { group: 'replaceSkills', level: 1 }, { group: 'replaceTools', level: 1 }].filter(Boolean) : where === 'class' ? [...(cls.choices || []), ...((firstSub(f) || {}).choices || [])] : [...(race.choices || []), ...((race.subraces.find((s) => s.name === f.subrace) || {}).choices || [])]) || [])
       .filter((g) => g.level === 1).map((g) => g.group);
     const groups = (sheet.choices || []).filter((g) => ids.includes(g.id) && g.id !== 'expertise');
     return groups.map((g) => WASD.choiceUI.picker(g, { fields: f }, sheet, { compact: true })).join('');
@@ -515,7 +523,7 @@
           ${f.background ? '' : '<p class="hint">A background gives two more skills. Without one, add them later with Change skills on the Skills card.</p>'}
           ${skillBoxes('classSkills', r.options, f.classSkills, r.count, `${cls} skills: choose ${r.count}`)}`;
         if (r.expertise) {
-          const have = [...r.race, ...r.bg, ...f.classSkills];
+          const have = [...r.race, ...r.bg, ...r.swapped, ...f.classSkills];
           html += skillBoxes('expertise', WASD.rules.SKILLS.map((x) => x.name).filter((n) => have.includes(n)), f.expertise, r.expertise,
             `Expertise: choose ${r.expertise} of your skills`, 'Your proficiency bonus is doubled for them. (The rules also allow thieves’ tools, which this sheet does not track.)');
         }
